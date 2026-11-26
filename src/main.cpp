@@ -107,6 +107,14 @@ static SemaphoreHandle_t     g_ac_mutex;      // guards g_aircraft
 // 2026-08-22 memory investigation: before trimming anything, find out who is actually
 // holding the internal RAM that ADS-B polling needs.
 static TaskHandle_t          g_adsbTaskHandle = nullptr;
+// What the network task is doing, and since when (millis). Set before every step that waits
+// on the network; read by loop() for the [memdbg] line and the stuck check (net_watch()).
+// On 2026-11-26 the owner's Orb had fetched nothing for an unknown time, flight radar and
+// weather radar both, while the screen ran on: the network task had stopped somewhere and
+// nothing on the device could say where.
+static volatile const char  *g_netStage   = "start";
+static volatile uint32_t     g_netStageAt = 0;
+static inline void net_stage(const char *what) { g_netStage = what; g_netStageAt = millis(); }
 static TaskHandle_t          g_audioTaskHandle = nullptr;
 static volatile bool         g_acDirty = false; // set when a new snapshot is ready
 static AdsbClient            g_adsb;
@@ -393,6 +401,7 @@ static void adsb_task(void*) {
     bool feedEverOk = false;
     bool wasRadarActive = false;
     for (;;) {
+        net_stage("loop");
         const bool conn = (WiFi.status() == WL_CONNECTED);
         // Whether the theme has a Flight Tracker at all. A theme that hides it entirely has
         // no reachable screen and no reason to fetch. Whether anyone is LOOKING at it is a
@@ -433,6 +442,7 @@ static void adsb_task(void*) {
             if (millis() - s_wifiRetryAt > 20000UL) {
                 s_wifiRetryAt = millis();
                 Serial.println("[wifi] disconnected — reconnecting");
+                net_stage("wifi reconnect");
                 if (!wifi_roam_to_known()) WiFi.reconnect();
             }
         }
@@ -541,6 +551,7 @@ static void adsb_task(void*) {
                 // answered there. Nothing about it reaches the card, and this device can no
                 // longer invent an aircraft under any circumstances. A theme.json that still
                 // carries the old flag is simply ignored, which is why the parse went too.
+                net_stage("aircraft feed");
                 const bool okPoll = g_adsb.poll(fresh);
                 if (okPoll) {
                     Serial.printf("[adsb] fetched %u aircraft\n", (unsigned)fresh.size());
@@ -605,6 +616,7 @@ static void adsb_task(void*) {
                 Serial.printf("[weather] fetching %.5f, %.5f...\n",
                               g_settings.homeLat, g_settings.homeLon);
                 WeatherSnapshot forecast;
+                net_stage("weather");
                 if (weather_fetch(g_settings.homeLat, g_settings.homeLon, forecast)) {
                     tz_follow_home(forecast.tz);   // summer time, if the zone is still a bare offset
                     weather_store(forecast);
@@ -620,11 +632,11 @@ static void adsb_task(void*) {
             // The Satellites app's orbital elements: three small plain-HTTP requests, at most
             // once a day, and none while the app is hidden. Here because this task owns the
             // sockets; the app's own worker has a PSRAM stack, which lwIP refuses.
-            if (satview::tleWanted()) satview::fetchTle();
+            if (satview::tleWanted()) { net_stage("satellites"); satview::fetchTle(); }
 #endif
 #if MESH_ENABLED
             // The MeshCore page's figures: two HTTPS requests, every 4 hours, only while it is open.
-            if (meshview::fetchWanted()) meshview::fetch();
+            if (meshview::fetchWanted()) { net_stage("meshcore"); meshview::fetch(); }
 #endif
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
             // blocking burst) so each ~2-3s tile fetch yields back to the live ADS-B poll
@@ -639,7 +651,7 @@ static void adsb_task(void*) {
                 g_wxOpened = false;
                 wx_phase_set(WX_PHASE_BUFFERS);
 #if WEATHER_ENABLED
-                if (theme_style::apps().weather) wx_radar_begin();
+                if (theme_style::apps().weather) { net_stage("radar begin"); wx_radar_begin(); }
 #endif
                 wxFillIdx = 0; ++wxGen; nextWxRadarAt = nowMs;
                 wx_phase_set(WiFi.status() == WL_CONNECTED ? WX_PHASE_INDEX : WX_PHASE_NO_WIFI);
@@ -690,6 +702,7 @@ static void adsb_task(void*) {
                 wxFillIdx = 0; ++wxGen;                // periodic refresh: start a new loop
             }
             if (wxFillIdx < WX_RADAR_FRAMES && (int32_t)(nowMs - nextWxRadarAt) >= 0) {
+                net_stage("radar frame");
                 const int r = wx_radar_fetch_frame(g_settings.homeLat, g_settings.homeLon,
                                                    g_wxZoomTier, wxGen, wxFillIdx);
                 if (r == 1) {
@@ -731,6 +744,7 @@ static void adsb_task(void*) {
             // a kilobyte, so there is nothing to spread over several cycles. fetchStep() owns its own timing and returns immediately when
             // nothing is due, which is almost every pass through this loop.
 #if NEWS_ENABLED
+            net_stage("headlines");
             if (intelview::fetchStep()) g_intelDirty = true;
 #endif
             // Quotes, through the same gateway and for the same reason. Well under a
@@ -738,6 +752,7 @@ static void adsb_task(void*) {
             // worth spreading over several passes; the step owns its own timing and returns
             // immediately when nothing is due, which is almost every pass.
 #if !APPS_LAUNCH_ONE
+            net_stage("ticker");
             if (theme_style::apps().ticker && ticker_fetch_step()) g_tickerDirty = true;
 #endif
             // Then the on-demand lookups for the selected aircraft. Their timeouts are kept
@@ -759,6 +774,7 @@ static void adsb_task(void*) {
                     route_store(wantCall, from, to);                       // NVS hit, no network
                     Serial.printf("[route] %s (cache): '%s' -> '%s'\n", wantCall, from, to);
                 } else {
+                    net_stage("route lookup");
                     const RouteResult rr = route_fetch(wantCall, from, sizeof(from), to, sizeof(to));
                     if (rr == ROUTE_FOUND) {
                         route_store(wantCall, from, to);
@@ -783,8 +799,9 @@ static void adsb_task(void*) {
                 }
             }
             char wantHex[10];
-            if (photo_pending(wantHex, sizeof(wantHex))) photo_fetch(wantHex);
+            if (photo_pending(wantHex, sizeof(wantHex))) { net_stage("photo"); photo_fetch(wantHex); }
         }
+        net_stage("sleep");
         vTaskDelay(pdMS_TO_TICKS(250));
     }
 }
@@ -4215,6 +4232,29 @@ void setup() {
     else Serial.println("[wdt] could not set up the loop watch");
 }
 
+// Called every 15 s from loop(). Every pass of the network task sets a stage within a second
+// or two unless a request is running, and no request here waits longer than a minute or so
+// (the longest is MeshCore's, two tries of 20 s). Ten minutes in one stage is a task that has
+// stopped: nothing it owns will move again, so the Orb restarts, and says first, in the log
+// that survives the restart (/diag), where it had stopped.
+static void net_watch() {
+    const uint32_t stuckS = (millis() - g_netStageAt) / 1000UL;
+    static bool s_warned = false;
+    if (stuckS < 180) { s_warned = false; return; }
+    if (!s_warned) {
+        s_warned = true;
+        Serial.printf("[net] the network task has been in '%s' for %lu s\n", (const char *)g_netStage, (unsigned long)stuckS);
+        diag::log("net task in '%s' for %lus", (const char *)g_netStage, (unsigned long)stuckS);
+    }
+    if (stuckS >= 600) {
+        Serial.printf("[net] stuck in '%s' for %lu s; restarting\n", (const char *)g_netStage, (unsigned long)stuckS);
+        diag::log("net task stuck in '%s' %lus; restart", (const char *)g_netStage, (unsigned long)stuckS);
+        Serial.flush();
+        delay(200);
+        ESP.restart();
+    }
+}
+
 void loop() {
     // INPUT FIRST. The encoder is interrupt-driven, so no detent is ever lost — but this
     // used to run at the BOTTOM of the loop, after a full LVGL render and after the web
@@ -4489,13 +4529,15 @@ void loop() {
                     realFps = (unsigned)((nowFr - s_dbgFrames) * 1000UL / (nowMsFr - s_dbgMs));
                 s_dbgFrames = nowFr; s_dbgMs = nowMsFr;
                 Serial.printf("[memdbg] internal free=%u largest=%u blocks(free/alloc)=%u/%u "
-                              "stacks(adsb/audio/loop)=%u/%u/%u radar=%d fps=%u\n",
+                              "stacks(adsb/audio/loop)=%u/%u/%u radar=%d fps=%u net=%s %lus\n",
                               (unsigned)hi.total_free_bytes, (unsigned)hi.largest_free_block,
                               (unsigned)hi.free_blocks, (unsigned)hi.allocated_blocks,
                               (unsigned)(g_adsbTaskHandle ? uxTaskGetStackHighWaterMark(g_adsbTaskHandle) : 0),
                               (unsigned)audio_stack_free_bytes(),
                               (unsigned)uxTaskGetStackHighWaterMark(nullptr),
-                              (int)g_radarViewActive, realFps);
+                              (int)g_radarViewActive, realFps,
+                              (const char *)g_netStage, (unsigned long)((millis() - g_netStageAt) / 1000UL));
+                net_watch();
             }
         }
 #if DEBUG_MEM
