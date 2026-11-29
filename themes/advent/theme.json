@@ -22,6 +22,9 @@
     "font_settings.bin",
     "font_settings_sel.bin",
     "font_weather1.bin",
+    "forecast_moon.png",
+    "forecast_plate.png",
+    "forecast_sun.png",
     "livecam_plate.png",
     "menu_plate.png",
     "radar_blip.png",
@@ -36,7 +39,7 @@
     "splash.png",
     "weather_plate.png"
   ],
-  "assetsHash": 3864118833,
+  "assetsHash": 881017462,
   "apps": {
     "clock": true,
     "flight": true,

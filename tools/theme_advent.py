@@ -374,10 +374,10 @@ def reindeer_sprite(red_nose=False):
     return im.crop(im.getchannel("A").getbbox())
 
 
-def sleigh_sprite():
+def sleigh_sprite(k=1):
     """Santa in his sleigh, pulled by two reindeer, Rudolph leading. Facing right."""
-    S2 = SS
-    big = Image.new("RGBA", (120 * S2, 56 * S2), (0, 0, 0, 0))
+    S2 = SS * k
+    big = Image.new("RGBA", (int(120 * S2), int(56 * S2)), (0, 0, 0, 0))
     def Q(x, y): return (x * S2, y * S2)
     d = ImageDraw.Draw(big)
     reindeer_into(big, 66 * S2, 34 * S2, S2 * 0.8, False)                         # the second one
@@ -398,8 +398,73 @@ def sleigh_sprite():
     d.line([Q(0, 38), Q(38, 38), Q(43, 34), Q(42, 31)], fill=gold, width=int(1.6 * S2), joint="curve")   # runner
     for x in (8, 30):
         d.line([Q(x, 34), Q(x, 38)], fill=gold, width=int(1.2 * S2))
-    im = _outline(big.resize((120, 56), Image.LANCZOS), 1)
+    im = _outline(big.resize((int(120 * k), int(56 * k)), Image.LANCZOS), max(1, round(k)))
     return im.crop(im.getchannel("A").getbbox())
+
+
+# ---- the forecast page ------------------------------------------------------------------------
+# The firmware draws its own day ring at r 214 and the text, so the plate is the clock's dial
+# (r 202) with a holly sprig below tomorrow's capsule. The sun and moon are faint like the
+# firmware's own symbols (alpha at most about a third), because the temperature sits on them.
+SKY_ALPHA = 0.36
+
+
+def forecast_plate():
+    big = dial_base(202)
+    holly(big, C, 404, 0.8)
+    return big.resize((W, W), Image.LANCZOS).convert("RGBA")
+
+
+def _faint(im, k=SKY_ALPHA):
+    a = im.getchannel("A").point(lambda v: int(v * k))
+    im = im.copy(); im.putalpha(a)
+    return im.crop(a.getbbox())
+
+
+def forecast_sun():
+    """In place of the sun: a low golden glow behind the temperature, and a reindeer leaping
+    past it at the upper right, where the digits leave room. The firmware centres the picture
+    on the sun's place, so the canvas is symmetric about that point."""
+    NW, NH = 360, 300
+    big = Image.new("RGBA", (NW * SS, NH * SS), (0, 0, 0, 0))
+    glow = Image.new("L", big.size, 0)
+    circle(ImageDraw.Draw(glow), NW / 2, NH / 2, 86, fill=255)
+    gl = Image.new("RGBA", big.size, (0xF5, 0xB3, 0x42, 255))
+    gl.putalpha(Image.eval(glow.filter(ImageFilter.GaussianBlur(24 * SS)), lambda v: int(v * 0.30)))
+    big.alpha_composite(gl)
+    deer = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    reindeer_into(deer, (NW / 2 + 104) * SS, (NH / 2 + 6) * SS, 2.5 * SS)
+    deer.putalpha(deer.getchannel("A").point(lambda v: int(v * 0.78)))
+    big.alpha_composite(deer)
+    return big.resize((NW, NH), Image.LANCZOS)
+
+
+def forecast_moon():
+    """In place of the moon: a full moon with Santa's sleigh crossing it in silhouette."""
+    N = 260
+    big = Image.new("RGBA", (N * SS, N * SS), (0, 0, 0, 0))
+    halo = Image.new("L", big.size, 0)
+    circle(ImageDraw.Draw(halo), N / 2, N / 2, 96, fill=200)
+    hl = Image.new("RGBA", big.size, (0x9F, 0xB8, 0xE0, 255)); hl.putalpha(halo.filter(ImageFilter.GaussianBlur(14 * SS)))
+    big.alpha_composite(hl)
+    g = Image.new("RGB", (64, 64))
+    for yy in range(64):
+        for xx in range(64):
+            g.putpixel((xx, yy), lerp_stops([(0, (0xF4, 0xF1, 0xE4)), (0.7, (0xC8, 0xCF, 0xDC)), (1, (0x8E, 0x9C, 0xB8))],
+                                            min(1.0, math.hypot(xx - 26, yy - 24) / 44)))
+    disc = g.resize((int(170 * SS), int(170 * SS)), Image.BILINEAR).convert("RGBA")
+    dm = Image.new("L", disc.size, 0); circle(ImageDraw.Draw(dm), 85, 85, 85, fill=255)
+    disc.putalpha(dm)
+    big.alpha_composite(disc, (int((N / 2 - 85) * SS), int((N / 2 - 85) * SS)))
+    for cx, cy, r in ((112, 104, 13), (150, 150, 9), (100, 160, 7), (158, 98, 6)):   # maria, faint
+        cm = Image.new("L", big.size, 0); circle(ImageDraw.Draw(cm), cx, cy, r, fill=40)
+        cl = Image.new("RGBA", big.size, (0x6A, 0x78, 0x92, 255)); cl.putalpha(cm.filter(ImageFilter.GaussianBlur(3 * SS))); big.alpha_composite(cl)
+    sl = sleigh_sprite(1.9)
+    shadow = Image.new("RGBA", sl.size, (0x0A, 0x14, 0x10, 255)); shadow.putalpha(sl.getchannel("A"))
+    sb = Image.new("RGBA", (N, N), (0, 0, 0, 0)); sb.alpha_composite(shadow, (N // 2 - sl.width // 2 + 6, N // 2 - sl.height // 2 + 4))
+    im = big.resize((N, N), Image.LANCZOS)
+    im.alpha_composite(sb)
+    return _faint(im, 0.42)
 
 
 def main():
@@ -410,6 +475,9 @@ def main():
     plate().save(os.path.join(out, "clock_plate.png"), optimize=True)
     plate("ADVENTSRING").save(os.path.join(out, "clock_plate_de.png"), optimize=True)
     splash().save(os.path.join(out, "splash.png"), optimize=True)
+    forecast_plate().save(os.path.join(out, "forecast_plate.png"), optimize=True)
+    forecast_sun().save(os.path.join(out, "forecast_sun.png"), optimize=True)
+    forecast_moon().save(os.path.join(out, "forecast_moon.png"), optimize=True)
     RIM = 230
     plain = dial_base(RIM)
     menu = plain.resize((W, W), Image.LANCZOS).convert("RGBA")       # radar, weather, livecam
