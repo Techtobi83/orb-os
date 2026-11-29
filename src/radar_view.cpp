@@ -900,8 +900,17 @@ static inline int blip_reach_design(const theme_style::Radar &rs) {
 // wide-body's wing tip, 0.53 of its 40 px length out and 0.22 back, plus antialiasing.
 constexpr int CLASS_SHAPE_REACH = 24;
 static inline int blip_reach(const theme_style::Radar &rs) {
-    const int r = blip_reach_design(rs);
-    return s_classShapes ? LV_MAX(CLASS_SHAPE_REACH, r) : r;
+    int r = blip_reach_design(rs);
+    if (!s_classShapes) return r;
+    r = LV_MAX(CLASS_SHAPE_REACH, r);
+    // A theme's class pictures are drawn centred: the far corner of the largest one.
+    if (rs.blipClassImages)
+        for (uint8_t c = AC_CLASS_LIGHT; c <= AC_CLASS_HELI; ++c)
+            if (const lv_img_dsc_t *im = radar_custom_class_icon(c, false)) {
+                const float hx = im->header.w * 0.5f, hy = im->header.h * 0.5f;
+                r = LV_MAX(r, (int)ceilf(sqrtf(hx * hx + hy * hy)) + 1);
+            }
+    return r;
 }
 
 // glyph + label bounding box (for partial invalidation during the glide).
@@ -1552,10 +1561,31 @@ static void draw_custom_ac(lv_draw_ctx_t *d) {
                   selBlipGlowAmt * ac.freshness, selBlipGlowColor);
 
         if (byClass) {
-            // The class's own shape, in the colour the design gives its blips (fixed, by altitude,
-            // or the selection's), turned to the track unless the design keeps blips upright.
-            const float hdg = rs.blipRotate ? ((ac.track != ac.track) ? 0.0f : ac.track) : 0.0f;
-            draw_class_shape(d, ac.sizeClass, ac.pos, hdg, blipColor, scale_opa(LV_OPA_COVER, ac.freshness));
+            const bool known = ac.track == ac.track;
+            // A theme's own picture for this class, if it brought one (radar_blip_<class>.png).
+            // Side-view pictures (blipMirrorWest) stay upright and face west by their mirror.
+            const bool west = rs.blipMirrorWest && known && sinf(ac.track * (float)M_PI / 180.0f) < 0.0f;
+            const lv_img_dsc_t *pic = rs.blipClassImages ? radar_custom_class_icon(ac.sizeClass, west) : nullptr;
+            if (pic) {
+                lv_draw_img_dsc_t idsc;
+                lv_draw_img_dsc_init(&idsc);
+                idsc.angle = (rs.blipMirrorWest || !rs.blipRotate || !known) ? 0 : (int16_t)lroundf(ac.track * 10.0f);
+                idsc.pivot.x = pic->header.w / 2;
+                idsc.pivot.y = pic->header.h / 2;
+                idsc.opa = scale_opa(LV_OPA_COVER, ac.freshness);
+                idsc.antialias = 1;
+                if (rs.blipImageTint || (isSelected && rs.selStyle == 2)) { idsc.recolor = blipColor; idsc.recolor_opa = LV_OPA_COVER; }
+                const lv_coord_t x0 = (lv_coord_t)(ac.pos.x - pic->header.w / 2);
+                const lv_coord_t y0 = (lv_coord_t)(ac.pos.y - pic->header.h / 2);
+                lv_area_t r = { x0, y0, (lv_coord_t)(x0 + pic->header.w - 1), (lv_coord_t)(y0 + pic->header.h - 1) };
+                lv_draw_img(d, &idsc, &r, pic);
+            } else {
+                // The class's own shape, in the colour the design gives its blips (fixed, by
+                // altitude, or the selection's), turned to the track unless the design keeps
+                // blips upright.
+                const float hdg = rs.blipRotate ? (known ? ac.track : 0.0f) : 0.0f;
+                draw_class_shape(d, ac.sizeClass, ac.pos, hdg, blipColor, scale_opa(LV_OPA_COVER, ac.freshness));
+            }
         } else if (rs.blipTypeImage) {
             // The uploaded aircraft icon, rotated to heading and (optionally) recolored
             // by altitude band via LVGL's own image recolor mix — the icon's alpha was

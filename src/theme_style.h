@@ -991,6 +991,11 @@ struct Radar {
     int      blipGlow        = 0;
     uint32_t blipGlowColor   = 0xFFFFFF;
     bool     blipImageTint   = true;
+    // A picture per size class (radar_blip_light/small/large/heavy/heli.png) instead of the
+    // firmware's class shapes; a class without a picture keeps its shape. 2.35.0.
+    bool     blipClassImages = false;
+    // Side-view pictures: never rotated, mirrored when the track points west. 2.35.0.
+    bool     blipMirrorWest  = false;
 
     bool     selEnabled      = true;
     int      selStyle        = 0;  // 0=ring, 1=glow the aircraft, 2=recolor the aircraft — new with this field, see RadarStatic above for why there's no compiled-macro fallback

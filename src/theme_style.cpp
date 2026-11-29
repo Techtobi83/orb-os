@@ -178,6 +178,8 @@ void seed_defaults() {
     s_radar.blipGlow = CUSTOM_BLIP_GLOW;
     s_radar.blipGlowColor = (uint32_t)CUSTOM_BLIP_GLOWCOLOR;
     s_radar.blipImageTint = (bool)CUSTOM_BLIP_IMAGE_TINT;
+    s_radar.blipClassImages = false;
+    s_radar.blipMirrorWest = false;
     s_radar.selEnabled = (bool)CUSTOM_SEL_ENABLED;
     s_radar.selColor = (uint32_t)CUSTOM_SEL_COLOR;
     s_radar.selWidth = CUSTOM_SEL_WIDTH;
@@ -764,6 +766,8 @@ void load() {
             if (doc["blipGlow"].is<int>()) s_radar.blipGlow = doc["blipGlow"].as<int>();
             if (doc["blipGlowColor"].is<uint32_t>()) s_radar.blipGlowColor = doc["blipGlowColor"].as<uint32_t>();
             if (doc["blipImageTint"].is<bool>()) s_radar.blipImageTint = doc["blipImageTint"].as<bool>();
+            if (doc["blipClassImages"].is<bool>()) s_radar.blipClassImages = doc["blipClassImages"].as<bool>();
+            if (doc["blipMirrorWest"].is<bool>()) s_radar.blipMirrorWest = doc["blipMirrorWest"].as<bool>();
             if (doc["selEnabled"].is<bool>()) s_radar.selEnabled = doc["selEnabled"].as<bool>();
             if (doc["selStyle"].is<int>()) s_radar.selStyle = doc["selStyle"].as<int>();
             if (doc["selColor"].is<uint32_t>()) s_radar.selColor = doc["selColor"].as<uint32_t>();

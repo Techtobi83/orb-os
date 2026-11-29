@@ -120,6 +120,11 @@ uint8_t     *s_overlayBuf = nullptr; lv_img_dsc_t s_overlayDsc; bool s_overlayTr
 uint8_t     *s_blipBuf = nullptr;    lv_img_dsc_t s_blipDsc;    bool s_blipTried = false;
 uint8_t     *s_staticBuf[2] = { nullptr, nullptr }; lv_img_dsc_t s_staticDsc[2]; bool s_staticTried[2] = { false, false };
 uint8_t     *s_cardBuf = nullptr; lv_img_dsc_t s_cardDsc; bool s_cardTried = false;
+// Per size class (index = AC_CLASS_*, 1..5): the picture and its mirror, which is always an
+// allocation of our own even when the picture itself is flash-resident.
+uint8_t     *s_clsBuf[6] = {}, *s_clsMir[6] = {};
+lv_img_dsc_t s_clsDsc[6], s_clsMirDsc[6];
+bool         s_clsTried[6] = {};
 uint8_t     *s_ringsBuf = nullptr; lv_img_dsc_t s_ringsDsc; bool s_ringsTried = false;
 uint8_t     *s_sweepBuf = nullptr; lv_img_dsc_t s_sweepDsc; bool s_sweepTried = false;
 
@@ -194,6 +199,36 @@ const lv_img_dsc_t *radar_custom_blip_icon() {
     }
     if (s_blipBuf) return &s_blipDsc;
     return nullptr;
+}
+
+const lv_img_dsc_t *radar_custom_class_icon(uint8_t cls, bool mirrored) {
+    static const char *const NAMES[6] = { nullptr, "radar_blip_light.png", "radar_blip_small.png",
+                                          "radar_blip_large.png", "radar_blip_heavy.png", "radar_blip_heli.png" };
+    if (cls < 1 || cls > 5) return nullptr;
+    if (!s_clsTried[cls]) {
+        s_clsTried[cls] = true;
+        int w = 0, h = 0;
+        if (load_asset(NAMES[cls], nullptr, 0, true, s_clsBuf[cls], w, h, "class blip")) {
+            lv_img_dsc_t &d = s_clsDsc[cls];
+            d.header.always_zero = 0; d.header.w = w; d.header.h = h;
+            d.header.cf = LV_IMG_CF_TRUE_COLOR_ALPHA;
+            d.data_size = (uint32_t)w * h * 3;
+            d.data = s_clsBuf[cls];
+            // The mirror: the same rows, pixels reversed. 3 bytes a pixel (RGB565 + alpha).
+            s_clsMir[cls] = (uint8_t *)heap_caps_malloc(d.data_size, MALLOC_CAP_SPIRAM);
+            if (s_clsMir[cls]) {
+                for (int y = 0; y < h; ++y) {
+                    const uint8_t *src = s_clsBuf[cls] + (size_t)y * w * 3;
+                    uint8_t *dst = s_clsMir[cls] + (size_t)y * w * 3;
+                    for (int x = 0; x < w; ++x) memcpy(dst + (size_t)(w - 1 - x) * 3, src + (size_t)x * 3, 3);
+                }
+                s_clsMirDsc[cls] = d;
+                s_clsMirDsc[cls].data = s_clsMir[cls];
+            }
+        }
+    }
+    if (mirrored) return s_clsMir[cls] ? &s_clsMirDsc[cls] : nullptr;
+    return s_clsBuf[cls] ? &s_clsDsc[cls] : nullptr;
 }
 
 // The two plain decorative overlays (Static 1/2): no rotation/pivot, just an
@@ -316,6 +351,11 @@ void radar_sprite_release() {
     }
     if (s_sweepBuf) { if (!theme_art::owns(s_sweepBuf)) heap_caps_free(s_sweepBuf); s_sweepBuf = nullptr; }
     if (s_cardBuf) { if (!theme_art::owns(s_cardBuf)) heap_caps_free(s_cardBuf); s_cardBuf = nullptr; }
+    for (int i = 1; i < 6; ++i) {
+        if (s_clsBuf[i]) { if (!theme_art::owns(s_clsBuf[i])) heap_caps_free(s_clsBuf[i]); s_clsBuf[i] = nullptr; }
+        if (s_clsMir[i]) { heap_caps_free(s_clsMir[i]); s_clsMir[i] = nullptr; }
+        s_clsTried[i] = false;
+    }
     s_plateTried = s_overlayTried = s_blipTried = s_ringsTried = false;
     s_staticTried[0] = s_staticTried[1] = false;
     s_sweepTried = false;
