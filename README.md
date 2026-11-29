@@ -40,6 +40,21 @@ taken or left on its own.
   <img src="docs/img/fork-earth.jpg" width="203" alt="The Earth app: the globe from space over Europe and Africa in daylight, with a thin blue atmosphere at the edge of the round display">
 </p>
 
+### 🎄 New: Adventsring, a Christmas theme
+
+The Tagesring dressed for Christmas: a fir-green dial with snowfall, reindeer and Santa's sleigh
+as aircraft on the Flight Tracker, and a reindeer leaping past the sun on the Forecast page.
+The theme is in [`themes/advent/`](themes/advent/) and as `theme-adventsring.zip` in the
+[releases](https://github.com/Techtobi83/orb-os/releases); the Forecast art needs 2.35.1.
+
+<p align="center">
+  <img src="docs/img/advent-clock.jpg" width="203" alt="Adventsring clock: a fir-green chronometer dial with snowfall, a gold star at 12, a snowflake swinging in the window and a red second hand">
+  <img src="docs/img/advent-flight.jpg" width="203" alt="Adventsring flight tracker: aircraft drawn as reindeer, Santa's sleigh and Rudolph over the map">
+  <img src="docs/img/advent-classes.jpg" width="203" alt="Who is flying: reindeer for light to narrow-body aircraft, Santa's sleigh for wide-bodies, Rudolph for helicopters">
+  <img src="docs/img/advent-forecast.jpg" width="203" alt="Adventsring forecast: 2 degrees and sunny in Berlin, a reindeer leaping past the temperature in a golden glow, holly at the bottom">
+</p>
+<p align="center"><sub>Rendered from the theme's artwork; the bezel and the values on screen are staged.</sub></p>
+
 **New and returning apps**
 - **Livestream**: a network camera full screen (MJPEG stream or JPEG snapshot URL), the URL set on the Orb itself; Settings → Livestream → Show app takes it out of the menu without forgetting the URL.
 - **Forecast** ("Vorhersage"): the weather forecast as a 24-hour dial.
