@@ -3,6 +3,7 @@
 #include "day_ring.h"
 #include "weather.h"
 #include "wx_icons.h"
+#include "plate_sprite.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -49,6 +50,14 @@ constexpr uint32_t STALE_MS   = 2UL * 60 * 60 * 1000; // older than this and the
 
 lv_obj_t *s_scr;
 day_ring::Ring s_ring;
+// The theme's own art, all optional (2.35.1): a full-screen background, and pictures that take
+// the place of the large sun and moon. A theme picture carries its own colours and is drawn
+// as it is, centred where the firmware's symbol would sit; the fade is the picture's alpha.
+plate_sprite::Plate s_plateArt { "forecast_plate.png", "forecast_plate" };
+plate_sprite::Plate s_sunArt   { "forecast_sun.png",   "forecast_sun", nullptr, {}, false, true };
+plate_sprite::Plate s_moonArt  { "forecast_moon.png",  "forecast_moon", nullptr, {}, false, true };
+lv_obj_t *s_plate;
+bool s_inside = false;
 lv_obj_t *s_bgBase, *s_bgSun, *s_bgOver;               // large symbol: base, sun behind a cloud, layer
 lv_obj_t *s_loc, *s_temp, *s_cond;
 lv_obj_t *s_cap, *s_capDay, *s_capBase, *s_capOver, *s_capTemp, *s_capRain;
@@ -134,6 +143,27 @@ void show_img(lv_obj_t *img, const lv_img_dsc_t *dsc, int x, int y, uint32_t col
     lv_img_set_src(img, dsc);
     lv_obj_set_pos(img, x, y);
     lv_obj_set_style_img_recolor(img, lv_color_hex(color), 0);
+    lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(img, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The sun or moon: the theme's picture if it brought one, in its own colours and centred on
+// where the firmware's symbol sits, else the firmware's symbol in `color`.
+void show_sky(lv_obj_t *img, bool day, int fx, int fy, uint32_t color) {
+    // Only while the page is on the dial: a weather update off screen must not load art that
+    // onExit just gave back.
+    const lv_img_dsc_t *own = s_inside ? plate_sprite::get(day ? s_sunArt : s_moonArt) : nullptr;
+    if (!own) {
+        const lv_img_dsc_t *sym = day ? &wxi_sun_l : &wxi_moon_l;
+        show_img(img, sym, fx + (day ? WXI_SUN_L_X : WXI_MOON_L_X), fy + (day ? WXI_SUN_L_Y : WXI_MOON_L_Y), color);
+        return;
+    }
+    const lv_img_dsc_t *sym = day ? &wxi_sun_l : &wxi_moon_l;
+    const int cx = fx + (day ? WXI_SUN_L_X : WXI_MOON_L_X) + sym->header.w / 2;
+    const int cy = fy + (day ? WXI_SUN_L_Y : WXI_MOON_L_Y) + sym->header.h / 2;
+    lv_img_set_src(img, own);
+    lv_obj_set_pos(img, cx - own->header.w / 2, cy - own->header.h / 2);
+    lv_obj_set_style_img_recolor_opa(img, LV_OPA_TRANSP, 0);
     lv_obj_clear_flag(img, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -141,8 +171,6 @@ void show_img(lv_obj_t *img, const lv_img_dsc_t *dsc, int x, int y, uint32_t col
 void draw_symbol(const Look &k, bool day) {
     // Large, faint, behind everything. The fade is baked into the images' alpha.
     const int fx = (SCR - WXI_FRAME_L) / 2, fy = SYMBOL_Y;
-    const lv_img_dsc_t *sky  = day ? &wxi_sun_l : &wxi_moon_l;
-    const int skyX = day ? WXI_SUN_L_X : WXI_MOON_L_X, skyY = day ? WXI_SUN_L_Y : WXI_MOON_L_Y;
     const uint32_t skyCol = day ? COL_SUN : COL_MOON;
     if (k.layer == FOG) {
         // Fog is its own picture on the large symbol: banks of mist, no cloud. Two thin lines
@@ -153,13 +181,14 @@ void draw_symbol(const Look &k, bool day) {
         return;
     }
     if (k.cloud) {
-        show_img(s_bgSun, k.sky ? sky : nullptr, fx + skyX, fy + skyY, skyCol);
+        if (k.sky) show_sky(s_bgSun, day, fx, fy, skyCol);
+        else       show_img(s_bgSun, nullptr, 0, 0, 0);
         const uint32_t cloudCol = k.layer == DROPS ? COL_CLOUD_RAIN : k.layer == SNOW ? COL_CLOUD_SNOW
                                 : k.layer == BOLT ? COL_CLOUD_STORM : COL_CLOUD;
         show_img(s_bgBase, &wxi_cloud_l, fx + WXI_CLOUD_L_X, fy + WXI_CLOUD_L_Y, cloudCol);
     } else {
         show_img(s_bgSun, nullptr, 0, 0, 0);
-        show_img(s_bgBase, sky, fx + skyX, fy + skyY, skyCol);
+        show_sky(s_bgBase, day, fx, fy, skyCol);
     }
     switch (k.layer) {
         case DROPS: show_img(s_bgOver, &wxi_drops_l, fx + WXI_DROPS_L_X, fy + WXI_DROPS_L_Y, COL_RAIN); break;
@@ -260,7 +289,10 @@ void init() {
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Back to front: the large symbol, the ring, the text, the capsule, the marker.
+    // Back to front: the theme's plate, the large symbol, the ring, the text, the capsule,
+    // the marker. The plate is filled on the way in and given back on the way out.
+    s_plate = lv_img_create(s_scr);
+    lv_obj_add_flag(s_plate, LV_OBJ_FLAG_HIDDEN);
     s_bgSun = alpha_img(s_scr);
     s_bgBase = alpha_img(s_scr);
     s_bgOver = alpha_img(s_scr);
@@ -308,8 +340,25 @@ void init() {
 }
 
 lv_obj_t *screen() { return s_scr; }
-void onEnter() { refresh(); }
-void onExit() {}
+void onEnter() {
+    s_inside = true;
+    if (const lv_img_dsc_t *p = plate_sprite::get(s_plateArt)) {
+        lv_img_set_src(s_plate, p);
+        lv_obj_set_pos(s_plate, 0, 0);
+        lv_obj_clear_flag(s_plate, LV_OBJ_FLAG_HIDDEN);
+    }
+    refresh();
+}
+void onExit() {
+    s_inside = false;
+    // Hide before releasing: LVGL must never be left pointing at freed pixels.
+    lv_obj_add_flag(s_plate, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_bgSun, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_bgBase, LV_OBJ_FLAG_HIDDEN);
+    plate_sprite::release(s_plateArt);
+    plate_sprite::release(s_sunArt);
+    plate_sprite::release(s_moonArt);
+}
 void onWeather() {
     s_gotAt = lv_tick_get();
     if (s_scr) refresh();

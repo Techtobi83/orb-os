@@ -26,6 +26,9 @@ struct Plate {
     uint8_t      *buf = nullptr;
     lv_img_dsc_t  dsc {};
     bool          tried = false;
+    // A picture with its own transparency (TRUE_COLOR_ALPHA, 3 bytes a pixel) rather than a
+    // full-screen plate. Such assets are never pre-baked, so they always come from the card.
+    bool          alpha = false;
 };
 
 // Decoded on the first ask and remembered until release(). Returns nullptr when the theme
