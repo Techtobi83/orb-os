@@ -96,8 +96,11 @@ taken or left on its own.
 - `livecam_plate.png` + `livecam_style.json` (`frameR`): the Livestream sits inside the theme's frame.
 - `<asset>_de.png`: a German version of any picture, chosen by Settings → Language.
 - Stock app names follow the language unless the theme names its apps.
+- `radar_blip_light/small/large/heavy/heli.png` with `"blipClassImages": true` in `radar_style.json`: a picture per aircraft size class instead of the firmware's shapes (2.35). `"blipMirrorWest": true` keeps side-view pictures upright and mirrors them for a westward track.
 
 **The Tagesring theme** ([`themes/techtobi/`](themes/techtobi/), drawn by [`tools/theme_techtobi.py`](tools/theme_techtobi.py)): a chronometer dial with the day ring and a swinging balance wheel, an Iron Orbit start screen, amber menus and an amber flight tracker, and the same full-size frame on the weather map and the Livestream.
+
+**The Adventsring theme** ([`themes/advent/`](themes/advent/), drawn by [`tools/theme_advent.py`](tools/theme_advent.py) with the Tagesring's own code): the same chronometer for Christmas, a fir-green dial with snow and snowflakes, a gold star between two baubles, a snowflake swinging in the window, holly, a red second hand, and on the Flight Tracker reindeer, Santa's sleigh for wide-bodies and Rudolph for helicopters. Install it like the Tagesring, into `/themes/advent/`.
 
 **Fixes found on the way**
 - **Settings no longer get lost.** The flight tracker's route cache could fill the settings store completely, after which every setting changed was silently gone at the next restart, the WiFi calibration included. It now keeps at most 80 routes and never fills the store.
