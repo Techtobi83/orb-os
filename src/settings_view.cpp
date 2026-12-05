@@ -85,6 +85,9 @@ extern bool host_sats_shown();
 extern void host_sats_set_shown(bool on);
 // Settings > MeshCore > Show app (main.cpp; NVS "meshShow").
 extern bool host_mesh_shown();
+extern void host_podcast_line(char *out, size_t n);   // Settings > Podcast notice: what is set
+extern bool host_podcast_enabled();
+extern void host_podcast_set_enabled(bool on);
 extern void host_mesh_set_shown(bool on);
 
 namespace {
@@ -93,7 +96,7 @@ namespace {
     enum Mode { MODE_MENU, MODE_DISPLAY, MODE_BRIGHT, MODE_LOCATION, MODE_RECENT, MODE_SEARCH, MODE_SOUND, MODE_VOLUME, MODE_ABOUT,
                 MODE_WIFI_LIST, MODE_WIFI_PASSWORD, MODE_WIFI_STATUS, MODE_RESET_CONFIRM, MODE_UNITS, MODE_CHIME_SELECT,
                 MODE_THEME_SELECT, MODE_THEME_NOTICE, MODE_DESIGN_SELECT, MODE_DESIGN_NOTICE, MODE_RANGE,
-                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_SATS, MODE_MESH };
+                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_SATS, MODE_MESH, MODE_PODCAST };
 
     // --- main settings menu ---
     // ITEM_RANGE was added when touch (and with it the on-screen zoom button) was
@@ -101,10 +104,11 @@ namespace {
     // "default selection", so an older theme may now open Settings on a neighbouring
     // item. Cosmetic only, and DEFAULT_SEL below still clamps anything out of range.
     // ITEM_STREAM (the Livestream app's camera URL) was inserted after Range the same way,
-    // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch) after Livestream, and ITEM_MESH after that.
-    enum { ITEM_DISPLAY = 0, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_SATS, ITEM_MESH, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Location", "Sound", "Units", "Range", "Livestream", "Satellites", "MeshCore", "WiFi", "Theme", "Language", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "Satelliten", "MeshCore", "WLAN", "Design", "Sprache", "Info", "Zurücksetzen", "Zurück" };
+    // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch) after Livestream, and ITEM_MESH after that,
+    // and ITEM_PODCAST (where the podcast notice is set, which is in a browser) after MeshCore.
+    enum { ITEM_DISPLAY = 0, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_SATS, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Location", "Sound", "Units", "Range", "Livestream", "Satellites", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "About", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "Satelliten", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Info", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -112,6 +116,7 @@ namespace {
     enum { STR_URL = 0, STR_SHOW, STR_BACK, STR_COUNT };
     enum { SAT_SHOW = 0, SAT_BACK, SAT_COUNT };      // Settings > Satellites
     enum { MSH_SHOW = 0, MSH_BACK, MSH_COUNT };      // Settings > MeshCore
+    enum { PCN_SHOW = 0, PCN_BACK, PCN_COUNT };      // Settings > Podcast notice: on/off, and where it is set
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
     // in) — which item the main menu opens on, both at first boot and every time
     // the app switcher hands control back to Settings. Out-of-range (a stale
@@ -414,6 +419,12 @@ namespace {
     lv_obj_t *s_mshHl     = nullptr;
     lv_obj_t *s_mshItems[MSH_COUNT] = { nullptr };
     int       s_mshSel    = 0;
+    lv_obj_t *s_pcnPage   = nullptr;         // Settings > Podcast notice
+    lv_obj_t *s_pcnHl     = nullptr;
+    lv_obj_t *s_pcnItems[PCN_COUNT] = { nullptr };
+    lv_obj_t *s_pcnState  = nullptr;         // "Eingetragen: Apfelfunk"
+    lv_obj_t *s_pcnHow    = nullptr;         // how to set it
+    int       s_pcnSel    = 0;
     lv_obj_t *s_langPage  = nullptr;         // Settings > Language
     lv_obj_t *s_langHl    = nullptr;
     lv_obj_t *s_langItems[LNG_COUNT] = { nullptr };
@@ -889,6 +900,22 @@ namespace {
         wheel_layout(s_mshItems, MSH_COUNT, s_mshSel, s_mshHl);
     }
 
+    void refresh_podcast_menu() {
+        char b[96];
+        host_podcast_line(b, sizeof(b));
+        lv_label_set_text(s_pcnState, b);
+        // In the theme's own item colour: on this page the text is the content, so it is not
+        // one of the stock hints a theme hides (s_hints), and it should look like the page.
+        const lv_color_t c = lv_color_hex(chrome().itemColor);
+        lv_obj_set_style_text_color(s_pcnState, c, 0);
+        lv_obj_set_style_text_color(s_pcnHow, c, 0);
+        snprintf(b, sizeof(b), tr("Notice   %s", "Hinweis   %s"),
+                 host_podcast_enabled() ? tr("ON", "AN") : tr("OFF", "AUS"));
+        lv_label_set_text(s_pcnItems[PCN_SHOW], b);
+        lv_label_set_text(s_pcnItems[PCN_BACK], tr("Back", "Zurück"));
+        wheel_layout(s_pcnItems, PCN_COUNT, s_pcnSel, s_pcnHl);
+    }
+
     void refresh_language() {
         lv_label_set_text(s_langItems[LNG_EN], "English");
         lv_label_set_text(s_langItems[LNG_DE], "Deutsch");
@@ -1118,6 +1145,7 @@ namespace {
         lv_obj_add_flag(s_strPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_satPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designNoticePage, LV_OBJ_FLAG_HIDDEN);
         if (m == MODE_MENU)          { lv_obj_clear_flag(s_menu, LV_OBJ_FLAG_HIDDEN);    refresh_menu(); }
@@ -1132,6 +1160,7 @@ namespace {
         else if (m == MODE_STREAM)   { lv_obj_clear_flag(s_strPage, LV_OBJ_FLAG_HIDDEN); refresh_stream_menu(); }
         else if (m == MODE_SATS)     { lv_obj_clear_flag(s_satPage, LV_OBJ_FLAG_HIDDEN); refresh_sats_menu(); }
         else if (m == MODE_MESH)     { lv_obj_clear_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN); refresh_mesh_menu(); }
+        else if (m == MODE_PODCAST)  { lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN); refresh_podcast_menu(); }
         else if (m == MODE_RANGE)    { lv_obj_clear_flag(s_rangePage, LV_OBJ_FLAG_HIDDEN); refresh_range(); }
         else if (m == MODE_VOLUME)   { lv_obj_clear_flag(s_volPage, LV_OBJ_FLAG_HIDDEN); refresh_vol(); }
         else if (m == MODE_ABOUT)    { lv_obj_clear_flag(s_aboutPage, LV_OBJ_FLAG_HIDDEN); refresh_about(); }
@@ -1467,6 +1496,11 @@ void settingsview::onTurn(int delta) {
         if (s_satSel < 0) s_satSel = 0;
         if (s_satSel >= SAT_COUNT) s_satSel = SAT_COUNT - 1;
         refresh_sats_menu();
+    } else if (s_mode == MODE_PODCAST) {
+        s_pcnSel += step;
+        if (s_pcnSel < 0) s_pcnSel = 0;
+        if (s_pcnSel >= PCN_COUNT) s_pcnSel = PCN_COUNT - 1;
+        refresh_podcast_menu();
     } else if (s_mode == MODE_MESH) {
         s_mshSel += step;
         if (s_mshSel < 0) s_mshSel = 0;
@@ -1622,6 +1656,7 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_STREAM) { s_strSel = 0; show_page(MODE_STREAM); }
         else if (s_sel == ITEM_SATS) { s_satSel = 0; show_page(MODE_SATS); }
         else if (s_sel == ITEM_MESH) { s_mshSel = 0; show_page(MODE_MESH); }
+        else if (s_sel == ITEM_PODCAST) { s_pcnSel = 0; show_page(MODE_PODCAST); }
         else if (s_sel == ITEM_WIFI) { diag::log("wifi: enter (open list)"); start_wifi_scan(); show_page(MODE_WIFI_LIST); }
         else if (s_sel == ITEM_DESIGN) { s_designSel = 0; show_page(MODE_DESIGN_SELECT); }
         else if (s_sel == ITEM_ABOUT) { show_page(MODE_ABOUT); }
@@ -1725,6 +1760,14 @@ void settingsview::onPress() {
         if (s_satSel == SAT_SHOW) {
             host_sats_set_shown(!host_sats_shown());
             refresh_sats_menu();
+        } else {                                        // Back -> exit Settings to the app switcher
+            app_shell::setCaptured(false);
+            app_shell::openSwitcher();
+        }
+    } else if (s_mode == MODE_PODCAST) {
+        if (s_pcnSel == PCN_SHOW) {
+            host_podcast_set_enabled(!host_podcast_enabled());
+            refresh_podcast_menu();
         } else {                                        // Back -> exit Settings to the app switcher
             app_shell::setCaptured(false);
             app_shell::openSwitcher();
@@ -2431,6 +2474,45 @@ void settingsview::init() {
     for (int i = 0; i < MSH_COUNT; ++i) {
         s_mshItems[i] = lv_label_create(s_mshPage);
         lv_label_set_text(s_mshItems[i], "");
+    }
+
+    // --- Podcast notice page: what is set, and where to set it ---
+    // A feed address is a long URL, which nobody should spell with a knob, so this page does
+    // not take one. It says what is set and how to set it, and Back is its only row.
+    s_pcnPage = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_pcnPage);
+    lv_obj_set_size(s_pcnPage, SCREEN_W, SCREEN_H); lv_obj_center(s_pcnPage);
+    lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *pcntitle = lv_label_create(s_pcnPage);
+    lv_label_set_text(pcntitle, tr("Podcast notice", "Podcast-Hinweis"));
+    lv_obj_set_style_text_color(pcntitle, C_DIM, 0);
+    lv_obj_set_style_text_font(pcntitle, &font_de_16, 0);
+    lv_obj_align(pcntitle, LV_ALIGN_CENTER, 0, -122);
+    reg_hint(pcntitle);
+    s_pcnState = lv_label_create(s_pcnPage);
+    lv_label_set_text(s_pcnState, "");
+    lv_label_set_long_mode(s_pcnState, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_pcnState, 320);
+    lv_obj_set_style_text_align(s_pcnState, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(s_pcnState, C_DIM, 0);
+    lv_obj_set_style_text_font(s_pcnState, &font_de_16, 0);
+    // Between the title (-122) and the row above the selection (-66 on the stock wheel), and
+    // the instructions below the row under it, so neither lands on a row whichever is chosen.
+    lv_obj_align(s_pcnState, LV_ALIGN_CENTER, 0, -98);
+    // Not reg_hint(): the stock hints are hidden under a theme, and on a themed Orb this page
+    // then showed nothing but Back (found on the owner's Adventsring, 2.36.0 before release).
+    lv_obj_t *pcnhint = s_pcnHow = lv_label_create(s_pcnPage);
+    lv_label_set_text(pcnhint, tr("Set the feed (RSS) in a browser:\ntheorb.local/podcast\nor the Orb's IP address /podcast",
+                                  "Feed (RSS) im Browser eintragen:\ntheorb.local/podcast\noder IP-Adresse des Orbs /podcast"));
+    lv_obj_set_style_text_align(pcnhint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(pcnhint, C_DIM, 0);
+    lv_obj_set_style_text_font(pcnhint, &font_de_14, 0);
+    lv_obj_align(pcnhint, LV_ALIGN_CENTER, 0, 124);
+    s_pcnHl = lv_obj_create(s_pcnPage);
+    style_highlight(s_pcnHl);
+    for (int i = 0; i < PCN_COUNT; ++i) {
+        s_pcnItems[i] = lv_label_create(s_pcnPage);
+        lv_label_set_text(s_pcnItems[i], "");
     }
 
     // --- language page (English / Deutsch / Back) ---

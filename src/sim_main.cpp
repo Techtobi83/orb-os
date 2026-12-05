@@ -195,6 +195,9 @@ void host_special_test(bool) {}
 bool host_livestream_shown() { return true; }
 bool host_sats_shown() { return true; }
 bool host_mesh_shown() { return true; }
+void host_podcast_line(char *out, size_t n) { snprintf(out, n, "%s", "No podcast set yet"); }
+bool host_podcast_enabled() { return true; }
+void host_podcast_set_enabled(bool) {}
 void host_mesh_set_shown(bool) {}
 void host_sats_set_shown(bool) {}
 void host_livestream_set_shown(bool) {}

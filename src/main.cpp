@@ -37,6 +37,7 @@
 #include "theme_style.h"   // per-theme app roster (theme_style::apps())
 #include "clock_wind.h"    // the clock's virtual mainspring, THEME_CAPS 37
 #include "wind_notice.h"   // ...and the panel that asks for it
+#include "podcast.h"       // a new episode of the chosen podcast, on the glass until answered
 #include "theme_audio.h"   // sounds a theme brings with it: wind.pcm, chime.pcm
 #include "chime_library.h" // every chime on the device, from flash and from every theme
 #include "display.h"                  // M0: CO5300 + LVGL bring-up
@@ -637,6 +638,8 @@ static void adsb_task(void*) {
 #if MESH_ENABLED
             // The MeshCore page's figures: two HTTPS requests, every 4 hours, only while it is open.
             if (meshview::fetchWanted()) { net_stage("meshcore"); meshview::fetch(); }
+            // The podcast notice's feed: the newest episode only, every 4 hours.
+            if (podcast::fetchWanted()) { net_stage("podcast"); podcast::fetch(); }
 #endif
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
             // blocking burst) so each ~2-3s tile fetch yields back to the live ADS-B poll
@@ -2505,6 +2508,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "</dl></div>"
     "<div class=card>"
     "<a class=b href='/install'>Install a theme file</a>"
+    "<a class=b href='/podcast'>Podcast notice</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
     // 404s, so advertising it is a lie. Preserved here because this function moved into a
     // PROGMEM literal in the same release — string-literal concatenation takes a #if
@@ -2956,6 +2960,89 @@ static void handleMeshcore() {
          "<p><small>Find your repeater on analyzer.meshcorenetz.de, open it, and paste the address "
          "from the browser here. Leave it empty to clear it.</small></p></body></html>";
     g_web.send(200, "text/html", h);
+}
+
+// The podcast notice's feed (podcast.h). A feed address is too long for a knob, so it is set
+// here, and Settings > Podcast notice on the Orb says where.
+static void handlePodcast() {
+    bool saved = false, again = false;
+    if (g_web.hasArg("feed")) { podcast::setFeed(g_web.arg("feed").c_str()); saved = true; }
+    if (g_web.hasArg("again")) { podcast::showAgain(); again = true; }
+    char feed[256]; podcast::feed(feed, sizeof(feed));
+    podcast::Status st; podcast::status(st);
+    const bool de = lang::de();
+    String h;
+    h.reserve(2600);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'>"
+         "<title>Podcast</title><style>"
+         "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
+         "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
+         "button{font-size:1em;padding:.5em 1.5em;margin-right:.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
+         "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
+         "</style></head><body><h2>";
+    h += de ? "Podcast-Hinweis" : "Podcast notice";
+    h += "</h2>";
+    if (saved) h += feed[0] ? (de ? "<p class=s>Gespeichert. Der Orb liest den Feed jetzt.</p>" : "<p class=s>Saved. The Orb reads the feed now.</p>")
+                            : (de ? "<p class=e>Kein Feed (die Adresse muss mit http:// oder https:// beginnen). Der Hinweis ist aus.</p>"
+                                  : "<p class=e>No feed (the address must start with http:// or https://). The notice is off.</p>");
+    if (again) h += de ? "<p class=s>Die neueste Folge erscheint gleich noch einmal auf dem Orb.</p>"
+                       : "<p class=s>The newest episode goes up on the Orb again in a moment.</p>";
+    h += "<form method=post action=/podcast><label>";
+    h += de ? "Feed-Adresse (RSS) des Podcasts" : "The podcast's feed address (RSS)";
+    h += "<input name=feed value=\"";
+    html_escape_into(h, feed);
+    h += "\" placeholder='https://...'></label><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form>";
+    if (feed[0]) {
+        h += "<dl>";
+        auto row = [&](const char *k, const char *v) { h += "<dt>"; h += k; h += "</dt><dd>"; html_escape_into(h, v); h += "</dd>"; };
+        if (st.haveEpisode) {
+            row("Podcast", st.show);
+            row(de ? "Neueste Folge" : "Newest episode", st.title);
+            if (st.when) {
+                time_t t = (time_t)st.when; struct tm lt; localtime_r(&t, &lt);
+                char d[32]; strftime(d, sizeof(d), "%d.%m.%Y %H:%M", &lt); row(de ? "Erschienen" : "Published", d);
+            }
+            row(de ? "Bild" : "Picture", st.haveCover ? (de ? "auf der SD-Karte" : "on the SD card") : (de ? "noch keins" : "none yet"));
+            row(de ? "Hinweis" : "Notice", st.pending ? (de ? "wartet auf OK" : "waiting for OK") : (de ? "beantwortet" : "answered"));
+        }
+        char ago[48];
+        if (st.lastCheckS == UINT32_MAX) snprintf(ago, sizeof(ago), "%s", de ? "noch nicht" : "not yet");
+        else snprintf(ago, sizeof(ago), de ? "vor %lu min, %s" : "%lu min ago, %s", (unsigned long)(st.lastCheckS / 60),
+                      st.lastOk ? "OK" : (de ? "fehlgeschlagen" : "failed"));
+        row(de ? "Zuletzt gelesen" : "Last read", ago);
+        row(de ? "Hinweis am Orb" : "Notice on the Orb",
+            st.enabled ? (de ? "an (Einstellungen > Podcast-Hinweis)" : "on (Settings > Podcast notice)")
+                       : (de ? "AUS (einschalten am Orb: Einstellungen > Podcast-Hinweis)" : "OFF (switch on at the Orb: Settings > Podcast notice)"));
+        h += "</dl>";
+        if (st.haveEpisode) {
+            h += "<form method=post action=/podcast><input type=hidden name=again value=1><button type=submit>";
+            h += de ? "Neueste Folge noch einmal zeigen" : "Show the newest episode again";
+            h += "</button></form>";
+        }
+    }
+    h += de ? "<p><small>Der Orb liest alle 4 Stunden nur die neueste Folge. Erscheint eine neue, zeigt er sie mit dem Bild des Podcasts, "
+              "bis du den Knopf dr&uuml;ckst oder auf OK tippst. Mit Ton, wenn der Ton an ist und kein Nachtmodus. "
+              "Die Feed-Adresse steht meist auf der Seite des Podcasts (RSS). Leer lassen schaltet den Hinweis aus.</small></p>"
+            : "<p><small>The Orb reads only the newest episode, every 4 hours. When a new one appears it shows it with the podcast's picture "
+              "until you press the knob or tap OK, with a sound when sound is on and night mode is not. "
+              "The feed address (RSS) is usually on the podcast's own page. Leave it empty to switch the notice off.</small></p>";
+    h += "</body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+bool host_podcast_enabled() { return podcast::enabled(); }
+void host_podcast_set_enabled(bool on) { podcast::setEnabled(on); }
+
+// Settings > Podcast notice: one line on what is set.
+void host_podcast_line(char *out, size_t n) {
+    char feed[8]; podcast::feed(feed, sizeof(feed));
+    podcast::Status st; podcast::status(st);
+    if (!feed[0])             snprintf(out, n, "%s", tr("No podcast set yet", "Noch kein Podcast eingetragen"));
+    else if (st.show[0])      snprintf(out, n, "%s%s", tr("Set: ", "Eingetragen: "), st.show);
+    else                      snprintf(out, n, "%s", tr("Set, not read yet", "Eingetragen, noch nicht gelesen"));
 }
 
 static void handleIdle() {   // idle auto-dim timeout (seconds; 0 = never)
@@ -3680,6 +3767,7 @@ void setup() {
                    },
                    satview::onExit, !host_sats_shown());   // turning steps through the satellites
 #endif
+    podcast::begin();               // after the card is mounted: its picture lives there
 #if MESH_ENABLED
     meshview::init();
     {
@@ -4167,6 +4255,7 @@ void setup() {
     g_web.on("/idle", handleIdle);
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/meshcore", handleMeshcore);       // the MeshCore page's node
+    g_web.on("/podcast", handlePodcast);         // the podcast notice's feed
     g_web.on("/sweep", handleSweep);
     g_web.on("/airports", handleAirports);
     g_web.on("/ground", handleGround);
@@ -4272,6 +4361,10 @@ void loop() {
     wind_notice::animate();
     update_hold_warning();          // countdown while the button is held (see build_hold_warning)
     special_banner_tick();          // take the special-aircraft banner down when its time is up
+    if (podcast::tick()) {          // a new episode went up: it has to be seen, so wake the screen
+        display::noteActivity();
+        if (g_idle) { g_idle = false; applyBrightness(); }
+    }
     {   // night mode follows the clock; a few seconds' lag at 22:00 is nobody's problem
         static uint32_t s_nightCheck = 0;
         if (millis() - s_nightCheck > 5000UL) { s_nightCheck = millis(); night_update(); }

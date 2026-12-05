@@ -3,6 +3,7 @@
 #include "knob_help.h"
 #include "wind_notice.h"
 #include "update_ui.h"
+#include "podcast.h"    // the new-episode notice, answered like the others
 #include <lvgl.h>       // lv_tick_get — a millisecond clock both targets have
 #if defined(ESP_PLATFORM)
 #include "display.h"   // markInput — input-to-glass timing
@@ -146,6 +147,15 @@ void input_router::dispatch(int delta, bool pressed) {
         if (pressed || delta != 0) knob_help::dismiss();
         return;
     }
+    // A new podcast episode. Answered with a press (or a tap: the OK on it is a picture of
+    // the button, and the whole glass takes it), never with a turn: the owner asked for a
+    // notice that has to be confirmed, and a knob brushed in passing is not a confirmation.
+    // Turns are swallowed, so nothing underneath scrolls while it is up. Nobody is trapped:
+    // one press always takes it down.
+    if (podcast::showing()) {
+        if (pressed) podcast::dismiss();
+        return;
+    }
     // Stamped here rather than in the menu, because "how long until I see it" is a question
     // worth being able to ask of any screen. The first attempt timed only the switcher, on
     // the assumption that the switcher was the problem, which is the assumption being
@@ -254,6 +264,7 @@ void input_router::swipe(int dir) {
     if (dir == 0 || app_shell::count() == 0) return;   // before the roster: early, not lost
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
+    if (podcast::showing())       { podcast::dismiss(); return; }
 #if defined(ESP_PLATFORM)
     display::markInput(lv_tick_get());
 #endif
@@ -276,6 +287,7 @@ void input_router::swipeMenu() {
     if (app_shell::count() == 0) return;               // before the roster: early, not lost
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
+    if (podcast::showing())       { podcast::dismiss(); return; }
 #if defined(ESP_PLATFORM)
     display::markInput(lv_tick_get());
 #endif
@@ -290,6 +302,7 @@ void input_router::tap(int x, int y) {
     if (app_shell::count() == 0) return;
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
+    if (podcast::showing())       { podcast::dismiss(); return; }
 #if defined(ESP_PLATFORM)
     display::markInput(lv_tick_get());
 #endif
@@ -303,7 +316,7 @@ void input_router::tap(int x, int y) {
 // selected). It steps with stepBrowsable(), so it never lands on Settings either.
 bool input_router::autoAdvance() {
     if (app_shell::count() == 0) return false;
-    if (update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing()) return false;
+    if (update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing() || podcast::showing()) return false;
     if (app_shell::browsing() || app_shell::captured() || app_shell::onSettings()) return false;
     const int before = app_shell::index();
     app_shell::stepBrowsable(+1);
