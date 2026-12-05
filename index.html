@@ -49,9 +49,9 @@
     <p class="dim" style="margin:14px 0 0">WLAN, Standort, Einstellungen und die Designs auf der SD-Karte bleiben erhalten.</p>
   </div>
 
-  <div class="card go">
+  <div class="card go"><p class="warn" style="margin-top:0"><b>Wartung:</b> Diese Seite wird gerade überarbeitet, bitte noch nicht benutzen. Sie kann WLAN und Einstellungen löschen.</p>
     <esp-web-install-button manifest="manifest.json">
-      <button slot="activate" class="big">Orb aktualisieren</button>
+      <button slot="activate" class="big" disabled style="opacity:.4;cursor:not-allowed">Orb aktualisieren</button>
       <span slot="unsupported" class="warn">Dieser Browser kann nicht per USB flashen. Bitte Chrome oder Edge am PC oder Mac verwenden.</span>
       <span slot="not-allowed" class="warn">Die Seite muss über https geöffnet sein.</span>
     </esp-web-install-button>
@@ -69,7 +69,7 @@
       <summary>Der Bildschirm bleibt nach dem Update schwarz</summary>
       <p>Manche Platinen vertragen die schnelle Speicher-Einstellung nicht. Dann mit dieser Variante nochmal installieren:</p>
       <esp-web-install-button manifest="manifest-dio.json">
-        <button slot="activate" class="small">Orb aktualisieren (kompatibel)</button>
+        <button slot="activate" class="small" disabled style="opacity:.4">Orb aktualisieren (kompatibel)</button>
       </esp-web-install-button>
     </details>
   </div>
