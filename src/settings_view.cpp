@@ -89,6 +89,8 @@ extern void host_mesh_id_get(char *out, size_t n);   // Settings > MeshCore: is 
 extern void host_podcast_line(char *out, size_t n);   // Settings > Podcast notice: what is set
 extern bool host_podcast_enabled();
 extern void host_podcast_set_enabled(bool on);
+extern void host_update_lines(char *state, size_t n, char *how, size_t m);   // Settings > Check for update
+extern void host_update_check_now();
 extern void host_mesh_set_shown(bool on);
 
 namespace {
@@ -97,7 +99,7 @@ namespace {
     enum Mode { MODE_MENU, MODE_DISPLAY, MODE_BRIGHT, MODE_LOCATION, MODE_RECENT, MODE_SEARCH, MODE_SOUND, MODE_VOLUME, MODE_ABOUT,
                 MODE_WIFI_LIST, MODE_WIFI_PASSWORD, MODE_WIFI_STATUS, MODE_RESET_CONFIRM, MODE_UNITS, MODE_CHIME_SELECT,
                 MODE_THEME_SELECT, MODE_THEME_NOTICE, MODE_DESIGN_SELECT, MODE_DESIGN_NOTICE, MODE_RANGE,
-                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_SATS, MODE_MESH, MODE_PODCAST };
+                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_SATS, MODE_MESH, MODE_PODCAST, MODE_UPDATE };
 
     // --- main settings menu ---
     // ITEM_RANGE was added when touch (and with it the on-screen zoom button) was
@@ -107,9 +109,10 @@ namespace {
     // ITEM_STREAM (the Livestream app's camera URL) was inserted after Range the same way,
     // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch) after Livestream, and ITEM_MESH after that,
     // and ITEM_PODCAST (where the podcast notice is set, which is in a browser) after MeshCore.
-    enum { ITEM_DISPLAY = 0, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_SATS, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Location", "Sound", "Units", "Range", "Livestream", "Satellites", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "Satelliten", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Info", "Zurücksetzen", "Zurück" };
+    // ITEM_UPDATE (2.38.0, is there a newer firmware) before About.
+    enum { ITEM_DISPLAY = 0, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_SATS, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Location", "Sound", "Units", "Range", "Livestream", "Satellites", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "Satelliten", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -118,6 +121,7 @@ namespace {
     enum { SAT_SHOW = 0, SAT_BACK, SAT_COUNT };      // Settings > Satellites
     enum { MSH_SHOW = 0, MSH_BACK, MSH_COUNT };      // Settings > MeshCore
     enum { PCN_SHOW = 0, PCN_BACK, PCN_COUNT };      // Settings > Podcast notice: on/off, and where it is set
+    enum { UPD_CHECK = 0, UPD_BACK, UPD_COUNT };     // Settings > Check for update: ask now, and where to install
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
     // in) — which item the main menu opens on, both at first boot and every time
     // the app switcher hands control back to Settings. Out-of-range (a stale
@@ -428,6 +432,12 @@ namespace {
     lv_obj_t *s_pcnState  = nullptr;         // "Eingetragen: Apfelfunk"
     lv_obj_t *s_pcnHow    = nullptr;         // how to set it
     int       s_pcnSel    = 0;
+    lv_obj_t *s_updPage   = nullptr;         // Settings > Check for update
+    lv_obj_t *s_updHl     = nullptr;
+    lv_obj_t *s_updItems[UPD_COUNT] = { nullptr };
+    lv_obj_t *s_updState  = nullptr;         // "Neu: 2.38.0  (hier 2.37.2)"
+    lv_obj_t *s_updHow    = nullptr;         // where and how to install
+    int       s_updSel    = 0;
     lv_obj_t *s_langPage  = nullptr;         // Settings > Language
     lv_obj_t *s_langHl    = nullptr;
     lv_obj_t *s_langItems[LNG_COUNT] = { nullptr };
@@ -925,6 +935,20 @@ namespace {
         wheel_layout(s_pcnItems, PCN_COUNT, s_pcnSel, s_pcnHl);
     }
 
+    void refresh_update_menu() {
+        char st[64], how[160];
+        host_update_lines(st, sizeof(st), how, sizeof(how));
+        // Only when it changed: the page refreshes itself while a check runs (wifi_tick).
+        if (strcmp(lv_label_get_text(s_updState), st)) lv_label_set_text(s_updState, st);
+        if (strcmp(lv_label_get_text(s_updHow), how))   lv_label_set_text(s_updHow, how);
+        const lv_color_t c = lv_color_hex(chrome().itemColor);   // the page's content, as on the podcast page
+        lv_obj_set_style_text_color(s_updState, c, 0);
+        lv_obj_set_style_text_color(s_updHow, c, 0);
+        lv_label_set_text(s_updItems[UPD_CHECK], tr("Check now", "Jetzt prüfen"));
+        lv_label_set_text(s_updItems[UPD_BACK], tr("Back", "Zurück"));
+        wheel_layout(s_updItems, UPD_COUNT, s_updSel, s_updHl);
+    }
+
     void refresh_language() {
         lv_label_set_text(s_langItems[LNG_EN], "English");
         lv_label_set_text(s_langItems[LNG_DE], "Deutsch");
@@ -1155,6 +1179,7 @@ namespace {
         lv_obj_add_flag(s_satPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_updPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designNoticePage, LV_OBJ_FLAG_HIDDEN);
         if (m == MODE_MENU)          { lv_obj_clear_flag(s_menu, LV_OBJ_FLAG_HIDDEN);    refresh_menu(); }
@@ -1170,6 +1195,7 @@ namespace {
         else if (m == MODE_SATS)     { lv_obj_clear_flag(s_satPage, LV_OBJ_FLAG_HIDDEN); refresh_sats_menu(); }
         else if (m == MODE_MESH)     { lv_obj_clear_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN); refresh_mesh_menu(); }
         else if (m == MODE_PODCAST)  { lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN); refresh_podcast_menu(); }
+        else if (m == MODE_UPDATE)   { lv_obj_clear_flag(s_updPage, LV_OBJ_FLAG_HIDDEN); refresh_update_menu(); }
         else if (m == MODE_RANGE)    { lv_obj_clear_flag(s_rangePage, LV_OBJ_FLAG_HIDDEN); refresh_range(); }
         else if (m == MODE_VOLUME)   { lv_obj_clear_flag(s_volPage, LV_OBJ_FLAG_HIDDEN); refresh_vol(); }
         else if (m == MODE_ABOUT)    { lv_obj_clear_flag(s_aboutPage, LV_OBJ_FLAG_HIDDEN); refresh_about(); }
@@ -1386,6 +1412,7 @@ namespace {
     }
 
     void wifi_tick(lv_timer_t * /*t*/) {
+        if (s_mode == MODE_UPDATE) { refresh_update_menu(); return; }   // a check running shows its answer
         if (s_mode == MODE_WIFI_LIST && s_wifiScanning) {
             const int n = host_wifi_scan_result(s_wifiNames, s_wifiRssi, s_wifiOpen, WIFI_MAX);
             if (n == -1) return;                        // scan still running
@@ -1505,6 +1532,11 @@ void settingsview::onTurn(int delta) {
         if (s_satSel < 0) s_satSel = 0;
         if (s_satSel >= SAT_COUNT) s_satSel = SAT_COUNT - 1;
         refresh_sats_menu();
+    } else if (s_mode == MODE_UPDATE) {
+        s_updSel += step;
+        if (s_updSel < 0) s_updSel = 0;
+        if (s_updSel >= UPD_COUNT) s_updSel = UPD_COUNT - 1;
+        refresh_update_menu();
     } else if (s_mode == MODE_PODCAST) {
         s_pcnSel += step;
         if (s_pcnSel < 0) s_pcnSel = 0;
@@ -1666,6 +1698,7 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_SATS) { s_satSel = 0; show_page(MODE_SATS); }
         else if (s_sel == ITEM_MESH) { s_mshSel = 0; show_page(MODE_MESH); }
         else if (s_sel == ITEM_PODCAST) { s_pcnSel = 0; show_page(MODE_PODCAST); }
+        else if (s_sel == ITEM_UPDATE)  { s_updSel = 0; show_page(MODE_UPDATE); }
         else if (s_sel == ITEM_WIFI) { diag::log("wifi: enter (open list)"); start_wifi_scan(); show_page(MODE_WIFI_LIST); }
         else if (s_sel == ITEM_DESIGN) { s_designSel = 0; show_page(MODE_DESIGN_SELECT); }
         else if (s_sel == ITEM_ABOUT) { show_page(MODE_ABOUT); }
@@ -1772,6 +1805,14 @@ void settingsview::onPress() {
         } else {                                        // Back -> exit Settings to the app switcher
             app_shell::setCaptured(false);
             app_shell::openSwitcher();
+        }
+    } else if (s_mode == MODE_UPDATE) {
+        if (s_updSel == UPD_CHECK) {
+            host_update_check_now();
+            refresh_update_menu();
+        } else {                                        // Back -> to the list, on this row
+            s_sel = ITEM_UPDATE;
+            show_page(MODE_MENU);
         }
     } else if (s_mode == MODE_PODCAST) {
         if (s_pcnSel == PCN_SHOW) {
@@ -2531,6 +2572,40 @@ void settingsview::init() {
     for (int i = 0; i < PCN_COUNT; ++i) {
         s_pcnItems[i] = lv_label_create(s_pcnPage);
         lv_label_set_text(s_pcnItems[i], "");
+    }
+
+    // --- Check for update: what is installed, what GitHub has, where to install it ---
+    // Installing is done in a browser on a PC over USB (update_check.h says why), so this page
+    // says where, and its one action is to ask GitHub again now.
+    s_updPage = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_updPage);
+    lv_obj_set_size(s_updPage, SCREEN_W, SCREEN_H); lv_obj_center(s_updPage);
+    lv_obj_clear_flag(s_updPage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *updtitle = lv_label_create(s_updPage);
+    lv_label_set_text(updtitle, tr("Firmware", "Firmware"));
+    lv_obj_set_style_text_color(updtitle, C_DIM, 0);
+    lv_obj_set_style_text_font(updtitle, &font_de_16, 0);
+    lv_obj_align(updtitle, LV_ALIGN_CENTER, 0, -122);
+    reg_hint(updtitle);
+    s_updState = lv_label_create(s_updPage);              // not reg_hint(): see the podcast page
+    lv_label_set_text(s_updState, "");
+    lv_label_set_long_mode(s_updState, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_updState, 320);
+    lv_obj_set_style_text_align(s_updState, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(s_updState, C_DIM, 0);
+    lv_obj_set_style_text_font(s_updState, &font_de_16, 0);
+    lv_obj_align(s_updState, LV_ALIGN_CENTER, 0, -98);
+    s_updHow = lv_label_create(s_updPage);
+    lv_label_set_text(s_updHow, "");
+    lv_obj_set_style_text_align(s_updHow, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(s_updHow, C_DIM, 0);
+    lv_obj_set_style_text_font(s_updHow, &font_de_14, 0);
+    lv_obj_align(s_updHow, LV_ALIGN_CENTER, 0, 124);
+    s_updHl = lv_obj_create(s_updPage);
+    style_highlight(s_updHl);
+    for (int i = 0; i < UPD_COUNT; ++i) {
+        s_updItems[i] = lv_label_create(s_updPage);
+        lv_label_set_text(s_updItems[i], "");
     }
 
     // --- language page (English / Deutsch / Back) ---

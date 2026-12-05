@@ -38,6 +38,7 @@
 #include "clock_wind.h"    // the clock's virtual mainspring, THEME_CAPS 37
 #include "wind_notice.h"   // ...and the panel that asks for it
 #include "podcast.h"       // a new episode of the chosen podcast, on the glass until answered
+#include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
 #include "theme_audio.h"   // sounds a theme brings with it: wind.pcm, chime.pcm
 #include "chime_library.h" // every chime on the device, from flash and from every theme
 #include "display.h"                  // M0: CO5300 + LVGL bring-up
@@ -641,6 +642,8 @@ static void adsb_task(void*) {
             // The podcast notice's feed: the newest episode only, every 4 hours.
             if (podcast::fetchWanted()) { net_stage("podcast"); podcast::fetch(); }
 #endif
+            // Is there a newer firmware: one small HTTPS request a day, or at once when asked.
+            if (update_check::fetchWanted()) { net_stage("update"); update_check::fetch(); }
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
             // blocking burst) so each ~2-3s tile fetch yields back to the live ADS-B poll
             // between frames instead of freezing the feed for ~25s. wxFillIdx == FRAMES = idle.
@@ -2510,6 +2513,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "<a class=b href='/install'>Install a theme file</a>"
     "<a class=b href='/podcast'>Podcast notice</a>"
     "<a class=b href='/meshcore'>MeshCore node</a>"
+    "<a class=b href='/updatecheck'>Check for a firmware update</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
     // 404s, so advertising it is a lie. Preserved here because this function moved into a
     // PROGMEM literal in the same release — string-literal concatenation takes a #if
@@ -2538,8 +2542,63 @@ static void handleRoot() {
     // converts through an Arduino String, which is an internal-heap allocation and exactly
     // what this page is being moved off.
     g_web.sendContent(row, strlen(row));
+    {   // the update check's answer, with the way to act on it
+        update_check::Status u; update_check::status(u);
+        const bool de = lang::de();
+        if (u.newer)
+            snprintf(row, sizeof(row), "<dt>Update</dt><dd><b>%s %s</b> &middot; <a href='https://%s/'>%s</a></dd>",
+                     u.latest, de ? "verf&uuml;gbar" : "available", ORB_UPDATE_PAGE, de ? "am PC installieren" : "install from a PC");
+        else if (u.latest[0])
+            snprintf(row, sizeof(row), "<dt>Update</dt><dd>%s</dd>", de ? "aktuell" : "up to date");
+        else row[0] = 0;
+        if (row[0]) g_web.sendContent(row, strlen(row));
+    }
     g_web.sendContent_P(ROOT_TAIL);
     g_web.sendContent("", 0);    // the zero-length chunk that ends a chunked body
+}
+
+// /updatecheck: asks GitHub at once and shows the answer. The page reloads itself while the
+// check runs (a few seconds), then says what there is and links the install page.
+static void handleUpdateCheck() {
+    const bool de = lang::de();
+    if (g_web.hasArg("go")) { update_check::checkNow(); g_web.sendHeader("Location", "/updatecheck"); g_web.send(303); return; }
+    update_check::Status u; update_check::status(u);
+    String h;
+    h.reserve(2600);
+    h += "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>";
+    if (u.checking) h += "<meta http-equiv=refresh content=3>";
+    h += "<title>Update</title><style>body{font-family:system-ui,sans-serif;background:#f5f5f4;color:#2a2622;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
+         ".card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px 18px;margin-bottom:14px}"
+         "a.b{display:inline-block;padding:10px 16px;border:1px solid #a65e3f;border-radius:10px;color:#a65e3f;text-decoration:none;font-weight:600}"
+         "small{color:#7a7570}</style></head><body><h1>Firmware</h1><div class=card>";
+    h += de ? "<p>Installiert: <b>" : "<p>Installed: <b>";
+    h += FW_VERSION; h += "</b><br>";
+    if (u.checking)         h += de ? "Frage GitHub &hellip;" : "Asking GitHub &hellip;";
+    else if (u.newer)     { h += de ? "Neu auf GitHub: <b>" : "New on GitHub: <b>"; h += u.latest; h += "</b>"; }
+    else if (u.latest[0])   h += de ? "Das ist die neueste Version." : "That is the latest version.";
+    else                    h += de ? "GitHub war nicht zu erreichen." : "GitHub could not be reached.";
+    h += "</p>";
+    if (u.newer) {
+        h += "<p><a class=b href='https://" ORB_UPDATE_PAGE "/'>";
+        h += de ? "Zur Installationsseite" : "To the install page";
+        h += "</a></p>";
+        h += de ? "<p><small>So geht's: Die Seite am PC in <b>Chrome</b> oder <b>Edge</b> &ouml;ffnen, den Orb mit einem USB-C-Kabel "
+                  "an den PC stecken, &bdquo;Orb aktualisieren&ldquo; klicken, im Fenster den Anschluss w&auml;hlen "
+                  "(&bdquo;USB JTAG/serial debug unit&ldquo;) und &bdquo;Installieren&ldquo;. Nach ein bis zwei Minuten startet der "
+                  "Orb neu. WLAN, Einstellungen und Designs bleiben erhalten.</small></p>"
+                : "<p><small>How: open the page on a PC in <b>Chrome</b> or <b>Edge</b>, connect the Orb with a USB-C cable, "
+                  "click &ldquo;Update the Orb&rdquo;, pick the port in the window (&ldquo;USB JTAG/serial debug unit&rdquo;) and "
+                  "&ldquo;Install&rdquo;. The Orb restarts after a minute or two. WiFi, settings and themes are kept.</small></p>";
+    }
+    h += "</div><p><a href='/updatecheck?go=1'>";
+    h += de ? "Jetzt pr&uuml;fen" : "Check now";
+    h += "</a> &middot; <a href='/'>";
+    h += de ? "Zur&uuml;ck" : "Back";
+    h += "</a></p><p><small>";
+    h += de ? "Der Orb fragt einmal am Tag selbst nach. Am Orb: Einstellungen &gt; Update pr&uuml;fen."
+            : "The Orb asks once a day by itself. On the Orb: Settings &gt; Check for update.";
+    h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
 }
 
 static void handleLegacyConfig() {
@@ -3061,6 +3120,21 @@ static void handlePodcast() {
 
 bool host_podcast_enabled() { return podcast::enabled(); }
 void host_podcast_set_enabled(bool on) { podcast::setEnabled(on); }
+
+// Settings > Check for update: the state line and the instructions under it.
+void host_update_lines(char *state, size_t n, char *how, size_t m) {
+    update_check::Status u; update_check::status(u);
+    const bool de = lang::de();
+    if (u.checking)        snprintf(state, n, "%s", de ? "Frage GitHub ..." : "Asking GitHub ...");
+    else if (u.newer)      snprintf(state, n, de ? "Neu: %s  (hier %s)" : "New: %s  (here %s)", u.latest, FW_VERSION);
+    else if (u.latest[0])  snprintf(state, n, de ? "Aktuell: %s" : "Up to date: %s", FW_VERSION);
+    else                   snprintf(state, n, de ? "%s  (GitHub nicht erreicht)" : "%s  (GitHub not reached)", FW_VERSION);
+    if (u.newer) snprintf(how, m, "%s", de ? "Am PC in Chrome oder Edge öffnen:\n" ORB_UPDATE_PAGE "\nOrb per USB anstecken"
+                                            : "Open on a PC in Chrome or Edge:\n" ORB_UPDATE_PAGE "\nconnect the Orb by USB");
+    else         snprintf(how, m, "%s", de ? "Updates am PC in Chrome oder Edge:\n" ORB_UPDATE_PAGE
+                                            : "Updates on a PC in Chrome or Edge:\n" ORB_UPDATE_PAGE);
+}
+void host_update_check_now() { update_check::checkNow(); }
 
 // Settings > Podcast notice: one line on what is set.
 void host_podcast_line(char *out, size_t n) {
@@ -4282,6 +4356,7 @@ void setup() {
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/meshcore", handleMeshcore);       // the MeshCore page's node
     g_web.on("/podcast", handlePodcast);         // the podcast notice's feed
+    g_web.on("/updatecheck", handleUpdateCheck); // is there a newer firmware, and how to install it
     g_web.on("/sweep", handleSweep);
     g_web.on("/airports", handleAirports);
     g_web.on("/ground", handleGround);

@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION "2.37.2"   // shown on the web config page + Stats screen
+#define FW_VERSION "2.38.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -93,6 +93,13 @@
 #define MESH_REFRESH_MS   (4 * 3600000UL)  // new figures every 4 hours, at the owner's request
 #define MESH_RETRY_MS     (60000UL)        // after a failed fetch
 #define MESH_RANGE_KM     40             // map radius at the rim
+
+// The update check (update_check.h): this repository's latest GitHub release, once a day.
+// Installing happens in a browser at ORB_UPDATE_PAGE, over USB; the Orb only says so.
+#define ORB_UPDATE_REPO        "Techtobi83/orb-os"
+#define ORB_UPDATE_PAGE        "techtobi83.github.io/orb-os"
+#define UPDATE_CHECK_EVERY_MS  (24 * 3600000UL)
+#define UPDATE_CHECK_RETRY_MS  (30 * 60000UL)
 #define MESH_IDLE_MS      6000           // a chosen neighbour falls back to the overview after this
 
 // ---------- Touch: swipe sideways to change app ----------
