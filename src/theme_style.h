@@ -1185,6 +1185,13 @@ struct Settings {
     float    wheelCy      = 0.0f;
     float    wheelFade    = 2.0f;
     uint32_t selColor     = 0xFFFFFF;
+    // The pages the firmware draws by itself, with no style file of their own (MeshCore,
+    // Satellites, the podcast notice): their accent, their text and their quiet text
+    // (2.37.0, for the blue Tagesring). Defaults are the amber and warm whites those pages
+    // were drawn in, so a theme that does not ask changes nothing.
+    uint32_t pageAccent   = 0xF5B342;
+    uint32_t pageInk      = 0xF2F0EA;
+    uint32_t pageMuted    = 0xA8A399;
     int      selOpa       = 255;   // 0..255, see THEME_CAPS 18
     uint32_t itemColor    = 0x6A7078;
     int      itemOpa      = 255;

@@ -16,6 +16,7 @@
 #include "diag_log.h"
 #include "net_fetch.h"
 #include "settings_sprite.h"
+#include "theme_style.h"
 #include "jwst_ephem.h"
 
 LV_FONT_DECLARE(font_sat_24b);
@@ -75,9 +76,10 @@ constexpr int TRK_BACK = 40, TRK_AHEAD = 90, TRK_N = TRK_BACK + TRK_AHEAD + 1;  
 constexpr float RE_KM = 6378.137f, MU = 398600.4418f;
 constexpr float DEG = 57.29578f, RAD = 0.017453293f;
 
-const lv_color_t C_AMBER = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
-const lv_color_t C_INK   = LV_COLOR_MAKE(0xF2, 0xF0, 0xEA);
-const lv_color_t C_MUTED = LV_COLOR_MAKE(0xA8, 0xA3, 0x99);
+// The theme's page palette (settings_style pageAccent/pageInk/pageMuted), read on entry.
+lv_color_t C_AMBER = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
+lv_color_t C_INK   = LV_COLOR_MAKE(0xF2, 0xF0, 0xEA);
+lv_color_t C_MUTED = LV_COLOR_MAKE(0xA8, 0xA3, 0x99);
 const lv_color_t C_SKY   = LV_COLOR_MAKE(0x40, 0x8C, 0xFF);   // the atmosphere
 
 // ---- elements: written by the feed task, read by the worker ----------------------------------
@@ -837,6 +839,13 @@ lv_obj_t *screen() { return s_scr; }
 void onEnter(double homeLat, double homeLon, const char *homeName) {
     if (!S) return;
     const uint32_t t0 = millis();
+    {   // the theme's palette, onto the labels that live as long as the page
+        const theme_style::Settings &ts = theme_style::settings();
+        C_AMBER = lv_color_hex(ts.pageAccent); C_INK = lv_color_hex(ts.pageInk); C_MUTED = lv_color_hex(ts.pageMuted);
+        for (lv_obj_t *l : { s_name, s_l2 }) if (l) lv_obj_set_style_text_color(l, C_AMBER, 0);
+        for (lv_obj_t *l : { s_sub, s_l1, s_home, s_msg }) if (l) lv_obj_set_style_text_color(l, C_INK, 0);
+        if (s_l3) lv_obj_set_style_text_color(s_l3, C_MUTED, 0);
+    }
     lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
     s_homeLat = (float)homeLat; s_homeLon = (float)homeLon;
     // The home label in capitals, the German umlauts included (UTF-8: a lower-case umlaut is

@@ -11,6 +11,7 @@
 #include <TJpg_Decoder.h>
 #include <esp_heap_caps.h>
 #include <time.h>
+#include "theme_style.h"
 #include <lvgl.h>
 #include "config.h"
 #include "net_fetch.h"
@@ -404,7 +405,7 @@ lv_img_dsc_t  s_dsc;
 uint32_t      s_shownHash = 0;
 uint32_t      s_quietUntil = 0;
 
-const lv_color_t GOLD = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
+lv_color_t GOLD = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);   // the theme's pageAccent, read when the notice goes up
 
 // The card's picture into PSRAM, with rounded, anti-aliased corners. Returns the average colour
 // for the glow behind it.
@@ -496,6 +497,7 @@ lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_co
 }
 
 void raise(const Episode &e) {
+    GOLD = lv_color_hex(theme_style::settings().pageAccent);
     s_panel = lv_obj_create(lv_layer_top());
     lv_obj_set_size(s_panel, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_panel, lv_color_black(), 0);

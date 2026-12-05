@@ -15,6 +15,7 @@
 #include "net_fetch.h"
 #include "roads_sd.h"
 #include "settings_sprite.h"
+#include "theme_style.h"
 
 LV_FONT_DECLARE(font_sat_24b);   // Sora, shared with the Satellites screen
 LV_FONT_DECLARE(font_sat_18);
@@ -46,11 +47,17 @@ constexpr int MAX_NB = 24;
 constexpr uint32_t FRAME_MS = 80;                     // about 12 frames a second for the light
 constexpr float TAU = 6.2831853f, RAD = 0.017453293f;
 
-const lv_color_t C_AMBER = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
-const lv_color_t C_INK   = LV_COLOR_MAKE(0xF2, 0xF0, 0xEA);
-const lv_color_t C_MUTED = LV_COLOR_MAKE(0xA8, 0xA3, 0x99);
+// The theme's page palette (settings_style pageAccent/pageInk/pageMuted), read on entry.
+lv_color_t C_AMBER = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
+lv_color_t C_INK   = LV_COLOR_MAKE(0xF2, 0xF0, 0xEA);
+lv_color_t C_MUTED = LV_COLOR_MAKE(0xA8, 0xA3, 0x99);
 const lv_color_t C_ROAD  = LV_COLOR_MAKE(0x4B, 0x44, 0x3D);   // the weather map's road colour
-const lv_color_t C_LIGHT = LV_COLOR_MAKE(0xFF, 0xE2, 0xA3);
+lv_color_t C_LIGHT = LV_COLOR_MAKE(0xFF, 0xE2, 0xA3);    // the accent, half way to white
+void load_palette() {
+    const theme_style::Settings &s = theme_style::settings();
+    C_AMBER = lv_color_hex(s.pageAccent); C_INK = lv_color_hex(s.pageInk); C_MUTED = lv_color_hex(s.pageMuted);
+    C_LIGHT = lv_color_mix(lv_color_white(), C_AMBER, 128);
+}
 
 // ---- the data -------------------------------------------------------------------------------
 struct Nb { char name[32]; float lat, lon, km; uint16_t we, they; bool two, low; };
@@ -491,6 +498,7 @@ void onEnter() {
     lv_canvas_set_buffer(s_canvas, s_pix, SCR, SCR, LV_IMG_CF_TRUE_COLOR);
     lv_obj_center(s_canvas);
     lv_obj_move_background(s_canvas);
+    load_palette();
     build_labels();
     s_sel = -1; s_viewSeq = 0;
     portENTER_CRITICAL(&s_mux);

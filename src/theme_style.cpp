@@ -865,6 +865,9 @@ void load() {
             if (doc["wheelCy"].is<float>()) s_settings.wheelCy = doc["wheelCy"].as<float>();
             if (doc["wheelFade"].is<float>()) s_settings.wheelFade = doc["wheelFade"].as<float>();
             if (doc["selColor"].is<uint32_t>()) s_settings.selColor = doc["selColor"].as<uint32_t>();
+            if (doc["pageAccent"].is<uint32_t>()) s_settings.pageAccent = doc["pageAccent"].as<uint32_t>();
+            if (doc["pageInk"].is<uint32_t>())    s_settings.pageInk    = doc["pageInk"].as<uint32_t>();
+            if (doc["pageMuted"].is<uint32_t>())  s_settings.pageMuted  = doc["pageMuted"].as<uint32_t>();
             if (doc["itemColor"].is<uint32_t>()) s_settings.itemColor = doc["itemColor"].as<uint32_t>();
             s_settings.itemOpa = opa_of(doc["itemOpa"], s_settings.itemOpa);
             if (doc["glow"].is<int>()) s_settings.glow = doc["glow"].as<int>();
