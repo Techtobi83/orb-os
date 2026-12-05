@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Orb OS · Firmware-Update</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { --bg:#0b0d10; --card:#14181d; --line:#262c33; --ink:#eceae4; --dim:#9aa0a8; --acc:#4296f5; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(circle at 50% -20%, #1b2633, var(--bg) 60%); color:var(--ink);
+         font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:40em; margin:0 auto; padding:40px 20px 60px; }
+  h1 { font-size:30px; margin:0 0 4px; letter-spacing:-.02em; }
+  .ver { color:var(--dim); margin:0 0 28px; }
+  .ver b { color:var(--ink); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin-bottom:16px; }
+  ol { margin:0; padding-left:1.3em; }
+  ol li { margin:0 0 10px; }
+  ol li::marker { color:var(--acc); font-weight:700; }
+  .go { text-align:center; padding:28px 22px; }
+  button.big { font:600 18px system-ui,sans-serif; background:var(--acc); color:#fff; border:0; border-radius:12px;
+               padding:14px 28px; cursor:pointer; }
+  button.big:hover { filter:brightness(1.1); }
+  button.small { font:500 14px system-ui,sans-serif; background:transparent; color:var(--acc); border:1px solid var(--acc);
+                 border-radius:10px; padding:8px 16px; cursor:pointer; }
+  .warn { color:#f0b35a; }
+  small, .dim { color:var(--dim); }
+  h2 { font-size:17px; margin:0 0 10px; }
+  details summary { cursor:pointer; color:var(--dim); }
+  code { background:#1d232a; padding:1px 6px; border-radius:6px; }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <h1>The Orb OS</h1>
+  <p class="ver">Firmware-Update &middot; aktuelle Version <b>{{VERSION}}</b></p>
+
+  <div class="card">
+    <h2>So geht's</h2>
+    <ol>
+      <li>Diese Seite am PC oder Mac in <b>Chrome</b> oder <b>Edge</b> öffnen (Firefox, Safari und Handys können das nicht).</li>
+      <li>Den Orb mit einem <b>USB-C-Kabel</b> an den Computer stecken. Es muss ein Datenkabel sein, kein reines Ladekabel.</li>
+      <li>Unten auf <b>„Orb aktualisieren“</b> klicken.</li>
+      <li>Im Fenster des Browsers den Anschluss wählen, meist <code>USB JTAG/serial debug unit</code>, und <b>Verbinden</b>.</li>
+      <li>Auf <b>Install</b> klicken und bestätigen. Das dauert ein bis zwei Minuten, danach startet der Orb neu.</li>
+    </ol>
+    <p class="dim" style="margin:14px 0 0">WLAN, Standort, Einstellungen und die Designs auf der SD-Karte bleiben erhalten.</p>
+  </div>
+
+  <div class="card go">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" class="big">Orb aktualisieren</button>
+      <span slot="unsupported" class="warn">Dieser Browser kann nicht per USB flashen. Bitte Chrome oder Edge am PC oder Mac verwenden.</span>
+      <span slot="not-allowed" class="warn">Die Seite muss über https geöffnet sein.</span>
+    </esp-web-install-button>
+  </div>
+
+  <div class="card">
+    <h2>Wenn etwas hakt</h2>
+    <details>
+      <summary>Der Orb taucht in der Liste nicht auf</summary>
+      <p>Ein anderes Kabel versuchen (viele Kabel laden nur). Hilft das nicht: Orb abziehen, die <b>BOOT</b>-Taste auf der
+      Platine gedrückt halten, wieder einstecken, Taste loslassen und nochmal auf „Orb aktualisieren“ klicken. Nach dem
+      Update einmal ab- und wieder anstecken.</p>
+    </details>
+    <details>
+      <summary>Der Bildschirm bleibt nach dem Update schwarz</summary>
+      <p>Manche Platinen vertragen die schnelle Speicher-Einstellung nicht. Dann mit dieser Variante nochmal installieren:</p>
+      <esp-web-install-button manifest="manifest-dio.json">
+        <button slot="activate" class="small">Orb aktualisieren (kompatibel)</button>
+      </esp-web-install-button>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>In English</h2>
+    <p class="dim" style="margin:0">Open this page on a computer in Chrome or Edge, connect the Orb with a USB-C data cable,
+    click <b>Orb aktualisieren</b>, pick the port (<code>USB JTAG/serial debug unit</code>), Connect, then Install.
+    WiFi, settings and themes are kept. If the screen stays black afterwards, use the
+    <i>kompatibel</i> button under “Wenn etwas hakt”.</p>
+  </div>
+
+  <p><small>The Orb OS {{VERSION}} &middot; <a href="https://github.com/Techtobi83/orb-os/releases/latest">Release auf GitHub</a>
+  &middot; Installiert mit <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a></small></p>
+</main>
+</body>
+</html>

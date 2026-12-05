@@ -137,7 +137,13 @@ The theme is in [`themes/advent/`](themes/advent/) and as `theme-adventsring.zip
 
 **Over the cable** (`?orb ...`): `special-test`, `night`, `lang`, and `wifi` now lists the remembered networks.
 
-### Install this fork
+### Install or update in the browser (easiest)
+
+Open **<https://techtobi83.github.io/orb-os/>** in Chrome or Edge on a computer, connect the Orb with a USB-C data cable, click **Orb aktualisieren**, pick the port (`USB JTAG/serial debug unit`) and **Install**. It always carries the latest release, and it **keeps WiFi, settings and themes**: it writes only the bootloader, the partition table and the app, never the settings or the theme art. A *kompatibel* button on the same page installs the DIO image for boards whose screen stays black.
+
+Since 2.38.0 the Orb asks GitHub once a day whether there is a newer release, and says so under **Settings → Check for update** and on its web page (`http://theorb.local`, or `/updatecheck` to ask at once), with the address of that page. It cannot install by itself: this build has one app slot, the second one holds theme art.
+
+### Install this fork by hand
 
 For an Orb built on the Waveshare ESP32-S3-Touch-AMOLED-1.75. You need a USB-C cable and Chrome or Edge on a computer; nothing to install.
 
@@ -148,7 +154,7 @@ For an Orb built on the Waveshare ESP32-S3-Touch-AMOLED-1.75. You need a USB-C c
 
 Good to know:
 - The full image **erases WiFi and settings**; set them up once afterwards.
-- **Updating later** without losing them: flash `orb-os-<version>-app.bin` at address **`0x10000`** instead.
+- **Updating later** without losing them: use the install page above, or flash `orb-os-<version>-app.bin` at address **`0x10000`**.
 - From the command line instead of the browser: `esptool.py --chip esp32s3 write_flash 0x0 orb-os-<version>-full.bin`.
 - **Screen stays black after flashing?** If the serial log (115200 baud, e.g. the web flasher's *Console*) repeats `ets_loader.c 78` and `TG0WDT_SYS_RST`, your board's flash chip does not take the faster QIO mode. Click **Erase Flash**, then flash `orb-os-<version>-full-dio.bin` at **`0x0`** instead. It is the same firmware set to DIO mode, and you will not notice a difference in use. Later `app.bin` updates work the same as for everyone else.
 - The Orb itself cannot update over WiFi in this build (that space holds theme art), so updates always go over USB.
