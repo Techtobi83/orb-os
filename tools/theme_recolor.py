@@ -6,8 +6,9 @@ saturation and brightness kept; whites, greys, reds and the already cool tones u
 Pictures (PNG, alpha kept) and every colour in the *_style.json files are mapped the same way,
 fonts and the chime are copied as they are, and theme.json gets the new name and a fresh
 assetsHash (FNV-1a over the asset bytes in list order), so the Orb re-bakes its art.
-The clock's firmware-drawn amber (clock_style dayRingColor, dateDE.color, firmware 2.37.0) is
-written explicitly, mapped like the rest.
+The firmware-drawn amber and warm whites (clock_style dayRingColor and dateDE.color; the
+pages MeshCore, Satellites and the podcast notice through settings_style pageAccent, pageInk
+and pageMuted; firmware 2.37.1) are written explicitly, mapped like the rest.
 """
 import json, os, shutil, sys
 import numpy as np
@@ -76,6 +77,10 @@ def main(src, dst, name, band):
             if f == 'clock_style.json':
                 j['dayRingColor'] = recolor_int(0xF5B342, hue)
                 j.setdefault('dateDE', {})['color'] = recolor_int(0xF5B342, hue)
+            if f == 'settings_style.json':      # MeshCore, Satellites, the podcast notice
+                j['pageAccent'] = recolor_int(0xF5B342, hue)
+                j['pageInk'] = recolor_int(0xF2F0EA, hue)
+                j['pageMuted'] = recolor_int(0xA8A399, hue)
             json.dump(j, open(d, 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
         else:
             shutil.copyfile(s, d)

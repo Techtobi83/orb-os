@@ -5,9 +5,11 @@ and copper: the same dial, hands, fonts and chime, recoloured. Whites, greys and
 accents (the second hand's tip, the balance's pinion) are left as they are, as on a
 blue-dialled watch.
 
-Needs firmware 2.37.0 or later for the clock's day ring, its sunrise and sunset times, the
-sun marker and the date digit to be blue (`clock_style.json`: `"dayRingColor"`,
-`"dateDE": { "color" }`). Older firmware ignores both keys and draws those parts in amber.
+Needs firmware 2.37.1 or later for the parts the firmware draws by itself to be blue: the
+clock's day ring, its sunrise and sunset times, the sun marker and the date digit
+(`clock_style.json`: `"dayRingColor"`, `"dateDE": { "color" }`), and the MeshCore and
+Satellites pages and the podcast notice (`settings_style.json`: `"pageAccent"`, `"pageInk"`,
+`"pageMuted"`). Older firmware ignores these keys and draws those parts in amber.
 
 ## Where the files come from
 
