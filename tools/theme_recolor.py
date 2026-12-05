@@ -2,6 +2,8 @@
 saturation and brightness kept; whites, greys, reds and the already cool tones unchanged.
 
     python tools/theme_recolor.py themes/techtobi themes/techtobi-blau "Tagesring Blau" blue
+    python tools/theme_recolor.py themes/techtobi themes/techtobi-petrol "Tagesring Petrol" petrol
+    python tools/theme_recolor.py themes/techtobi themes/techtobi-weinrot "Tagesring Weinrot" weinrot
 
 Pictures (PNG, alpha kept) and every colour in the *_style.json files are mapped the same way,
 fonts and the chime are copied as they are, and theme.json gets the new name and a fresh
@@ -14,22 +16,37 @@ import json, os, shutil, sys
 import numpy as np
 from PIL import Image
 
-# PIL HSV hue is 0..255. Warm = 9..50 (about 13-70 degrees).
-BANDS = {
-    'blue': (140, 25),   # 198-233 degrees
+# PIL HSV hue is 0..255. Warm = 9..50 (about 13-70 degrees), mapped into lo..hi degrees.
+# sat and val scale the saturation and brightness of the warm tones (val in proportion to
+# their saturation, so warm whites stay white); accent is where the red
+# accents (the second hand's tip, the balance's pinion) go when red would vanish into the band,
+# None to leave them red.
+BANDS = {   #            lo   hi   sat   val  accent (degrees)
+    'blue':    (198, 233, 1.00, 1.00, None),   # Tagesring Blau
+    'petrol':  (178, 192, 0.85, 0.92, None),   # Tagesring Petrol
+    'weinrot': (348, 358, 0.88, 0.70, 42),     # Tagesring Weinrot, accents gold
 }
 
 def make_map(band):
-    lo, width = BANDS[band]
-    def hue(h):
+    lo_deg, hi_deg, sat, val, accent = BANDS[band]
+    lo, hi = lo_deg * 255 // 360, hi_deg * 255 // 360
+    def apply(hsv):
+        h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
         warm = (h >= 9) & (h <= 50)
-        return np.where(warm, lo + (h - 9) * width // 41, h)
-    return hue
+        h2 = np.where(warm, (lo + (h - 9) * (hi - lo) // 41) % 256, h)
+        s2 = np.where(warm, np.clip(s * sat, 0, 255), s) if sat != 1 else s
+        # darkened by saturation: amber gets the full val, warm whites (text) stay bright
+        v2 = np.where(warm, np.clip(v * (1 - (1 - val) * s / 255), 0, 255), v) if val != 1 else v
+        if accent is not None:
+            red = ((h < 9) | (h > 245)) & (s > 120) & (v > 90)
+            h2 = np.where(red, accent * 255 // 360, h2)
+        return np.stack([h2, s2, v2], -1)
+    return apply
 
 def recolor_rgb(rgb, hue):
-    hsv = np.asarray(Image.fromarray(rgb, 'RGB').convert('HSV')).copy()
-    hsv[..., 0] = hue(hsv[..., 0].astype(np.int32)).astype(np.uint8)
-    return np.asarray(Image.fromarray(hsv, 'HSV').convert('RGB'))
+    hsv = np.asarray(Image.fromarray(rgb, 'RGB').convert('HSV')).astype(np.int32)
+    out = hue(hsv).astype(np.uint8)
+    return np.asarray(Image.fromarray(out, 'HSV').convert('RGB'))
 
 def recolor_png(src, dst, hue):
     im = Image.open(src)
