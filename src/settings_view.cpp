@@ -85,6 +85,7 @@ extern bool host_sats_shown();
 extern void host_sats_set_shown(bool on);
 // Settings > MeshCore > Show app (main.cpp; NVS "meshShow").
 extern bool host_mesh_shown();
+extern void host_mesh_id_get(char *out, size_t n);   // Settings > MeshCore: is a node set
 extern void host_podcast_line(char *out, size_t n);   // Settings > Podcast notice: what is set
 extern bool host_podcast_enabled();
 extern void host_podcast_set_enabled(bool on);
@@ -418,6 +419,8 @@ namespace {
     lv_obj_t *s_mshPage   = nullptr;         // Settings > MeshCore
     lv_obj_t *s_mshHl     = nullptr;
     lv_obj_t *s_mshItems[MSH_COUNT] = { nullptr };
+    lv_obj_t *s_mshState  = nullptr;         // "Knoten eingetragen" / "Noch kein Knoten"
+    lv_obj_t *s_mshHow    = nullptr;         // where it is set
     int       s_mshSel    = 0;
     lv_obj_t *s_pcnPage   = nullptr;         // Settings > Podcast notice
     lv_obj_t *s_pcnHl     = nullptr;
@@ -892,6 +895,12 @@ namespace {
     }
 
     void refresh_mesh_menu() {
+        char id[80]; host_mesh_id_get(id, sizeof(id));
+        lv_label_set_text(s_mshState, id[0] ? tr("Node set", "Knoten eingetragen") : tr("No node set yet", "Noch kein Knoten eingetragen"));
+        // The theme's own colour, as on the podcast page: these are the page, not stock hints.
+        const lv_color_t c = lv_color_hex(chrome().itemColor);
+        lv_obj_set_style_text_color(s_mshState, c, 0);
+        lv_obj_set_style_text_color(s_mshHow, c, 0);
         char b[40];
         snprintf(b, sizeof(b), tr("Show app   %s", "App anzeigen   %s"),
                  host_mesh_shown() ? tr("ON", "AN") : tr("OFF", "AUS"));
@@ -2461,14 +2470,23 @@ void settingsview::init() {
     lv_obj_align(mshtitle, LV_ALIGN_CENTER, 0, -122);
     reg_hint(mshtitle);
     // The node is 64 hex characters, which nobody should spell with a knob: it is set in a
-    // browser, and this says where.
-    lv_obj_t *mshhint = lv_label_create(s_mshPage);
-    lv_label_set_text(mshhint, tr("choose the node at\ntheorb.local/meshcore", "Knoten festlegen unter\ntheorb.local/meshcore"));
+    // browser, and this says where. Not reg_hint(): under a theme the stock hints are hidden,
+    // and this one was, so a themed Orb never said where the node is set.
+    s_mshState = lv_label_create(s_mshPage);
+    lv_label_set_text(s_mshState, "");
+    lv_label_set_long_mode(s_mshState, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_mshState, 320);
+    lv_obj_set_style_text_align(s_mshState, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(s_mshState, C_DIM, 0);
+    lv_obj_set_style_text_font(s_mshState, &font_de_16, 0);
+    lv_obj_align(s_mshState, LV_ALIGN_CENTER, 0, -98);
+    lv_obj_t *mshhint = s_mshHow = lv_label_create(s_mshPage);
+    lv_label_set_text(mshhint, tr("Set the node in a browser:\ntheorb.local/meshcore\nor the Orb's IP address /meshcore",
+                                  "Knoten im Browser eintragen:\ntheorb.local/meshcore\noder IP-Adresse des Orbs /meshcore"));
     lv_obj_set_style_text_align(mshhint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(mshhint, C_DIM, 0);
     lv_obj_set_style_text_font(mshhint, &font_de_14, 0);
-    lv_obj_align(mshhint, LV_ALIGN_CENTER, 0, 118);
-    reg_hint(mshhint);
+    lv_obj_align(mshhint, LV_ALIGN_CENTER, 0, 124);
     s_mshHl = lv_obj_create(s_mshPage);
     style_highlight(s_mshHl);
     for (int i = 0; i < MSH_COUNT; ++i) {

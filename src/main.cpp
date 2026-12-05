@@ -2509,6 +2509,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "<div class=card>"
     "<a class=b href='/install'>Install a theme file</a>"
     "<a class=b href='/podcast'>Podcast notice</a>"
+    "<a class=b href='/meshcore'>MeshCore node</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
     // 404s, so advertising it is a lie. Preserved here because this function moved into a
     // PROGMEM literal in the same release — string-literal concatenation takes a #if
@@ -2943,22 +2944,47 @@ static void handleMeshcore() {
     const bool saved = g_web.hasArg("id");
     if (saved) host_mesh_id_set(g_web.arg("id").c_str());
     char id[80]; host_mesh_id_get(id, sizeof(id));
+    const bool de = lang::de();
     String h;
-    h.reserve(1500);
+    h.reserve(2400);
     h += "<!doctype html><html><head><meta charset=utf-8>"
          "<meta name=viewport content='width=device-width,initial-scale=1'>"
          "<title>MeshCore</title><style>"
          "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
          "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
          "button{font-size:1em;padding:.5em 1.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
+         "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
          "</style></head><body><h2>MeshCore</h2>";
-    if (saved) h += id[0] ? "<p class=s>Saved. The Orb fetches this node now.</p>" : "<p class=e>No node key found in that; the node is cleared.</p>";
-    h += "<form method=post action=/meshcore><label>Node (its public key, or the analyzer's link to it)<input name=id value=\"";
+    if (saved) h += id[0] ? (de ? "<p class=s>Gespeichert. Der Orb holt die Daten dieses Knotens jetzt.</p>"
+                                : "<p class=s>Saved. The Orb fetches this node now.</p>")
+                          : (de ? "<p class=e>Darin war kein Knoten-Schl&uuml;ssel; der Knoten ist gel&ouml;scht.</p>"
+                                : "<p class=e>No node key found in that; the node is cleared.</p>");
+    h += "<form method=post action=/meshcore><label>";
+    h += de ? "Knoten (sein &ouml;ffentlicher Schl&uuml;ssel oder der Link des Analyzers zu ihm)"
+            : "Node (its public key, or the analyzer's link to it)";
+    h += "<input name=id value=\"";
     html_escape_into(h, id);
-    h += "\" placeholder='https://analyzer.meshcorenetz.de/#node?id=...'></label>"
-         "<button type=submit>Save</button></form>"
-         "<p><small>Find your repeater on analyzer.meshcorenetz.de, open it, and paste the address "
-         "from the browser here. Leave it empty to clear it.</small></p></body></html>";
+    h += "\" placeholder='https://analyzer.meshcorenetz.de/#node?id=...'></label><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><dl><dt>";
+    h += de ? "Knoten" : "Node";
+    h += "</dt><dd>";
+    if (id[0]) { char shortId[16]; snprintf(shortId, sizeof(shortId), "%.8s...", id); h += shortId; }
+    else h += de ? "noch keiner" : "none yet";
+    h += "</dd><dt>";
+    h += de ? "App am Orb" : "App on the Orb";
+    h += "</dt><dd>";
+    h += host_mesh_shown() ? (de ? "an (Einstellungen &gt; MeshCore)" : "on (Settings &gt; MeshCore)")
+                           : (de ? "AUS (einschalten am Orb: Einstellungen &gt; MeshCore)" : "OFF (switch on at the Orb: Settings &gt; MeshCore)");
+    h += "</dd></dl>";
+    h += de ? "<p><small>So geht's: Deinen Repeater auf <a style=color:#9cf href='https://analyzer.meshcorenetz.de'>analyzer.meshcorenetz.de</a> "
+              "suchen und &ouml;ffnen, die Adresse aus der Adresszeile des Browsers kopieren und hier einf&uuml;gen. "
+              "Der Orb zeigt dann diesen Repeater in der Mitte und seine Nachbarn drumherum, und fragt alle 4 Stunden nach, "
+              "nur solange die Seite offen ist. Leer lassen l&ouml;scht den Knoten.</small></p>"
+            : "<p><small>How: find your repeater on <a style=color:#9cf href='https://analyzer.meshcorenetz.de'>analyzer.meshcorenetz.de</a>, "
+              "open it, copy the address from the browser's address bar and paste it here. The Orb then shows that repeater at the centre "
+              "with its neighbours around it, and asks every 4 hours, only while the page is open. Leave it empty to clear the node.</small></p>";
+    h += "</body></html>";
     g_web.send(200, "text/html", h);
 }
 
