@@ -40,6 +40,12 @@ taken or left on its own.
   <img src="docs/img/fork-earth.jpg" width="203" alt="The Earth app: the globe from space over Europe and Africa in daylight, with a thin blue atmosphere at the edge of the round display">
 </p>
 
+### 🔵 New: Tagesring Blau
+
+<p align="center"><img src="docs/img/tagesring-blau.jpg" width="720" alt="Tagesring Blau: clock, flight tracker, menu and start screen in blue"></p>
+
+The Tagesring chronometer in blue, red accents kept. Install `Tagesring-Blau.orb` from the [latest release](https://github.com/Techtobi83/orb-os/releases/latest) on the Orb's own page, or unzip `theme-tagesring-blau.zip` onto the card (`/themes/techtobi-blau/`). The day ring, the date, MeshCore, Satellites and the podcast notice follow it from 2.37.1. It is generated from the orange theme by `tools/theme_recolor.py`.
+
 ### 🎄 New: Adventsring, a Christmas theme
 
 The Tagesring dressed for Christmas: a fir-green dial with snowfall, reindeer and Santa's sleigh
