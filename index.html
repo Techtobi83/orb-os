@@ -155,7 +155,16 @@ go.addEventListener("click", async () => {
     });
     fill.style.width = "100%";
     say("Starte den Orb neu ...");
-    await loader.after("hard_reset");
+    // The reset esptool.py does, by hand. esptool-js 0.7.1's hard_reset only releases RTS,
+    // and on the Orb's USB-Serial-JTAG RTS was already released after connecting, so nothing
+    // reset and the Orb sat in the flasher stub with a dark-looking frozen screen (owner's
+    // Orb, 2026-12-05). DTR low = boot pin high = start the firmware, RTS pulse = reset.
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await transport.setDTR(false);
+    await transport.setRTS(true);
+    await wait(120);
+    await transport.setRTS(false);
+    await wait(200);
     say("Fertig! Der Orb startet jetzt mit Version " + $("ver").textContent + ".", "ok");
   } catch (e) {
     note(String(e && e.stack || e));
