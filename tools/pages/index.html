@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Orb OS · Firmware-Update</title>
-<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
-  :root { --bg:#0b0d10; --card:#14181d; --line:#262c33; --ink:#eceae4; --dim:#9aa0a8; --acc:#4296f5; }
+  :root { --bg:#0b0d10; --card:#14181d; --line:#262c33; --ink:#eceae4; --dim:#9aa0a8; --acc:#4296f5; --ok:#5cc98a; --bad:#f07a6a; }
   * { box-sizing: border-box; }
   body { margin:0; background:radial-gradient(circle at 50% -20%, #1b2633, var(--bg) 60%); color:var(--ink);
          font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
@@ -22,8 +21,13 @@
   button.big { font:600 18px system-ui,sans-serif; background:var(--acc); color:#fff; border:0; border-radius:12px;
                padding:14px 28px; cursor:pointer; }
   button.big:hover { filter:brightness(1.1); }
-  button.small { font:500 14px system-ui,sans-serif; background:transparent; color:var(--acc); border:1px solid var(--acc);
-                 border-radius:10px; padding:8px 16px; cursor:pointer; }
+  button.big:disabled { opacity:.45; cursor:default; filter:none; }
+  .bar { height:10px; background:#1d232a; border-radius:6px; overflow:hidden; margin:18px 0 8px; display:none; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+  #status { min-height:1.5em; margin:12px 0 0; }
+  #status.ok { color:var(--ok); font-weight:600; }
+  #status.bad { color:var(--bad); font-weight:600; }
+  pre#log { white-space:pre-wrap; font-size:12px; color:var(--dim); max-height:16em; overflow:auto; margin:10px 0 0; }
   .warn { color:#f0b35a; }
   small, .dim { color:var(--dim); }
   h2 { font-size:17px; margin:0 0 10px; }
@@ -35,7 +39,7 @@
 <body>
 <main>
   <h1>The Orb OS</h1>
-  <p class="ver">Firmware-Update &middot; aktuelle Version <b>{{VERSION}}</b></p>
+  <p class="ver">Firmware-Update &middot; aktuelle Version <b id="ver">{{VERSION}}</b></p>
 
   <div class="card">
     <h2>So geht's</h2>
@@ -43,18 +47,18 @@
       <li>Diese Seite am PC oder Mac in <b>Chrome</b> oder <b>Edge</b> öffnen (Firefox, Safari und Handys können das nicht).</li>
       <li>Den Orb mit einem <b>USB-C-Kabel</b> an den Computer stecken. Es muss ein Datenkabel sein, kein reines Ladekabel.</li>
       <li>Unten auf <b>„Orb aktualisieren“</b> klicken.</li>
-      <li>Im Fenster des Browsers den Anschluss wählen, meist <code>USB JTAG/serial debug unit</code>, und <b>Verbinden</b>.</li>
-      <li>Auf <b>Install</b> klicken und bestätigen. Das dauert ein bis zwei Minuten, danach startet der Orb neu.</li>
+      <li>Im Fenster des Browsers den Orb wählen (<code>USB JTAG/serial debug unit</code>) und auf <b>Verbinden</b> klicken.</li>
+      <li>Warten, bis <b>„Fertig“</b> erscheint, etwa ein bis zwei Minuten. Der Orb startet danach von selbst neu.</li>
     </ol>
-    <p class="dim" style="margin:14px 0 0">WLAN, Standort, Einstellungen und die Designs auf der SD-Karte bleiben erhalten.</p>
+    <p class="dim" style="margin:14px 0 0">WLAN, Standort, Einstellungen und Designs bleiben erhalten: Die Seite schreibt nur
+    die Firmware und ihren Startcode und löscht nichts.</p>
   </div>
 
   <div class="card go">
-    <esp-web-install-button manifest="manifest.json">
-      <button slot="activate" class="big">Orb aktualisieren</button>
-      <span slot="unsupported" class="warn">Dieser Browser kann nicht per USB flashen. Bitte Chrome oder Edge am PC oder Mac verwenden.</span>
-      <span slot="not-allowed" class="warn">Die Seite muss über https geöffnet sein.</span>
-    </esp-web-install-button>
+    <button id="go" class="big">Orb aktualisieren</button>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <p id="status"></p>
+    <details id="logbox" style="text-align:left;display:none"><summary>Protokoll</summary><pre id="log"></pre></details>
   </div>
 
   <div class="card">
@@ -66,24 +70,111 @@
       Update einmal ab- und wieder anstecken.</p>
     </details>
     <details>
-      <summary>Der Bildschirm bleibt nach dem Update schwarz</summary>
-      <p>Manche Platinen vertragen die schnelle Speicher-Einstellung nicht. Dann mit dieser Variante nochmal installieren:</p>
-      <esp-web-install-button manifest="manifest-dio.json">
-        <button slot="activate" class="small">Orb aktualisieren (kompatibel)</button>
-      </esp-web-install-button>
+      <summary>Abbruch mitten im Schreiben</summary>
+      <p>Nichts ist verloren: Einfach nochmal auf „Orb aktualisieren“ klicken. Bis das Update fertig ist, startet der Orb
+      unter Umständen nicht, die Einstellungen bleiben trotzdem erhalten.</p>
     </details>
   </div>
 
   <div class="card">
     <h2>In English</h2>
     <p class="dim" style="margin:0">Open this page on a computer in Chrome or Edge, connect the Orb with a USB-C data cable,
-    click <b>Orb aktualisieren</b>, pick the port (<code>USB JTAG/serial debug unit</code>), Connect, then Install.
-    WiFi, settings and themes are kept. If the screen stays black afterwards, use the
-    <i>kompatibel</i> button under “Wenn etwas hakt”.</p>
+    click <b>Orb aktualisieren</b>, pick the Orb (<code>USB JTAG/serial debug unit</code>) and Connect, then wait for
+    <b>Fertig</b> (done). WiFi, settings and themes are kept; nothing is erased.</p>
   </div>
 
   <p><small>The Orb OS {{VERSION}} &middot; <a href="https://github.com/Techtobi83/orb-os/releases/latest">Release auf GitHub</a>
-  &middot; Installiert mit <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a></small></p>
+  &middot; geschrieben mit <a href="https://github.com/espressif/esptool-js">esptool-js</a></small></p>
 </main>
+
+<script src="md5.js"></script>
+<script type="module">
+import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.1.js";
+
+// What is written, and only that: firmware.json lists the bootloader (DIO header), the
+// partition table, boot_app0 and the app, each at its own address. NVS (0x9000-0xE000) and
+// the theme art (0x650000-) are never in the list, and nothing is erased beyond the sectors
+// these four occupy. tools/publish-pages.py writes the list.
+const $ = (id) => document.getElementById(id);
+const go = $("go"), status = $("status"), bar = $("bar"), fill = $("fill"), log = $("log");
+const say = (t, cls = "") => { status.textContent = t; status.className = cls; };
+const note = (t) => { log.textContent += t + "\n"; log.scrollTop = log.scrollHeight; };
+const term = { clean() {}, writeLine: note, write: note };
+
+if (!("serial" in navigator)) {
+  go.disabled = true;
+  say("Dieser Browser kann nicht per USB flashen. Bitte Chrome oder Edge am PC oder Mac verwenden.", "bad");
+}
+
+let parts = null;
+async function loadParts() {
+  if (parts) return parts;
+  const man = await (await fetch("firmware.json", { cache: "no-store" })).json();
+  parts = [];
+  for (const p of man.parts) {
+    const r = await fetch(p.path, { cache: "no-store" });
+    if (!r.ok) throw new Error("Datei fehlt: " + p.path);
+    const data = new Uint8Array(await r.arrayBuffer());
+    if (data.length !== p.size) throw new Error("Datei unvollständig: " + p.path);
+    if (orbMd5(data) !== p.md5) throw new Error("Datei beschädigt: " + p.path);
+    parts.push({ data, address: p.offset });
+  }
+  return parts;
+}
+
+go.addEventListener("click", async () => {
+  go.disabled = true; $("logbox").style.display = "block"; log.textContent = "";
+  let transport = null;
+  try {
+    say("Lade die Firmware ...");
+    const files = await loadParts();
+    say("Orb im Fenster wählen und „Verbinden“ klicken ...");
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+    transport = new Transport(port, false);
+    const loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200, terminal: term });
+    say("Verbinde ...");
+    const chip = await loader.main("default_reset");
+    note("Chip: " + chip);
+    if (!/ESP32-S3/.test(chip)) throw new Error("Das ist kein Orb (" + chip + ").");
+    const total = files.reduce((n, f) => n + f.data.length, 0);
+    let done = 0, prevIdx = -1, prevBytes = 0;
+    bar.style.display = "block";
+    say("Schreibe ... bitte nicht abziehen");
+    await loader.writeFlash({
+      fileArray: files, flashMode: "keep", flashFreq: "keep", flashSize: "keep",
+      eraseAll: false, compress: true, calculateMD5Hash: orbMd5,
+      reportProgress: (idx, written, size) => {
+        if (idx !== prevIdx) { prevIdx = idx; prevBytes = 0; }
+        done += written - prevBytes; prevBytes = written;
+        // written counts compressed bytes; show the share of this file times its weight
+        const before = files.slice(0, idx).reduce((n, f) => n + f.data.length, 0);
+        const pct = Math.min(100, Math.round(100 * (before + files[idx].data.length * (written / size)) / total));
+        fill.style.width = pct + "%";
+        say("Schreibe ... " + pct + " % · bitte nicht abziehen");
+      },
+    });
+    fill.style.width = "100%";
+    say("Starte den Orb neu ...");
+    // The reset esptool.py does, by hand. esptool-js 0.7.1's hard_reset only releases RTS,
+    // and on the Orb's USB-Serial-JTAG RTS was already released after connecting, so nothing
+    // reset and the Orb sat in the flasher stub with a dark-looking frozen screen (owner's
+    // Orb, 2026-12-05). DTR low = boot pin high = start the firmware, RTS pulse = reset.
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await transport.setDTR(false);
+    await transport.setRTS(true);
+    await wait(120);
+    await transport.setRTS(false);
+    await wait(200);
+    say("Fertig! Der Orb startet jetzt mit Version " + $("ver").textContent + ".", "ok");
+  } catch (e) {
+    note(String(e && e.stack || e));
+    if (e && e.name === "NotFoundError") say("Kein Orb gewählt. Nochmal auf „Orb aktualisieren“ klicken.", "bad");
+    else say("Das hat nicht geklappt: " + (e && e.message || e) + " Nochmal versuchen; die Einstellungen bleiben erhalten.", "bad");
+  } finally {
+    try { if (transport) await transport.disconnect(); } catch (e) {}
+    go.disabled = false;
+  }
+});
+</script>
 </body>
 </html>

@@ -145,7 +145,7 @@ The theme is in [`themes/advent/`](themes/advent/) and as `theme-adventsring.zip
 
 ### Install or update in the browser (easiest)
 
-Open **<https://techtobi83.github.io/orb-os/>** in Chrome or Edge on a computer, connect the Orb with a USB-C data cable, click **Orb aktualisieren**, pick the port (`USB JTAG/serial debug unit`) and **Install**. It always carries the latest release, and it **keeps WiFi, settings and themes**: it writes only the bootloader, the partition table and the app, never the settings or the theme art. A *kompatibel* button on the same page installs the DIO image for boards whose screen stays black.
+Open **<https://techtobi83.github.io/orb-os/>** in Chrome or Edge on a computer, connect the Orb with a USB-C data cable, click **Orb aktualisieren**, pick the Orb (`USB JTAG/serial debug unit`), **Connect**, and wait for **Fertig** (done); the Orb restarts by itself. It always carries the latest release and **keeps WiFi, settings and themes**: it writes only the bootloader, the partition table and the app, erases nothing else, and checks every piece against the MD5 the Orb computes. It is a small page of its own on [esptool-js](https://github.com/espressif/esptool-js) (`tools/pages/`, published by `tools/publish-pages.py`), not ESP Web Tools, which wipes the whole chip on every install of a device like the Orb.
 
 Since 2.38.0 the Orb asks GitHub once a day whether there is a newer release, and says so under **Settings → Check for update** and on its web page (`http://theorb.local`, or `/updatecheck` to ask at once), with the address of that page. It cannot install by itself: this build has one app slot, the second one holds theme art.
 

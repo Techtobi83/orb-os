@@ -1,28 +1,36 @@
 """Put a release's firmware on the install page (GitHub Pages, branch gh-pages).
 
-    python tools/publish-pages.py 2.38.0 <dir with orb-os-2.38.0-full.bin and -full-dio.bin> [<pages worktree>]
+    python tools/publish-pages.py 2.38.0 <dir with orb-os-2.38.0-full-dio.bin> [<pages worktree>]
 
-The page is tools/pages/index.html, an ESP Web Tools install button: Chrome or Edge flashes
-the Orb over USB from the browser. The Orb's Settings > Check for update and its web page
-point here (config.h ORB_UPDATE_PAGE).
+The page is tools/pages/index.html: an own small flasher on esptool-js (vendored in
+tools/pages/vendor), so Chrome or Edge writes the Orb over USB. The Orb's Settings > Check for
+update and its web page point here (config.h ORB_UPDATE_PAGE).
 
-THE MERGED IMAGE IS NOT FLASHED WHOLE. orb-os-x-full.bin runs from 0x0 to the end of the app,
-and merge_bin fills the gap between the partition table and boot_app0 with 0xFF, which is
-where NVS lives (0x9000-0xE000): flashing it whole wipes the WiFi credentials and every
-setting. So it is cut into the four pieces it was merged from, and only those are written:
+Two things it must never do, both learned on the owner's Orb on 2026-12-05 with ESP Web Tools:
 
-    0x0000  bootloader (as merged, so its QIO or DIO header is the release's)
+ERASE. ESP Web Tools wipes the whole chip on every install of a device that does not speak
+Improv, which the Orb does not, and the Orb lost WiFi, every setting and its theme art. This
+page writes only the four pieces below with eraseAll false; esptool erases just the sectors
+each piece occupies. The merged image is not written whole either: merge_bin fills the gap
+between the partition table and boot_app0 with 0xFF, which is NVS (0x9000-0xE000).
+
+    0x0000  bootloader
     0x8000  partition table
     0xE000  boot_app0
     0x10000 the app
 
-The theme art partition (0x650000) and NVS are never touched, and ESP Web Tools erases only
-what it writes when new_install_prompt_erase is false.
+BOOT A QIO HEADER. The release's full.bin has its bootloader header set to QIO by the release
+recipe, and the owner's own board boot-loops on that (ets_loader.c 78, as guinness71's did).
+PlatformIO's own bootloader carries DIO and the bootloader switches the flash to QIO itself,
+so the pieces are always cut from the -full-dio.bin.
 
-Run it after the release is built (src/secrets.h moved aside, see the release recipe) and
-the binaries checked. It commits to the worktree's gh-pages branch and pushes it.
+Every piece is listed in firmware.json with its size and MD5. The page checks both after
+downloading and esptool-js checks the MD5 the chip computes after writing.
+
+Run it after the release is built (src/secrets.h moved aside, see the release recipe) and the
+binaries checked. It commits to the worktree's gh-pages branch and pushes it.
 """
-import json, os, shutil, subprocess, sys
+import hashlib, json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = [(0x0, 0x8000, 'bootloader.bin'), (0x8000, 0x9000, 'partitions.bin'),
@@ -32,22 +40,14 @@ PARTS = [(0x0, 0x8000, 'bootloader.bin'), (0x8000, 0x9000, 'partitions.bin'),
 def split(full, out_dir):
     data = open(full, 'rb').read()
     assert data[:1] == b'\xe9' and data[0x10000:0x10001] == b'\xe9', 'not a merged Orb image: ' + full
+    assert data[2] == 0x02, 'bootloader header is not DIO (byte 2 = %#x): use the -full-dio.bin' % data[2]
     os.makedirs(out_dir, exist_ok=True)
+    out = []
     for start, end, name in PARTS:
         piece = data[start:end] if end else data[start:]
         open(os.path.join(out_dir, name), 'wb').write(piece)
-    return [(start, name) for start, _, name in PARTS]
-
-
-def manifest(version, folder, parts):
-    return {
-        'name': 'The Orb OS',
-        'version': version,
-        'new_install_prompt_erase': False,      # never offer to wipe: NVS holds WiFi and settings
-        'new_install_improv_wait_time': 0,      # the Orb does not speak Improv
-        'builds': [{'chipFamily': 'ESP32-S3',
-                    'parts': [{'path': folder + '/' + name, 'offset': start} for start, name in parts]}],
-    }
+        out.append((start, name, piece))
+    return out
 
 
 def git(wt, *args):
@@ -57,16 +57,21 @@ def git(wt, *args):
 def main(version, rel_dir, wt=None):
     wt = wt or os.path.join(os.path.dirname(os.path.dirname(HERE)), 'orb-os-pages')
     for name in os.listdir(wt):                       # the site is rebuilt whole, only this version kept
-        if name in ('.git',): continue
+        if name == '.git': continue
         p = os.path.join(wt, name)
         shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-    for flavour, suffix, mname in (('qio', '', 'manifest.json'), ('dio', '-dio', 'manifest-dio.json')):
-        folder = 'firmware/%s%s' % (version, suffix)
-        parts = split(os.path.join(rel_dir, 'orb-os-%s-full%s.bin' % (version, suffix)), os.path.join(wt, folder))
-        json.dump(manifest(version, folder, parts), open(os.path.join(wt, mname), 'w'), indent=2)
+    folder = 'firmware/' + version
+    pieces = split(os.path.join(rel_dir, 'orb-os-%s-full-dio.bin' % version), os.path.join(wt, folder))
+    man = {'version': version, 'parts': [{'path': '%s/%s' % (folder, name), 'offset': start, 'size': len(piece),
+                                          'md5': hashlib.md5(piece).hexdigest()} for start, name, piece in pieces]}
+    json.dump(man, open(os.path.join(wt, 'firmware.json'), 'w'), indent=2)
     page = open(os.path.join(HERE, 'pages', 'index.html'), encoding='utf-8').read().replace('{{VERSION}}', version)
     open(os.path.join(wt, 'index.html'), 'w', encoding='utf-8', newline='\n').write(page)
+    shutil.copyfile(os.path.join(HERE, 'pages', 'md5.js'), os.path.join(wt, 'md5.js'))
+    shutil.copytree(os.path.join(HERE, 'pages', 'vendor'), os.path.join(wt, 'vendor'))
     open(os.path.join(wt, '.nojekyll'), 'w').close()
+    if '--no-push' in sys.argv:
+        print('built', version, 'in', wt, '(not committed)'); return
     git(wt, 'add', '-A')
     git(wt, 'commit', '-m', 'Install page: The Orb OS %s' % version)
     git(wt, 'push', 'origin', 'gh-pages')
@@ -74,4 +79,4 @@ def main(version, rel_dir, wt=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*[a for a in sys.argv[1:] if not a.startswith('--')][:3])
