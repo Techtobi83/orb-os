@@ -527,9 +527,14 @@ struct Clock {
     // TechTobi theme on 2026-09-30; not a THEME_CAPS level, because Orb Studio has no
     // control for it yet and a theme from Studio simply never asks.
     bool      dayRing = false;
-    // German date in a window, "MI 30", drawn in Sora 26 with the day in amber. Same origin
-    // as dayRing. x/y are the text's centre on the dial.
-    struct DateDe { bool show = false; int x = 339; int y = 233; } dateDe;
+    // The ring's lit daylight, its two times and the sun marker (2.37.0, for the blue
+    // Tagesring). The forecast page wears the same ring and takes the same colour, so the two
+    // never disagree. Amber unless a theme says otherwise, which is what every theme had.
+    uint32_t  dayRingColor = 0xF5B342;
+    // German date in a window, "MI 30", drawn in Sora 26, the weekday in white and the day in
+    // `color` (amber unless the theme says otherwise). Same origin as dayRing. x/y are the
+    // text's centre on the dial.
+    struct DateDe { bool show = false; int x = 339; int y = 233; uint32_t color = 0xF5B342; } dateDe;
     // The first static layer swinging about its pivot: amp degrees either side, hz swings a
     // second (a balance wheel, TechTobi). 0 = still, as every static layer always was.
     // Animated per sweep frame inside its own box (clock_view swing_refresh), so it costs

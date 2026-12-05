@@ -17,6 +17,7 @@ namespace day_ring {
         lv_obj_t *arc = nullptr, *rise = nullptr, *set = nullptr;
         lv_obj_t *halo = nullptr, *disc = nullptr, *mark = nullptr;
         bool complete = false;   // the last update had both the sun times and the clock
+        uint32_t sun = 0xF5B342; // daylight, the times and the sun marker; set before create_track
     };
 
     // Two calls, so a screen can put its own layers between the track and the marker.

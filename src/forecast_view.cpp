@@ -4,6 +4,7 @@
 #include "weather.h"
 #include "wx_icons.h"
 #include "plate_sprite.h"
+#include "theme_style.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,7 +40,9 @@ constexpr int CAP_CLEAR  = RING_R - MARK_HALO / 2 - CAP_H / 2;
 static_assert(CAP_END_DX * CAP_END_DX + CAP_END_DY * CAP_END_DY <= CAP_CLEAR * CAP_CLEAR,
               "tomorrow's capsule reaches the ring: the sun/moon marker would cover it");
 constexpr uint32_t COL_TEXT   = 0xF2F0EA, COL_TEXT2 = 0xE4E1D9, COL_DIM = 0x8F8B83;
-constexpr uint32_t COL_SUN    = 0xF5B342;
+// The sun, the bolt and the lit ring: the theme's clock_style dayRingColor (amber by default),
+// so a blue Tagesring is blue here too. Read when the page is built.
+uint32_t COL_SUN = 0xF5B342;
 // The moon a quiet night blue rather than white (owner, 2026-10-03). The cloud takes a shade
 // from the weather it carries: light for overcast, slate for rain, dark for a storm, so the
 // four cloudy symbols differ at a glance and not only by what hangs under them.
@@ -297,6 +300,8 @@ void init() {
     s_bgBase = alpha_img(s_scr);
     s_bgOver = alpha_img(s_scr);
 
+    COL_SUN = theme_style::clock().dayRingColor;
+    s_ring.sun = COL_SUN;
     day_ring::create_track(s_ring, s_scr);
 
     s_loc = label(s_scr, &font_sora_19b, COL_TEXT);

@@ -632,7 +632,7 @@ static void fill_plate(int x, int y, int w, int h, int radius, lv_color_t col, l
 
 // The German date window, "MI 30" (clock_style "dateDE"). Into the canvas and on the same
 // side of the hands as the banners, so the hands sweep over it the way they sweep over a real
-// date window. Sora 26, the weekday in the dial's white and the day in amber. strftime cannot
+// date window. Sora 26, the weekday in the dial's white and the day in the theme's dateDE colour. strftime cannot
 // do this: newlib has no German locale, which is why it is its own painter and not a format.
 LV_FONT_DECLARE(font_sora_26);
 static void draw_date_de(const struct tm *ti) {
@@ -658,7 +658,7 @@ static void draw_date_de(const struct tm *ti) {
     ld.letter_space = 1;
     ld.color = lv_color_hex(0xF2F0EA);
     lv_canvas_draw_text(s_canvas, x0, y0, a.x + 4, &ld, wd);
-    ld.color = lv_color_hex(0xF5B342);
+    ld.color = lv_color_hex(d.color);
     lv_canvas_draw_text(s_canvas, x0 + a.x, y0, b.x + 4, &ld, day);
 }
 
@@ -2047,6 +2047,7 @@ void clockview::init() {
     if (!office_minute_sprite()) Serial.println("[clock] office minute sprite decode failed");
 
     if (theme_style::clock().dayRing) {   // created after the canvas's slot, so it draws over it
+        s_ring.sun = theme_style::clock().dayRingColor;
         day_ring::create_track(s_ring, s_screen);
         day_ring::create_marker(s_ring, s_screen);
         s_ringOn = true;

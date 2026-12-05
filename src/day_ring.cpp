@@ -10,7 +10,7 @@ LV_FONT_DECLARE(font_sora_15);
 namespace day_ring {
 namespace {
 
-constexpr uint32_t COL_TRACK = 0x161B24, COL_SUN = 0xF5B342, COL_MOON = 0xE9E6DD;
+constexpr uint32_t COL_TRACK = 0x161B24, COL_MOON = 0xE9E6DD;   // the sun's colour is the Ring's
 
 // Minutes after midnight -> degrees clockwise from 12 o'clock (noon at the top).
 float ring_deg(int minutes) { return (minutes / 60.0f - 12.0f) * 15.0f; }
@@ -24,10 +24,10 @@ int lv_deg(int minutes) { int a = (int)lroundf(ring_deg(minutes)) - 90; return (
 
 void place_center(lv_obj_t *o, int x, int y) { lv_obj_align(o, LV_ALIGN_CENTER, x - C, y - C); }
 
-lv_obj_t *time_label(lv_obj_t *parent) {
+lv_obj_t *time_label(lv_obj_t *parent, uint32_t color) {
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, &font_sora_15, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(COL_SUN), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
     lv_label_set_text(l, "");
     lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
     return l;
@@ -69,11 +69,11 @@ void create_track(Ring &r, lv_obj_t *parent) {
     lv_obj_set_style_arc_color(r.arc, lv_color_hex(COL_TRACK), LV_PART_MAIN);
     lv_obj_set_style_arc_rounded(r.arc, false, LV_PART_MAIN);
     lv_obj_set_style_arc_width(r.arc, RING_W, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(r.arc, lv_color_hex(COL_SUN), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(r.arc, lv_color_hex(r.sun), LV_PART_INDICATOR);
     lv_obj_set_style_arc_rounded(r.arc, true, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(r.arc, LV_OPA_TRANSP, LV_PART_INDICATOR);
-    r.rise = time_label(parent);
-    r.set  = time_label(parent);
+    r.rise = time_label(parent, r.sun);
+    r.set  = time_label(parent, r.sun);
 }
 
 void create_marker(Ring &r, lv_obj_t *parent) {
@@ -119,12 +119,12 @@ bool update(Ring &r) {
         ring_point(now, RING_R, x, y);
         place_center(r.halo, x, y);
         place_center(r.disc, x, y);
-        lv_obj_set_style_bg_color(r.halo, lv_color_hex(day ? COL_SUN : COL_MOON), 0);
+        lv_obj_set_style_bg_color(r.halo, lv_color_hex(day ? r.sun : COL_MOON), 0);
         lv_obj_set_style_bg_opa(r.halo, day ? 36 : 26, 0);
         lv_img_set_src(r.mark, day ? &wxi_sun_m : &wxi_moon_m);
         lv_obj_set_pos(r.mark, x - WXI_FRAME_M / 2 + (day ? WXI_SUN_M_X : WXI_MOON_M_X),
                                y - WXI_FRAME_M / 2 + (day ? WXI_SUN_M_Y : WXI_MOON_M_Y));
-        lv_obj_set_style_img_recolor(r.mark, lv_color_hex(day ? COL_SUN : COL_MOON), 0);
+        lv_obj_set_style_img_recolor(r.mark, lv_color_hex(day ? r.sun : COL_MOON), 0);
         lv_obj_clear_flag(r.halo, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(r.disc, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(r.mark, LV_OBJ_FLAG_HIDDEN);
