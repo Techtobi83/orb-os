@@ -25,8 +25,8 @@ LV_FONT_DECLARE(font_sat_12);
 
 // How it is put together.
 //
-// The feed task fetches two small JSON documents from the analyzer (detail, 29 KB, and
-// reach, 4 KB) every MESH_REFRESH_MS while this page is open, keeps only the fields shown,
+// The feed task fetches two JSON documents from CoreScope (the node, about 100 KB because it
+// carries the recent adverts with every observation, and reach, 4 KB but up to 25 s to answer) every MESH_REFRESH_MS while this page is open, keeps only the fields shown,
 // and publishes them under s_mux. Nothing about the network runs on the LVGL thread.
 //
 // The LVGL side draws in two layers. The base is drawn once per node position: the active
@@ -155,22 +155,29 @@ const char *dir_name(float b) {
 }
 
 // ---- the feed task's side ----------------------------------------------------------------------
-// One GET, tried twice: the analyzer's TLS connections fail now and then (connection lost
+// One GET, tried twice: the source's TLS connections fail now and then (connection lost
 // part way, measured on a real Orb), and a second try a second later usually goes through.
 bool get_json(const char *path, JsonDocument &doc, JsonDocument &filter) {
     char url[200];
-    snprintf(url, sizeof(url), "%s%s/%s", MESH_API_BASE, s_id, path);
+    snprintf(url, sizeof(url), "%s%s%s%s", MESH_API_BASE, s_id, path[0] ? "/" : "", path);
     uint8_t *body = nullptr; size_t len = 0;
     bool got = false;
     NetTlsPermit tls;                                  // the only caller that is given TLS
     for (int attempt = 0; attempt < 2 && !got; ++attempt) {
         if (attempt) vTaskDelay(pdMS_TO_TICKS(1000));
-        got = net_fetch_psram(url, ADSB_USER_AGENT, &body, &len, 96 * 1024, 6000, 20000);
+        got = net_fetch_psram(url, ADSB_USER_AGENT, &body, &len, 384 * 1024, 8000, 45000);   // reach takes up to 25 s
     }
     if (!got) { s_err = -1; return false; }
     const DeserializationError e = deserializeJson(doc, (const char *)body, len, DeserializationOption::Filter(filter));
+    if (e) {   // what came instead, so a block page or a changed format can be told apart
+        char head[81]; size_t k = 0;
+        for (; k < 80 && k < len; ++k) head[k] = (body[k] >= 32 && body[k] < 127) ? (char)body[k] : '.';
+        head[k] = 0;
+        Serial.printf("[mesh] %s: %s (%u bytes) \"%s\"\n", path[0] ? path : "node", e.c_str(), (unsigned)len, head);
+        heap_caps_free(body);
+        s_err = -2; return false;
+    }
     heap_caps_free(body);
-    if (e) { Serial.printf("[mesh] %s: %s\n", path, e.c_str()); s_err = -2; return false; }
     return true;
 }
 
@@ -324,7 +331,7 @@ void set_texts(uint32_t now) {
         snprintf(c, sizeof(c), "%s", tr("set it at", "festlegen unter"));
         snprintf(d, sizeof(d), "theorb.local/meshcore");
     } else if (!v.ok) {
-        snprintf(b, sizeof(b), "%s", s_err ? tr("ANALYZER NOT ANSWERING", "ANALYZER ANTWORTET NICHT") : tr("LOADING ...", "LADE DATEN ..."));
+        snprintf(b, sizeof(b), "%s", s_err ? tr("SOURCE NOT ANSWERING", "QUELLE ANTWORTET NICHT") : tr("LOADING ...", "LADE DATEN ..."));
     } else if (s_sel >= 0) {
         const int i = s_order[s_sel]; const Nb &n = v.nb[i];
         short_name(a, sizeof(a), n.name);
@@ -551,20 +558,21 @@ void fetch() {
     w = Data();
     {
         JsonDocument filter;
-        filter["node"]["name"] = true; filter["node"]["lat"] = true; filter["node"]["lon"] = true; filter["node"]["lastSeen"] = true;
-        filter["stat"]["relayCount1h"] = true; filter["stat"]["relayCount24h"] = true; filter["stat"]["bestSnr"] = true;
+        JsonObject fn = filter["node"].to<JsonObject>();
+        for (const char *k : { "name", "lat", "lon", "last_heard", "relay_count_1h", "relay_count_24h" }) fn[k] = true;
         JsonDocument doc;
-        if (!get_json("detail?hours=24", doc, filter)) { s_nextTryMs = millis() + MESH_RETRY_MS; return; }
-        snprintf(w.name, sizeof(w.name), "%s", doc["node"]["name"] | "");
-        w.lat = doc["node"]["lat"] | 0.0f; w.lon = doc["node"]["lon"] | 0.0f;
-        w.lastSeen = parse_iso(doc["node"]["lastSeen"] | "");
-        w.relay1h = doc["stat"]["relayCount1h"] | 0; w.relay24h = doc["stat"]["relayCount24h"] | 0;
-        w.bestSnr = (int)lroundf(doc["stat"]["bestSnr"] | 0.0f);
+        if (!get_json("", doc, filter)) { s_nextTryMs = millis() + MESH_RETRY_MS; return; }
+        JsonVariantConst nd = doc["node"];
+        snprintf(w.name, sizeof(w.name), "%s", nd["name"] | "");
+        w.lat = nd["lat"] | 0.0f; w.lon = nd["lon"] | 0.0f;
+        w.lastSeen = parse_iso(nd["last_heard"] | "");
+        w.relay1h = nd["relay_count_1h"] | 0; w.relay24h = nd["relay_count_24h"] | 0;
+        w.bestSnr = 0;                                 // CoreScope has none; it was not shown anyway
     }
     {
         JsonDocument filter;
-        JsonObject f = filter["neighbourList"].add<JsonObject>();
-        for (const char *k : { "name", "lat", "lon", "distanceKm", "weHear", "theyHear", "twoWay", "confidence" }) f[k] = true;
+        JsonObject f = filter["links"].add<JsonObject>();
+        for (const char *k : { "name", "lat", "lon", "distance_km", "we_hear", "they_hear", "bidir" }) f[k] = true;
         JsonDocument doc;
         // Without the neighbour list the figures are still worth showing: publish what there
         // is, keep the last list if there was one, and ask again soon.
@@ -573,14 +581,14 @@ void fetch() {
             w.n = S->pub.n; memcpy(w.nb, S->pub.nb, sizeof(w.nb));
             portEXIT_CRITICAL(&s_mux);
             s_nextTryMs = millis() + MESH_RETRY_MS;
-        } else for (JsonObject o : doc["neighbourList"].as<JsonArray>()) {
+        } else for (JsonObject o : doc["links"].as<JsonArray>()) {
             if (w.n >= MAX_NB) break;
             Nb &n = w.nb[w.n];
             snprintf(n.name, sizeof(n.name), "%s", o["name"] | "?");
-            n.lat = o["lat"] | 0.0f; n.lon = o["lon"] | 0.0f; n.km = o["distanceKm"] | 0.0f;
-            n.we = (uint16_t)min(65535, (int)(o["weHear"] | 0)); n.they = (uint16_t)min(65535, (int)(o["theyHear"] | 0));
-            n.two = o["twoWay"] | false;
-            n.low = !strcmp(o["confidence"] | "", "low");
+            n.lat = o["lat"] | 0.0f; n.lon = o["lon"] | 0.0f; n.km = o["distance_km"] | 0.0f;
+            n.we = (uint16_t)min(65535, (int)(o["we_hear"] | 0)); n.they = (uint16_t)min(65535, (int)(o["they_hear"] | 0));
+            n.two = o["bidir"] | false;
+            n.low = false;                             // CoreScope's links carry no confidence
             if (n.lat != 0 || n.lon != 0) ++w.n;       // a neighbour with no position cannot be placed
         }
     }

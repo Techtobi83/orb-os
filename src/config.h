@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION "2.37.1"   // shown on the web config page + Stats screen
+#define FW_VERSION "2.37.2"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -81,12 +81,15 @@
 
 // "MeshCore": the owner's MeshCore repeater and its neighbours over the weather map's roads
 // (mesh_view.cpp). Turning steps from neighbour to neighbour. The figures come from the
-// MeshCore analyzer's JSON (not a documented API: observer stations hear the repeater, so it
-// needs no registration). HTTPS, every 15 minutes, and only while the page is open. The node
-// is chosen at http://theorb.local/meshcore and kept in NVS; nothing about it is compiled in.
+// CoreScope Mesh Rheinland API (observer stations hear the repeater, so it needs no
+// registration). Since 2.37.2: the MeshCore analyzer put a Cloudflare bot check in front of
+// its API on 2026-12-05 and answers every program with 403; CoreScope is what the owner's
+// FHEM reads too. CoreScope blocked FHEM at about 96 requests a day once, and the Orb shares
+// that address, so stay gentle: two requests every 4 hours, only while the page is open. The
+// node is chosen at http://theorb.local/meshcore and kept in NVS; nothing about it is compiled in.
 #define MESH_ENABLED      1
 #define MESH_NAME         "MeshCore"
-#define MESH_API_BASE     "https://analyzer.meshcorenetz.de/api/nodes/"
+#define MESH_API_BASE     "https://corescope.meshrheinland.de/api/nodes/"
 #define MESH_REFRESH_MS   (4 * 3600000UL)  // new figures every 4 hours, at the owner's request
 #define MESH_RETRY_MS     (60000UL)        // after a failed fetch
 #define MESH_RANGE_KM     40             // map radius at the rim

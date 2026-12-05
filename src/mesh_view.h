@@ -5,7 +5,7 @@
 // north) and shows that link's figures; after a few quiet seconds the overview returns.
 //
 // The node is chosen at http://theorb.local/meshcore (main.cpp keeps it in NVS) and shown or
-// hidden in Settings > MeshCore. The data is the MeshCore analyzer's (config.h, MESH_API_BASE).
+// hidden in Settings > MeshCore. The data is CoreScope Mesh Rheinland's (config.h, MESH_API_BASE).
 #include <lvgl.h>
 
 namespace meshview {

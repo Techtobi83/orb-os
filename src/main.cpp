@@ -1173,7 +1173,7 @@ void host_sats_set_shown(bool on) {
 }
 
 // Settings > MeshCore > Show app, and the node it shows (http://theorb.local/meshcore).
-// The node is 64 hex characters; the page accepts the analyzer's own link to it as well.
+// The node is 64 hex characters; the page accepts the CoreScope link to it as well.
 static bool g_meshShown = true, g_meshLoaded = false;
 static char g_meshId[80] = "";
 static void mesh_load() {
@@ -1194,7 +1194,7 @@ void host_mesh_set_shown(bool on) {
 #endif
 }
 void host_mesh_id_get(char *out, size_t n) { mesh_load(); snprintf(out, n, "%s", g_meshId); }
-// Takes the first run of 64 hex characters in whatever was pasted, so the analyzer's link
+// Takes the first run of 64 hex characters in whatever was pasted, so the CoreScope link
 // works as well as the bare key. Anything else clears it.
 void host_mesh_id_set(const char *in) {
     mesh_load();
@@ -2960,11 +2960,11 @@ static void handleMeshcore() {
                           : (de ? "<p class=e>Darin war kein Knoten-Schl&uuml;ssel; der Knoten ist gel&ouml;scht.</p>"
                                 : "<p class=e>No node key found in that; the node is cleared.</p>");
     h += "<form method=post action=/meshcore><label>";
-    h += de ? "Knoten (sein &ouml;ffentlicher Schl&uuml;ssel oder der Link des Analyzers zu ihm)"
-            : "Node (its public key, or the analyzer's link to it)";
+    h += de ? "Knoten (sein &ouml;ffentlicher Schl&uuml;ssel oder der CoreScope-Link zu ihm)"
+            : "Node (its public key, or the CoreScope link to it)";
     h += "<input name=id value=\"";
     html_escape_into(h, id);
-    h += "\" placeholder='https://analyzer.meshcorenetz.de/#node?id=...'></label><button type=submit>";
+    h += "\" placeholder='https://corescope.meshrheinland.de/#/nodes/...'></label><button type=submit>";
     h += de ? "Speichern" : "Save";
     h += "</button></form><dl><dt>";
     h += de ? "Knoten" : "Node";
@@ -2977,11 +2977,11 @@ static void handleMeshcore() {
     h += host_mesh_shown() ? (de ? "an (Einstellungen &gt; MeshCore)" : "on (Settings &gt; MeshCore)")
                            : (de ? "AUS (einschalten am Orb: Einstellungen &gt; MeshCore)" : "OFF (switch on at the Orb: Settings &gt; MeshCore)");
     h += "</dd></dl>";
-    h += de ? "<p><small>So geht's: Deinen Repeater auf <a style=color:#9cf href='https://analyzer.meshcorenetz.de'>analyzer.meshcorenetz.de</a> "
+    h += de ? "<p><small>So geht's: Deinen Repeater auf <a style=color:#9cf href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a> "
               "suchen und &ouml;ffnen, die Adresse aus der Adresszeile des Browsers kopieren und hier einf&uuml;gen. "
               "Der Orb zeigt dann diesen Repeater in der Mitte und seine Nachbarn drumherum, und fragt alle 4 Stunden nach, "
               "nur solange die Seite offen ist. Leer lassen l&ouml;scht den Knoten.</small></p>"
-            : "<p><small>How: find your repeater on <a style=color:#9cf href='https://analyzer.meshcorenetz.de'>analyzer.meshcorenetz.de</a>, "
+            : "<p><small>How: find your repeater on <a style=color:#9cf href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a>, "
               "open it, copy the address from the browser's address bar and paste it here. The Orb then shows that repeater at the centre "
               "with its neighbours around it, and asks every 4 hours, only while the page is open. Leave it empty to clear the node.</small></p>";
     h += "</body></html>";
