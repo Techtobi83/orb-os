@@ -265,6 +265,8 @@ It reads the same theme folders from `sim/sdcard/themes/`, makes the same networ
 
 `http://theorb.local/` on the same WiFi, or the device's IP, for centre point, range, brightness, sound, WiFi reset and an over-the-air firmware upload. Settings live in NVS under the `capsuleradar` namespace, which keeps its old name deliberately: renaming it would make every existing Orb look factory reset.
 
+**Changing WiFi from the browser** (2.41.2): `http://theorb.local/network` (*WiFi network* on the front page) shows the current network, searches for others, and moves the Orb to the one you pick. It is the same join as Settings → WiFi and Orb Studio: the Orb tries the new network for up to 20 s and saves it only once it actually connected, then restarts there (the page is then only reachable from that network; the location you set is kept). If it fails, it goes back to the previous network by itself, saves nothing, and the page says why (password, network not found).
+
 ## Livestream
 
 The Livestream app shows a camera whose URL you set on the Orb itself. Nothing about a camera is compiled into the firmware, so a fork can be public without publishing anybody's camera address.

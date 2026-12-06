@@ -2417,28 +2417,49 @@ void host_wifi_connected_reboot() {
 // persistence off, the previous network is backed up first, and only an association that
 // actually happened is written. On success the Orb finds its location and restarts, which
 // is what the first-boot prompt does. Polled by orb_link's "wifi-join-status".
+//
+// Since 2.41.2 the Orb's own web page (/network) asks for the same join, through this same
+// function, so a WiFi change from the browser cannot take a shortcut the cable and the knob
+// do not: no credential reaches the driver's store before an association has happened, and
+// a failure puts the previous network back. The web caller starts it after a short delay,
+// because the attempt drops the very connection its answer has to travel over.
 static bool     g_sjActive = false;
+static bool     g_sjPendingStart = false;
+static uint32_t g_sjStartAtMs = 0;
 static uint32_t g_sjStartMs = 0;
 static char     g_sjSsid[33] = "";
 static char     g_sjPass[65] = "";
 static int      g_sjResult = 0;   // 0 joining, 1 joined (restart coming), 2 failed
 static char     g_sjWhy[48] = "";
+static const char *g_sjVia = "cable";
 
-static bool serial_wifi_join(const char *ssid, const char *pass) {
+static void remote_wifi_start() {
+    g_sjPendingStart = false;
+    g_sjStartMs = millis();
+    host_wifi_connect(g_sjSsid, g_sjPass);
+    Serial.printf("[wifi] joining '%s' by request over the %s\n", g_sjSsid, g_sjVia);
+}
+
+static bool remote_wifi_join(const char *ssid, const char *pass, const char *via, uint32_t delayMs) {
     if (!ssid || !*ssid || strlen(ssid) > 32 || (pass && strlen(pass) > 64)) return false;
     if (g_sjActive) return false;
     snprintf(g_sjSsid, sizeof(g_sjSsid), "%s", ssid);
     snprintf(g_sjPass, sizeof(g_sjPass), "%s", pass ? pass : "");
     g_sjActive = true; g_sjResult = 0; g_sjWhy[0] = '\0';
-    g_sjStartMs = millis();
-    host_wifi_connect(g_sjSsid, g_sjPass);
-    Serial.printf("[wifi] joining '%s' by request over the cable\n", g_sjSsid);
+    g_sjVia = via;
+    if (delayMs) { g_sjPendingStart = true; g_sjStartAtMs = millis() + delayMs; }
+    else         remote_wifi_start();
     return true;
 }
+static bool serial_wifi_join(const char *ssid, const char *pass) { return remote_wifi_join(ssid, pass, "cable", 0); }
 static int serial_wifi_join_status(const char **why) { *why = g_sjWhy; return g_sjActive ? 0 : g_sjResult; }
 
 static void serial_wifi_join_tick() {
     if (!g_sjActive) return;
+    if (g_sjPendingStart) {
+        if ((int32_t)(millis() - g_sjStartAtMs) >= 0) remote_wifi_start();
+        return;
+    }
     int st = host_wifi_connect_status();
     if (st == 0 && millis() - g_sjStartMs > 20000) st = 2;   // the knob path's own bound
     if (st == 0) return;
@@ -2446,14 +2467,22 @@ static void serial_wifi_join_tick() {
     if (st == 1) {
         host_wifi_commit_credentials(g_sjSsid, g_sjPass);
         g_sjResult = 1;
-        Serial.printf("[wifi] joined '%s' over the cable; locating, then restarting\n", g_sjSsid);
-        // Location first, the way the first-boot prompt does it; that call restarts the
-        // Orb itself on success and only returns when the lookup failed.
-        if (!host_locate_current()) host_wifi_connected_reboot();
+        const bool web = !strcmp(g_sjVia, "web");
+        Serial.printf("[wifi] joined '%s' over the %s; %s\n", g_sjSsid, g_sjVia,
+                      web ? "restarting" : "locating, then restarting");
+        // Over the cable this is setup, so location first, the way the first-boot prompt
+        // does it; that call restarts the Orb itself on success and only returns when the
+        // lookup failed. From the web page it is a move between networks of an Orb that is
+        // already set up, and an IP lookup would replace a location picked by hand with a
+        // city-level guess: it only restarts.
+        if (web || !host_locate_current()) host_wifi_connected_reboot();
     } else {
+        // Read before the restore, which moves the driver on to the old network.
+        const char *why = host_wifi_failure_text();
         host_wifi_restore_saved();
         g_sjResult = 2;
-        snprintf(g_sjWhy, sizeof(g_sjWhy), "could not join, check the password");
+        if (!strcmp(g_sjVia, "web")) snprintf(g_sjWhy, sizeof(g_sjWhy), "%s", why);
+        else                         snprintf(g_sjWhy, sizeof(g_sjWhy), "could not join, check the password");
         Serial.printf("[wifi] join of '%s' failed; previous network restored\n", g_sjSsid);
     }
     g_sjPass[0] = '\0';   // never kept longer than the attempt
@@ -2514,6 +2543,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "<a class=b href='/podcast'>Podcast notice</a>"
     "<a class=b href='/meshcore'>MeshCore node</a>"
     "<a class=b href='/livestream'>Livestream camera</a>"
+    "<a class=b href='/network'>WiFi network</a>"
     "<a class=b href='/updatecheck'>Check for a firmware update</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
     // 404s, so advertising it is a lie. Preserved here because this function moved into a
@@ -2997,6 +3027,174 @@ static void handleLivestream() {
          "/api/stream.mjpeg?src=NAME. Keep frames small (about 466x262, a few KB each). "
          "Leave it empty to clear it.</small></p></body></html>";
     g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/network: change the Orb's WiFi from a browser (2.41.2).
+//
+// The join itself is remote_wifi_join(), the one the cable and the knob use: the old network
+// is backed up, the new one is tried with persistence off and written only once it actually
+// associated, and a failure puts the old one back within about 20 s. The page therefore asks
+// and then watches: the Orb is unreachable while it tries, and after a success it restarts
+// into the new network, where this page is only reachable from that network.
+//
+// Not /wifi: a POST there is the old "forget WiFi" reset, and a form aimed at the wrong one
+// of the two would wipe the credentials it meant to change.
+static void json_escape_into(String &out, const char *s) {
+    for (; *s; ++s) {
+        const unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') { out += '\\'; out += (char)c; }
+        else if (c >= 0x20)        out += (char)c;
+    }
+}
+
+static const char NETWORK_PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>WiFi</title><style>
+body{background:#f5f5f4;color:#2a2622;font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:28px 20px;max-width:520px}
+h1{font-size:26px;margin:0 0 4px}.sub{color:#7a7570;margin:0 0 22px}
+.card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px 18px;margin-bottom:14px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:#7a7570}dd{margin:0}
+label{display:block;color:#7a7570;font-size:14px;margin:12px 0 4px}
+input{width:100%;box-sizing:border-box;font-size:16px;padding:9px 10px;border:1px solid #d0d0cf;border-radius:9px}
+button{font:600 15px system-ui;padding:9px 16px;border-radius:9px;border:1px solid #d0d0cf;background:#fff;color:#2a2622;cursor:pointer}
+button.go{background:#a65e3f;border-color:#a65e3f;color:#fff;margin-top:14px}button:disabled{opacity:.45;cursor:default}
+.net{display:flex;justify-content:space-between;width:100%;text-align:left;margin-top:6px;font-weight:500}
+.net small{color:#7a7570;font-weight:400}#msg{margin:12px 0 0;line-height:1.5}.ok{color:#2f7d4f}.bad{color:#b23b2a}
+a{color:#a65e3f}small.n{color:#7a7570;display:block;margin-top:12px;line-height:1.5}
+</style></head><body>
+<h1 id=t1>WiFi</h1><p class=sub id=t2></p>
+<div class=card><dl id=now></dl></div>
+<div class=card>
+<button id=scan></button><div id=list></div>
+<label for=ssid id=t3></label><input id=ssid maxlength=32 autocomplete=off autocapitalize=none spellcheck=false>
+<label for=pass id=t4></label><input id=pass type=password maxlength=64 autocomplete=off>
+<label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type=checkbox id=show style="width:auto"> <span id=t5></span></label>
+<button class=go id=join></button>
+<p id=msg></p>
+</div>
+<small class=n id=t6></small>
+<p><a href="/" id=t7></a></p>
+<script>
+const $=i=>document.getElementById(i);let L,st,base=0;
+const T={en:{t2:'Move this Orb to another network',t3:'Network name',t4:'Password',t5:'Show password',
+ scan:'Search for networks',scanning:'Searching…',none:'No networks found.',join:'Connect',back:'Back',
+ net:'Network',sig:'Signal',addr:'Address',known:'known',open:'open',
+ t6:'The Orb tries the new network for up to 20 seconds. If that works it saves it and restarts there; this page is then only reachable from that network. If not, it goes back to the current one by itself and saves nothing.',
+ trying:n=>'The Orb is trying “'+n+'” now. It is not reachable for up to 20 seconds…',
+ done:n=>'Done: the Orb is restarting in “'+n+'”. Open theorb.local from a device in that network.',
+ fail:w=>'That did not work ('+w+'). The Orb is back in its previous network, nothing was saved.',
+ busy:'A change is already running.',noname:'Enter the network name.'},
+ de:{t2:'Diesen Orb in ein anderes Netz bringen',t3:'Netzwerkname',t4:'Passwort',t5:'Passwort zeigen',
+ scan:'Netze suchen',scanning:'Suche…',none:'Keine Netze gefunden.',join:'Verbinden',back:'Zurück',
+ net:'Netz',sig:'Signal',addr:'Adresse',known:'bekannt',open:'offen',
+ t6:'Der Orb probiert das neue Netz bis zu 20 Sekunden lang. Klappt es, speichert er es und startet dort neu; diese Seite ist dann nur aus diesem Netz erreichbar. Klappt es nicht, geht er von selbst ins bisherige Netz zurück und speichert nichts.',
+ trying:n=>'Der Orb versucht jetzt „'+n+'“. Bis zu 20 Sekunden ist er nicht erreichbar…',
+ done:n=>'Fertig: Der Orb startet in „'+n+'“ neu. theorb.local von einem Gerät in diesem Netz öffnen.',
+ fail:w=>'Das hat nicht geklappt ('+w+'). Der Orb ist wieder im bisherigen Netz, gespeichert wurde nichts.',
+ busy:'Es läuft schon ein Wechsel.',noname:'Bitte den Netzwerknamen eingeben.'}};
+const say=(m,c)=>{$('msg').textContent=m;$('msg').className=c||''};
+async function get(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||4000);
+ try{const r=await fetch(u,{cache:'no-store',signal:c.signal});return await r.json()}catch(e){return null}finally{clearTimeout(t)}}
+function draw(){
+ const d=$('now');d.textContent='';
+ for(const[k,v]of[[L.net,st.ssid],[L.sig,st.rssi+' dBm'],[L.addr,st.ip]]){
+  const a=document.createElement('dt');a.textContent=k;const b=document.createElement('dd');b.textContent=v;d.append(a,b)}}
+async function load(){
+ st=await get('/network/status');if(!st)return;L=st.de?T.de:T.en;base=st.up;
+ for(const k of['t2','t3','t4','t5','t6'])$(k).textContent=L[k];
+ $('scan').textContent=L.scan;$('join').textContent=L.join;$('t7').textContent='← '+L.back;draw();
+ if(st.joining)watch(st.target);}
+$('show').onchange=()=>{$('pass').type=$('show').checked?'text':'password'};
+$('scan').onclick=async()=>{
+ $('scan').disabled=true;$('scan').textContent=L.scanning;$('list').textContent='';
+ let r=await get('/network/scan?start=1');const end=Date.now()+15000;
+ while(r&&r.scanning&&Date.now()<end){await new Promise(z=>setTimeout(z,1000));r=await get('/network/scan')}
+ $('scan').disabled=false;$('scan').textContent=L.scan;
+ if(!r||!r.nets||!r.nets.length){$('list').textContent=L.none;return}
+ for(const n of r.nets){const b=document.createElement('button');b.className='net';
+  const a=document.createElement('span');a.textContent=n.ssid;
+  const s=document.createElement('small');s.textContent=[n.rssi+' dBm',n.open?L.open:'',(st.known||[]).includes(n.ssid)?L.known:''].filter(Boolean).join(' · ');
+  b.append(a,s);b.onclick=()=>{$('ssid').value=n.ssid;$('pass').value='';$('pass').focus()};$('list').appendChild(b)}};
+$('join').onclick=async()=>{
+ const ssid=$('ssid').value.trim();if(!ssid){say(L.noname,'bad');return}
+ $('join').disabled=true;
+ const f=new URLSearchParams();f.set('ssid',ssid);f.set('pass',$('pass').value);
+ let r=null;try{r=await(await fetch('/network/join',{method:'POST',body:f})).json()}catch(e){}
+ if(!r||!r.ok){say(r&&r.busy?L.busy:(r&&r.error)||'?','bad');$('join').disabled=false;return}
+ $('pass').value='';watch(ssid)};
+async function watch(n){
+ say(L.trying(n));$('join').disabled=true;const end=Date.now()+90000;
+ await new Promise(z=>setTimeout(z,3000));
+ while(Date.now()<end){
+  const s=await get('/network/status',3000);
+  if(s){
+   if(s.up<base||(!s.joining&&s.join===1)){say(L.done(n),'ok');return}
+   if(!s.joining&&s.join===2){say(L.fail(s.why),'bad');st=s;draw();$('join').disabled=false;return}
+  }
+  await new Promise(z=>setTimeout(z,2000))}
+ say(L.done(n),'ok')}
+load();
+</script></body></html>)HTML";
+
+static void handleNetworkPage() { g_web.send_P(200, "text/html", NETWORK_PAGE); }
+
+static void handleNetworkStatus() {
+    String j;
+    j.reserve(600);
+    char cur[33] = "";
+    if (WiFi.status() == WL_CONNECTED) snprintf(cur, sizeof(cur), "%s", WiFi.SSID().c_str());
+    else                               host_wifi_saved_ssid(cur, sizeof(cur));
+    j += "{\"de\":"; j += lang::de() ? "true" : "false";
+    j += ",\"ssid\":\""; json_escape_into(j, cur);
+    j += "\",\"ip\":\""; j += WiFi.localIP().toString();
+    j += "\",\"rssi\":"; j += String((int)WiFi.RSSI());
+    j += ",\"up\":"; j += String((unsigned long)(millis() / 1000));
+    j += ",\"joining\":"; j += g_sjActive ? "true" : "false";
+    j += ",\"join\":"; j += String(g_sjActive ? 0 : g_sjResult);
+    j += ",\"target\":\""; json_escape_into(j, g_sjSsid);
+    j += "\",\"why\":\""; json_escape_into(j, g_sjWhy);
+    j += "\",\"known\":[";
+    char known[3][33];
+    const int k = host_wifi_known_names(known, 3);
+    for (int i = 0; i < k; ++i) { if (i) j += ','; j += '"'; json_escape_into(j, known[i]); j += '"'; }
+    j += "]}";
+    g_web.send(200, "application/json", j);
+}
+
+static void handleNetworkScan() {
+    if (g_web.hasArg("start")) {
+        host_wifi_scan_start();
+        g_web.send(200, "application/json", "{\"scanning\":true}");
+        return;
+    }
+    static char names[20][33]; int8_t rssi[20]; bool open[20];
+    const int n = host_wifi_scan_result(names, rssi, open, 20);
+    if (n == -1) { g_web.send(200, "application/json", "{\"scanning\":true}"); return; }
+    String j;
+    j.reserve(1200);
+    j += "{\"nets\":[";
+    for (int i = 0; i < n; ++i) {
+        if (i) j += ',';
+        j += "{\"ssid\":\""; json_escape_into(j, names[i]);
+        j += "\",\"rssi\":"; j += String((int)rssi[i]);
+        j += ",\"open\":"; j += open[i] ? "true" : "false"; j += '}';
+    }
+    j += "]}";
+    g_web.send(200, "application/json", j);
+}
+
+static void handleNetworkJoin() {
+    const String ssid = g_web.arg("ssid"), pass = g_web.arg("pass");
+    if (g_sjActive) { g_web.send(409, "application/json", "{\"ok\":false,\"busy\":true}"); return; }
+    if (!ssid.length() || ssid.length() > 32 || pass.length() > 64) {
+        g_web.send(400, "application/json", "{\"ok\":false,\"error\":\"name 1-32, password up to 64 characters\"}");
+        return;
+    }
+    // 800 ms: long enough for this answer to leave before the attempt drops the link.
+    if (!remote_wifi_join(ssid.c_str(), pass.c_str(), "web", 800)) {
+        g_web.send(409, "application/json", "{\"ok\":false,\"busy\":true}");
+        return;
+    }
+    g_web.send(200, "application/json", "{\"ok\":true}");
 }
 
 // http://theorb.local/meshcore: which MeshCore node the MeshCore page shows.
@@ -4356,6 +4554,10 @@ void setup() {
     g_web.on("/alerts", handleAlerts);
     g_web.on("/idle", handleIdle);
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
+    g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
+    g_web.on("/network/status", HTTP_GET, handleNetworkStatus);
+    g_web.on("/network/scan", HTTP_GET, handleNetworkScan);
+    g_web.on("/network/join", HTTP_POST, handleNetworkJoin);
     g_web.on("/meshcore", handleMeshcore);       // the MeshCore page's node
     g_web.on("/podcast", handlePodcast);         // the podcast notice's feed
     g_web.on("/updatecheck", handleUpdateCheck); // is there a newer firmware, and how to install it
