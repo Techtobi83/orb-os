@@ -55,6 +55,8 @@ const lv_font_t *forecast(int idx, const lv_font_t *fallback);
 // Satelliten and MeshCore: the theme's font_pg_<size>.bin for one of their compiled sizes
 // (font_sat_24b, 18, 16b, 14, 12), or that compiled font when the theme ships none.
 const lv_font_t *page(const lv_font_t *compiled);
+// The clock's date window (font_date.bin, 2.40.0), or `fallback`.
+const lv_font_t *date(const lv_font_t *fallback);
 
 // The Weather map's four, THEME_CAPS 28. Check weather_has_font() before honouring a size
 // control: a loaded face is baked at one size and ignores any size asked of it afterwards.

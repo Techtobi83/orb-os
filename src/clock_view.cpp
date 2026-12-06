@@ -646,7 +646,7 @@ static void draw_date_de(const struct tm *ti) {
     char wd[4], day[4];
     snprintf(wd, sizeof(wd), "%s ", WD[ti->tm_wday % 7]);
     snprintf(day, sizeof(day), "%d", ti->tm_mday);
-    const lv_font_t *f = &font_sora_26;
+    const lv_font_t *f = theme_font::date(&font_sora_26);   // font_date.bin since 2.40.0
     lv_point_t a, b;
     lv_txt_get_size(&a, wd, f, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_txt_get_size(&b, day, f, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -656,7 +656,7 @@ static void draw_date_de(const struct tm *ti) {
     lv_draw_label_dsc_init(&ld);
     ld.font = f;
     ld.letter_space = 1;
-    ld.color = lv_color_hex(0xF2F0EA);
+    ld.color = lv_color_hex(d.wdColor);
     lv_canvas_draw_text(s_canvas, x0, y0, a.x + 4, &ld, wd);
     ld.color = lv_color_hex(d.color);
     lv_canvas_draw_text(s_canvas, x0 + a.x, y0, b.x + 4, &ld, day);

@@ -93,6 +93,8 @@ enum Slot { S_CLOCK1, S_CLOCK2, S_MENU_CUR, S_MENU_PREV, S_MENU_NEXT, S_SETTINGS
             S_FC_LOC, S_FC_TEMP, S_FC_COND, S_FC_CAPDAY, S_FC_CAP,
             // Satelliten and MeshCore, one per compiled Sora size they use (this fork, 2.39.0).
             S_PG_24B, S_PG_18, S_PG_16B, S_PG_14, S_PG_12,
+            // The clock's date window (clock_style "dateDE"), 2.40.0, this fork.
+            S_DATE,
             S_COUNT };
 
 // Asset names Launch Kit ships. Kept here rather than derived, so the contract between
@@ -121,6 +123,7 @@ const char *SLOT_FILE[S_COUNT] = {
     "font_fc_loc.bin", "font_fc_temp.bin", "font_fc_cond.bin",   // theme_art names: 23 characters at most
     "font_fc_day.bin", "font_fc_cap.bin",
     "font_pg_24b.bin", "font_pg_18.bin", "font_pg_16b.bin", "font_pg_14.bin", "font_pg_12.bin",
+    "font_date.bin",
 };
 
 const lv_font_t *s_font[S_COUNT] = { nullptr };
@@ -321,6 +324,11 @@ const lv_font_t *page(const lv_font_t *compiled) {
     for (int i = 0; i < 5; ++i)
         if (compiled == SIZES[i]) return s_font[S_PG_24B + i] ? s_font[S_PG_24B + i] : compiled;
     return compiled;
+}
+
+// The date window: the theme's face, or the compiled Sora 26 it has always used.
+const lv_font_t *date(const lv_font_t *fallback) {
+    return s_font[S_DATE] ? s_font[S_DATE] : fallback;
 }
 
 const lv_font_t *weather_text(int idx) {

@@ -539,7 +539,9 @@ struct Clock {
     // German date in a window, "MI 30", drawn in Sora 26, the weekday in white and the day in
     // `color` (amber unless the theme says otherwise). Same origin as dayRing. x/y are the
     // text's centre on the dial.
-    struct DateDe { bool show = false; int x = 339; int y = 233; uint32_t color = 0xF5B342; } dateDe;
+    // wdColor (2.40.0): the weekday's colour, fixed near-white until then, which a light dial
+    // could not use. The day keeps `color`.
+    struct DateDe { bool show = false; int x = 339; int y = 233; uint32_t color = 0xF5B342; uint32_t wdColor = 0xF2F0EA; } dateDe;
     // The first static layer swinging about its pivot: amp degrees either side, hz swings a
     // second (a balance wheel, TechTobi). 0 = still, as every static layer always was.
     // Animated per sweep frame inside its own box (clock_view swing_refresh), so it costs

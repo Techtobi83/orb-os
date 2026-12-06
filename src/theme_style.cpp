@@ -521,6 +521,7 @@ void load() {
                 if (dd["x"].is<int>())     s_clock.dateDe.x = dd["x"].as<int>();
                 if (dd["y"].is<int>())     s_clock.dateDe.y = dd["y"].as<int>();
                 if (dd["color"].is<uint32_t>()) s_clock.dateDe.color = dd["color"].as<uint32_t>();
+                if (dd["wdColor"].is<uint32_t>()) s_clock.dateDe.wdColor = dd["wdColor"].as<uint32_t>();
             }
             if (doc["windTitleOpa"].is<int>())       s_clock.windTitleOpa  = doc["windTitleOpa"].as<int>();
             if (doc["windAskOpa"].is<int>())         s_clock.windAskOpa    = doc["windAskOpa"].as<int>();

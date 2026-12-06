@@ -112,7 +112,21 @@ def main():
     size = int(size)
     font = ImageFont.truetype(path, size)
     if weight != "-":
-        font.set_variation_by_axes([int(weight)])
+        # By axis name: a font whose first axis is not the weight (Inter: optical size, then
+        # weight) took the weight as its optical size. Optical size, where there is one,
+        # follows the pixel size; every other axis keeps its default.
+        axes = font.get_variation_axes()
+        vals = []
+        for ax in axes:
+            nm = ax.get("name", b"")
+            nm = nm.decode() if isinstance(nm, bytes) else str(nm)
+            if nm.lower() == "weight":
+                vals.append(int(weight))
+            elif nm.lower() == "optical size":
+                vals.append(max(ax["minimum"], min(ax["maximum"], size)))
+            else:
+                vals.append(ax["default"])
+        font.set_variation_by_axes(vals if vals else [int(weight)])
     codes = sorted({ord(c) for c in chars} | ({0x20} if not fallback else set()))
     glyphs = [glyph(font, chr(c)) for c in codes]
     ascent, descent = font.getmetrics()
