@@ -26,11 +26,13 @@ THEMES = [   # folder, title, line
     ('funk-hell', 'Funk Hell', 'Frosted glass over soft red light, in the style of iOS'),
     ('funk-dunkel', 'Funk Dunkel', 'The same glass in dark mode'),
     ('sauerland', 'Sauerland', 'Slate, Fachwerk and the thousand hills; a night dial from sunset'),
+    ('lueneburg', 'Lüneburg', 'Gothic brick, salt and the Stintmarkt by the Ilmenau; a night dial from sunset'),
 ]
 # The date window's face where a theme ships font_date.bin (2.40.0): the TTF it was made from.
 # (ttf, px, variation axes or None for a static face)
 DATE_TTF = {t: (os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf'), 26, [26, 600]) for t in ('funk-hell', 'funk-dunkel')}
 DATE_TTF['sauerland'] = (os.path.join(REPO, 'tools', 'theme_sauerland', 'fonts', 'AlegreyaSans-Bold.ttf'), 22, None)
+DATE_TTF['lueneburg'] = (os.path.join(REPO, 'tools', 'theme_lueneburg', 'fonts', 'Grenze[wght].ttf'), 22, [700])
 W = 466; C = 233
 HH, MM, SS = 10, 9, 36                       # the time every clock shows
 

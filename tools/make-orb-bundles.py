@@ -2,7 +2,7 @@
 
     python tools/make-orb-bundles.py <out dir>
 
-Writes, for each theme in theme_overview.THEMES (the public list, the same nine the README
+Writes, for each theme in theme_overview.THEMES (the public list, the same ten the README
 shows):
 
     <Name>.orb       the theme packed (e.g. Tagesring-Blau.orb): goes into every release, and
@@ -41,6 +41,7 @@ DE = {
     'funk-hell': 'Mattglas über weichem rotem Licht, im Stil von iOS',
     'funk-dunkel': 'Dasselbe Glas im Dunkelmodus',
     'sauerland': 'Schiefer, Fachwerk und die tausend Berge; ab Sonnenuntergang ein Nachtzifferblatt',
+    'lueneburg': 'Backsteingotik, Salz und der Stintmarkt an der Ilmenau; ab Sonnenuntergang ein Nachtzifferblatt',
 }
 NAME_MAX = 47          # orb_link.cpp fname_ok: s_putName[48]
 
