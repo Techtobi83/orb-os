@@ -128,11 +128,13 @@ static bool                  g_muted  = false;                       // mute ale
 static int                   g_chimeIdx = 0;                         // selected chime (Settings/NVS)
 static bool                  g_soundRadar = false;                   // on-device: radar pings on/off
 static bool                  g_specialAlert = true;                  // Settings > Sound > Special alert
-// Night mode (Settings > Display): 0 off, 1 automatic 22:00-07:00, 2 always. While it is
-// active the panel runs at half the owner's brightness and the speaker is silent.
+// Night mode (Settings > Display): 0 off, 1 by the clock (from g_nightFrom to g_nightTo, in
+// whole hours, 22-07 unless the owner set other hours, 2.43.0), 2 always. While it is active
+// the panel runs at half the owner's brightness and the speaker is silent.
 static int                   g_nightMode = 0;
 static bool                  g_nightActive = false;
-static constexpr int         NIGHT_FROM_H = 22, NIGHT_TO_H = 7;
+static constexpr int         NIGHT_FROM_DEFAULT = 22, NIGHT_TO_DEFAULT = 7;
+static int                   g_nightFrom = NIGHT_FROM_DEFAULT, g_nightTo = NIGHT_TO_DEFAULT;
 static bool                  g_soundChime = false;                   // on-device: top-of-hour clock chime
 static int                   g_alertMode = 2;                        // 0=off 1=emergencies 2=new+emergencies (web/NVS)
 static float                 g_proximityKm = 0.0f;                   // proximity alert radius, km (0=off) (web/NVS)
@@ -891,6 +893,8 @@ static void loadSettings() {
     g_soundRadar       = p.getBool("sndRadar", false);
     g_specialAlert     = p.getBool("sndSpecial", true);
     g_nightMode        = constrain(p.getInt("nightMode", 0), 0, 2);
+    g_nightFrom        = constrain((int)p.getUChar("nightFrom", NIGHT_FROM_DEFAULT), 0, 23);
+    g_nightTo          = constrain((int)p.getUChar("nightTo", NIGHT_TO_DEFAULT), 0, 23);
     g_soundChime       = p.getBool("sndChime", false);
     g_alertMode        = p.getInt("alertmode", 2);
     g_proximityKm      = p.getFloat("proxkm", 0.0f);
@@ -1333,6 +1337,14 @@ static void applyBrightness() {
     display::setBrightness(b);
 }
 
+// Whether an hour lies in the night window [from, to). The window may run over midnight
+// (22-07) or lie within one day (13-15, a nap); from == to is an empty window, never night,
+// so a slip of the knob cannot leave the Orb dim and silent around the clock.
+static bool night_hour_in_window(int h, int from, int to) {
+    if (from == to) return false;
+    return from < to ? (h >= from && h < to) : (h >= from || h < to);
+}
+
 // Is it night, by the mode and the wall clock? Automatic mode needs a clock that has really
 // been set: an Orb that has not had NTP yet thinks it is 1970 at midnight, and going dark and
 // silent on that guess would be the device acting on something it does not know.
@@ -1341,7 +1353,7 @@ static bool night_should_be_active() {
     if (g_nightMode != 1) return false;
     struct tm ti;
     if (!orb_local_time(&ti)) return false;
-    return ti.tm_hour >= NIGHT_FROM_H || ti.tm_hour < NIGHT_TO_H;
+    return night_hour_in_window(ti.tm_hour, g_nightFrom, g_nightTo);
 }
 
 // Called from the loop every few seconds and whenever the mode changes. Acts only on a
@@ -1360,6 +1372,17 @@ int  host_get_night_mode() { return g_nightMode; }
 void host_set_night_mode(int mode) {
     g_nightMode = constrain(mode, 0, 2);
     Preferences p; p.begin("capsuleradar", false); p.putInt("nightMode", g_nightMode); p.end();
+    night_update(true);
+}
+int  host_get_night_from() { return g_nightFrom; }
+int  host_get_night_to()   { return g_nightTo; }
+// The one way the night hours change (knob, web page, USB): clamped, saved, applied at once.
+void host_set_night_hours(int from, int to) {
+    g_nightFrom = ((from % 24) + 24) % 24;
+    g_nightTo   = ((to % 24) + 24) % 24;
+    Preferences p; p.begin("capsuleradar", false);
+    p.putUChar("nightFrom", (uint8_t)g_nightFrom); p.putUChar("nightTo", (uint8_t)g_nightTo);
+    p.end();
     night_update(true);
 }
 
@@ -2576,6 +2599,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "<a class=b href='/podcast'>Podcast notice</a>"
     "<a class=b href='/meshcore'>MeshCore node</a>"
     "<a class=b href='/livestream'>Livestream camera</a>"
+    "<a class=b href='/night'>Night mode</a>"
     "<a class=b href='/network'>WiFi network</a>"
     "<a class=b href='/updatecheck'>Check for a firmware update</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
@@ -3059,6 +3083,68 @@ static void handleLivestream() {
          "<p><small>A plain http:// MJPEG stream or JPEG snapshot URL, e.g. go2rtc's "
          "/api/stream.mjpeg?src=NAME. Keep frames small (about 466x262, a few KB each). "
          "Leave it empty to clear it.</small></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/night: night mode and its hours (2.43.0), the same three choices and
+// the same two hours as Settings > Display on the Orb, through host_set_night_mode() and
+// host_set_night_hours(), so both places always show what the other one set.
+static void handleNight() {
+    const bool de = lang::de();
+    const bool saved = g_web.hasArg("mode");
+    if (saved) {
+        host_set_night_mode((int)g_web.arg("mode").toInt());
+        if (g_web.hasArg("from") && g_web.hasArg("to"))
+            host_set_night_hours((int)g_web.arg("from").toInt(), (int)g_web.arg("to").toInt());
+    }
+    String h;
+    h.reserve(3600);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'><title>";
+    h += de ? "Nachtmodus" : "Night mode";
+    h += "</title><style>body{font-family:system-ui,sans-serif;background:#f5f5f4;color:#2a2622;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
+         ".card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px 18px;margin-bottom:14px}"
+         "label{display:block;color:#7a7570;font-size:14px;margin:12px 0 4px}"
+         "select{font-size:16px;padding:8px 10px;border:1px solid #d0d0cf;border-radius:9px;background:#fff}"
+         "button{font:600 15px system-ui;padding:9px 16px;border-radius:9px;border:1px solid #a65e3f;background:#a65e3f;color:#fff;margin-top:16px}"
+         "p.s{color:#2f7d4f}small{color:#7a7570}a{color:#a65e3f}</style></head><body><h1>";
+    h += de ? "Nachtmodus" : "Night mode";
+    h += "</h1>";
+    if (saved) h += de ? "<p class=s>Gespeichert. Der Orb verwendet es ab sofort.</p>" : "<p class=s>Saved. The Orb uses it now.</p>";
+    h += "<form class=card method=post action=/night><label>";
+    h += de ? "Modus" : "Mode";
+    h += "</label><select name=mode>";
+    const char *modes[3][2] = { { "Off", "Aus" }, { "By the clock", "Nach Uhrzeit" }, { "Always", "Immer" } };
+    for (int i = 0; i < 3; ++i) {
+        char o[80];
+        snprintf(o, sizeof(o), "<option value=%d%s>%s</option>", i, i == g_nightMode ? " selected" : "", modes[i][de ? 1 : 0]);
+        h += o;
+    }
+    h += "</select>";
+    for (int k = 0; k < 2; ++k) {
+        h += "<label>";
+        h += k == 0 ? (de ? "Nacht ab" : "Night from") : (de ? "Nacht bis" : "Night until");
+        h += k == 0 ? "</label><select name=from>" : "</label><select name=to>";
+        const int cur = k == 0 ? g_nightFrom : g_nightTo;
+        for (int hr = 0; hr < 24; ++hr) {
+            char o[56];
+            snprintf(o, sizeof(o), "<option value=%d%s>%02d:00</option>", hr, hr == cur ? " selected" : "", hr);
+            h += o;
+        }
+        h += "</select>";
+    }
+    h += "<br><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><p><small>";
+    h += de ? "Solange der Nachtmodus aktiv ist, leuchtet das Display mit halber Helligkeit und der Orb bleibt stumm. "
+              "&bdquo;Nach Uhrzeit&ldquo; gilt von der ersten bis zur zweiten Stunde, auch &uuml;ber Mitternacht (22 bis 07 Uhr). "
+              "Sind beide gleich, ist es nie Nacht. Am Orb: Einstellungen &gt; Anzeige."
+            : "While night mode is active the screen runs at half brightness and the Orb is silent. "
+              "&ldquo;By the clock&rdquo; runs from the first hour to the second, across midnight too (22 to 07). "
+              "If both are the same it is never night. On the Orb: Settings &gt; Display.";
+    h += "</small></p><p><a href='/'>";
+    h += de ? "Zur&uuml;ck" : "Back";
+    h += "</a></p></body></html>";
     g_web.send(200, "text/html", h);
 }
 
@@ -4587,6 +4673,7 @@ void setup() {
     g_web.on("/alerts", handleAlerts);
     g_web.on("/idle", handleIdle);
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
+    g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
     g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
     g_web.on("/network/status", HTTP_GET, handleNetworkStatus);
     g_web.on("/network/scan", HTTP_GET, handleNetworkScan);

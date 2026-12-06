@@ -29,6 +29,9 @@ extern int      host_get_auto_page_min();          // 0 = off
 extern void     host_set_auto_page_min(int minutes);
 extern int      host_get_night_mode();             // 0 off, 1 22-07, 2 always
 extern void     host_set_night_mode(int mode);
+extern int      host_get_night_from();             // night hours, 2.43.0 (main.cpp)
+extern int      host_get_night_to();
+extern void     host_set_night_hours(int from, int to);
 extern void host_set_location(double lat, double lon);              // saves + reboots
 extern void host_set_location_named(const char *name, double lat, double lon);  // + records in recents
 extern bool host_locate_current();                                 // IP-locate + set + reboot; false = failed, didn't reboot
@@ -146,9 +149,9 @@ namespace {
     // person whose themes come from Studio (Zion, 2026-09-14). The palettes themselves
     // stay compiled in as the fallback; only the control is gone. The main menu's Theme
     // entry, which switches between installed designs, is the real one.
-    enum { DSP_SCREEN = 0, DSP_AUTO, DSP_NIGHT, DSP_BRIGHT, DSP_BACK, DSP_COUNT };
-    const char *NIGHT_LABELS[]    = { "OFF", "22-07", "ON" };
-    const char *NIGHT_LABELS_DE[] = { "AUS", "22-07", "AN" };
+    // Night from / Night until (2.43.0): a push takes the row into editing, turning moves the
+    // hour, a second push puts it down. Saved on every step, like the brightness.
+    enum { DSP_SCREEN = 0, DSP_AUTO, DSP_NIGHT, DSP_NFROM, DSP_NTO, DSP_BRIGHT, DSP_BACK, DSP_COUNT };
     const uint32_t IDLE_MS[] = { 0, 28800000UL, 14400000UL, 7200000UL, 3600000UL, 1800000UL, 600000UL, 120000UL };
     const char *IDLE_LABELS[] = { "Always on", "8 hours", "4 hours", "2 hours", "1 hour", "30 min", "10 min", "2 min" };
     const char *IDLE_LABELS_DE[] = { "Immer an", "8 Std.", "4 Std.", "2 Std.", "1 Std.", "30 Min.", "10 Min.", "2 Min." };
@@ -395,6 +398,7 @@ namespace {
     lv_obj_t *s_dspPage = nullptr;   // display menu (screen timeout + brightness)
     lv_obj_t *s_dspHl   = nullptr;
     lv_obj_t *s_dspItems[DSP_COUNT] = { nullptr };
+    int       s_dspEdit = -1;          // DSP_NFROM / DSP_NTO while its hour is being turned, else -1
     lv_obj_t *s_sndPage = nullptr;   // sound menu
     lv_obj_t *s_sndHl   = nullptr;
     lv_obj_t *s_sndItems[SND_COUNT] = { nullptr };
@@ -779,8 +783,22 @@ namespace {
         lv_label_set_text(s_dspItems[DSP_SCREEN], b);
         snprintf(b, sizeof(b), tr("Auto page   %s", "Auto-Seite   %s"), L(AUTO_LABELS, AUTO_LABELS_DE, auto_index()));
         lv_label_set_text(s_dspItems[DSP_AUTO], b);
-        snprintf(b, sizeof(b), tr("Night mode   %s", "Nachtmodus   %s"), L(NIGHT_LABELS, NIGHT_LABELS_DE, host_get_night_mode() % 3));
-        lv_label_set_text(s_dspItems[DSP_NIGHT], b);
+        {
+            const int m = host_get_night_mode() % 3;
+            char v[12];
+            if (m == 1) snprintf(v, sizeof(v), "%02d-%02d", host_get_night_from(), host_get_night_to());
+            else        snprintf(v, sizeof(v), "%s", m == 0 ? tr("OFF", "AUS") : tr("ON", "AN"));
+            snprintf(b, sizeof(b), tr("Night mode   %s", "Nachtmodus   %s"), v);
+            lv_label_set_text(s_dspItems[DSP_NIGHT], b);
+        }
+        for (int k = 0; k < 2; ++k) {
+            const int row = k == 0 ? DSP_NFROM : DSP_NTO;
+            const int hr = k == 0 ? host_get_night_from() : host_get_night_to();
+            const char *name = k == 0 ? tr("Night from", "Nacht ab") : tr("Night until", "Nacht bis");
+            if (s_dspEdit == row) snprintf(b, sizeof(b), "%s   < %02d:00 >", name, hr);
+            else                  snprintf(b, sizeof(b), "%s   %02d:00", name, hr);
+            lv_label_set_text(s_dspItems[row], b);
+        }
         lv_label_set_text(s_dspItems[DSP_BRIGHT], tr("Brightness", "Helligkeit"));
         lv_label_set_text(s_dspItems[DSP_BACK], tr("Back", "Zurück"));
         wheel_layout(s_dspItems, DSP_COUNT, s_dspSel, s_dspHl);
@@ -1482,6 +1500,11 @@ void settingsview::onTurn(int delta) {
     if (s_mode == MODE_MENU) {
         s_sel = (s_sel + step < 0) ? 0 : (s_sel + step >= ITEM_COUNT ? ITEM_COUNT - 1 : s_sel + step);
         refresh_menu();
+    } else if (s_mode == MODE_DISPLAY && s_dspEdit >= 0) {    // editing a night hour: turn moves it
+        int f = host_get_night_from(), t = host_get_night_to();
+        if (s_dspEdit == DSP_NFROM) f += step; else t += step;
+        host_set_night_hours(f, t);
+        refresh_display();
     } else if (s_mode == MODE_DISPLAY) {
         s_dspSel += step;
         if (s_dspSel < 0) s_dspSel = 0;
@@ -1688,7 +1711,7 @@ void settingsview::onPress() {
         return;
     }
     if (s_mode == MODE_MENU) {
-        if (s_sel == ITEM_DISPLAY) { s_dspSel = 0; show_page(MODE_DISPLAY); }
+        if (s_sel == ITEM_DISPLAY) { s_dspSel = 0; s_dspEdit = -1; show_page(MODE_DISPLAY); }
         else if (s_sel == ITEM_LOCATION) { s_lmSel = 0; show_page(MODE_LOCATION); }
         else if (s_sel == ITEM_SOUND) { s_sndSel = 0; show_page(MODE_SOUND); }
         else if (s_sel == ITEM_UNITS) { s_unitsSel = 0; show_page(MODE_UNITS); }
@@ -1714,8 +1737,11 @@ void settingsview::onPress() {
         } else if (s_dspSel == DSP_AUTO) {              // cycle the auto-page interval
             host_set_auto_page_min(AUTO_MIN[(auto_index() + 1) % AUTO_N]);
             refresh_display();
-        } else if (s_dspSel == DSP_NIGHT) {             // cycle Off -> 22-07 -> On
+        } else if (s_dspSel == DSP_NIGHT) {             // cycle Off -> by the clock -> On
             host_set_night_mode((host_get_night_mode() + 1) % 3);
+            refresh_display();
+        } else if (s_dspSel == DSP_NFROM || s_dspSel == DSP_NTO) {   // into editing, or out of it
+            s_dspEdit = (s_dspEdit == s_dspSel) ? -1 : s_dspSel;
             refresh_display();
         } else if (s_dspSel == DSP_BRIGHT) {
             s_bri = host_get_brightness();

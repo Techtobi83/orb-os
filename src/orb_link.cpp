@@ -42,6 +42,9 @@ void host_geocode_request(const char *query);      // main.cpp — the city sear
 int  host_geocode_result(char names[][40], double *lats, double *lons, int maxN);
 int  host_get_night_mode();                       // main.cpp — 0 off, 1 22-07, 2 always
 void host_set_night_mode(int mode);
+int  host_get_night_from();                       // main.cpp — night hours, 2.43.0
+int  host_get_night_to();
+void host_set_night_hours(int from, int to);
 
 namespace orb_link {
 namespace {
@@ -944,9 +947,14 @@ void dispatch(char *line) {
         out_reset(); out_fmt("{\"ok\":true,\"lang\":%d}", lang::get()); out_send();
         if (arg && *arg && atoi(arg) != lang::get()) { Serial.flush(); lang::set(atoi(arg)); }
     }
-    else if (!strcmp(line, "night")) {              // "night" reads, "night 0|1|2" sets (and saves)
-        if (arg && *arg) host_set_night_mode(atoi(arg));
-        out_reset(); out_fmt("{\"ok\":true,\"night\":%d}", host_get_night_mode()); out_send();
+    else if (!strcmp(line, "night")) {              // "night" reads, "night 0|1|2 [from to]" sets (and saves)
+        if (arg && *arg) {
+            int m = 0, f = 0, t = 0;
+            const int n = sscanf(arg, "%d %d %d", &m, &f, &t);
+            if (n >= 1) host_set_night_mode(m);
+            if (n == 3) host_set_night_hours(f, t);
+        }
+        out_reset(); out_fmt("{\"ok\":true,\"night\":%d,\"from\":%d,\"to\":%d}", host_get_night_mode(), host_get_night_from(), host_get_night_to()); out_send();
     }
     else if (!strcmp(line, "geocode")) {           // "geocode <city>": the Settings search, over the cable
         host_geocode_request(arg ? arg : "");

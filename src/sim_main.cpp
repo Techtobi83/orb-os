@@ -206,6 +206,9 @@ void host_sats_set_shown(bool) {}
 void host_livestream_set_shown(bool) {}
 int host_get_night_mode() { return 0; }
 void host_set_night_mode(int) {}
+int host_get_night_from() { return 22; }
+int host_get_night_to() { return 7; }
+void host_set_night_hours(int, int) {}
 int  host_chime_count() { return 1; }
 const char *host_chime_name(int) { return "Westminster"; }
 int  host_chime_index() { return 0; }
