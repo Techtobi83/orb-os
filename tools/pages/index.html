@@ -34,6 +34,31 @@
   details summary { cursor:pointer; color:var(--dim); }
   code { background:#1d232a; padding:1px 6px; border-radius:6px; }
   a { color:var(--acc); }
+  button.sm { font:600 14px system-ui,sans-serif; background:none; color:var(--ink); border:1px solid #3a434d; border-radius:9px;
+              padding:6px 12px; cursor:pointer; }
+  button.sm:hover { border-color:var(--acc); }
+  button.sm:disabled { opacity:.4; cursor:default; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:12px; margin:14px 0; }
+  .tile { position:relative; background:#10141a; border:2px solid var(--line); border-radius:14px; padding:10px 10px 12px;
+          cursor:pointer; user-select:none; text-align:center; }
+  .tile.sel { border-color:var(--acc); background:#121c28; }
+  .tile img { width:100%; aspect-ratio:1; display:block; border-radius:10px; }
+  .tile b { display:block; margin:8px 0 2px; }
+  .tile .line { font-size:12.5px; line-height:1.35; color:var(--dim); min-height:3.4em; }
+  .tile .sz { font-size:12px; color:var(--dim); margin-top:4px; }
+  .tile .tick { position:absolute; top:14px; left:14px; width:24px; height:24px; border-radius:50%; background:#0b0d10cc;
+                border:2px solid #56606b; color:#fff; font:700 14px/20px system-ui; }
+  .tile.sel .tick { background:var(--acc); border-color:var(--acc); }
+  .badge { position:absolute; top:14px; right:14px; font-size:11px; padding:2px 8px; border-radius:999px; background:#1d2a22;
+           color:var(--ok); }
+  .bar2 { height:10px; background:#1d232a; border-radius:6px; overflow:hidden; margin:14px 0 6px; display:none; }
+  .bar2 i { display:block; height:100%; width:0; background:var(--ok); transition:width .2s; }
+  #tstatus.ok { color:var(--ok); font-weight:600; } #tstatus.bad { color:var(--bad); font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .orbrow { display:flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--line); border-radius:11px; margin:6px 0; }
+  .orbrow.on { border-color:#3c6338; background:#16211a; }
+  .orbrow span { flex:1; }
+  select { font:15px system-ui; background:#10141a; color:var(--ink); border:1px solid #3a434d; border-radius:8px; padding:5px 8px; }
 </style>
 </head>
 <body>
@@ -61,6 +86,26 @@
     <details id="logbox" style="text-align:left;display:none"><summary>Protokoll</summary><pre id="log"></pre></details>
   </div>
 
+  <div class="card" id="tcard">
+    <h2>Designs aufspielen</h2>
+    <p class="dim" style="margin:0">Ohne die SD-Karte herauszunehmen: Designs wählen, den Orb per USB verbunden lassen und
+    auf <b>„Aufspielen“</b> klicken. Die Dateien gehen über das Kabel auf die Karte. Wer schon flasht, kann das gleich danach
+    machen; es geht aber auch jederzeit für sich allein.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="row">
+      <button id="tgo" class="big" style="font-size:16px;padding:11px 22px">Aufspielen</button>
+      <label class="dim">Danach einschalten: <select id="twear"></select></label>
+    </div>
+    <div class="bar2" id="tbar"><i id="tfill"></i></div>
+    <p id="tstatus" style="min-height:1.5em;margin:10px 0 0"></p>
+    <div id="onorb" style="display:none">
+      <h2 style="margin-top:18px">Auf diesem Orb</h2>
+      <div id="orblist"></div>
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Das Design, das der Orb gerade trägt, lässt sich nicht löschen: erst ein
+      anderes einschalten. Der Orb zeigt höchstens 16 Designs.</p>
+    </div>
+  </div>
+
   <div class="card">
     <h2>Wenn etwas hakt</h2>
     <details>
@@ -68,6 +113,11 @@
       <p>Ein anderes Kabel versuchen (viele Kabel laden nur). Hilft das nicht: Orb abziehen, die <b>BOOT</b>-Taste auf der
       Platine gedrückt halten, wieder einstecken, Taste loslassen und nochmal auf „Orb aktualisieren“ klicken. Nach dem
       Update einmal ab- und wieder anstecken.</p>
+    </details>
+    <details>
+      <summary>„Port ist belegt“ beim Aufspielen</summary>
+      <p>Den Orb kann immer nur ein Programm gleichzeitig ansprechen. Orb Studio, den seriellen Monitor oder einen zweiten
+      Tab mit dieser Seite schließen und nochmal klicken.</p>
     </details>
     <details>
       <summary>Abbruch mitten im Schreiben</summary>
@@ -80,7 +130,9 @@
     <h2>In English</h2>
     <p class="dim" style="margin:0">Open this page on a computer in Chrome or Edge, connect the Orb with a USB-C data cable,
     click <b>Orb aktualisieren</b>, pick the Orb (<code>USB JTAG/serial debug unit</code>) and Connect, then wait for
-    <b>Fertig</b> (done). WiFi, settings and themes are kept; nothing is erased.</p>
+    <b>Fertig</b> (done). WiFi, settings and themes are kept; nothing is erased.
+    <b>Designs aufspielen</b> installs themes over the same cable: pick them, click <b>Aufspielen</b>, and choose which one to
+    wear afterwards. No need to take the SD card out.</p>
   </div>
 
   <p><small>The Orb OS {{VERSION}} &middot; <a href="https://github.com/Techtobi83/orb-os/releases/latest">Release auf GitHub</a>
@@ -90,6 +142,7 @@
 <script src="md5.js"></script>
 <script type="module">
 import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.1.js";
+import { OrbLink, parseOrb, installTheme } from "./orb-link.js";
 
 // What is written, and only that: firmware.json lists the bootloader (DIO header), the
 // partition table, boot_app0 and the app, each at its own address. NVS (0x9000-0xE000) and
@@ -124,7 +177,9 @@ async function loadParts() {
 
 go.addEventListener("click", async () => {
   go.disabled = true; $("logbox").style.display = "block"; log.textContent = "";
+  await dropLink();          // the flasher needs the port to itself
   let transport = null;
+  let flashed = false;
   try {
     say("Lade die Firmware ...");
     const files = await loadParts();
@@ -165,7 +220,8 @@ go.addEventListener("click", async () => {
     await wait(120);
     await transport.setRTS(false);
     await wait(200);
-    say("Fertig! Der Orb startet jetzt mit Version " + $("ver").textContent + ".", "ok");
+    say("Fertig! Der Orb startet jetzt mit Version " + $("ver").textContent + ". Unten lassen sich gleich Designs aufspielen.", "ok");
+    flashed = true;
   } catch (e) {
     note(String(e && e.stack || e));
     if (e && e.name === "NotFoundError") say("Kein Orb gewählt. Nochmal auf „Orb aktualisieren“ klicken.", "bad");
@@ -174,7 +230,193 @@ go.addEventListener("click", async () => {
     try { if (transport) await transport.disconnect(); } catch (e) {}
     go.disabled = false;
   }
+  if (flashed) {
+    $("tcard").scrollIntoView({ behavior: "smooth" });
+    tsay("Warte, bis der Orb neu gestartet ist ...");
+    await new Promise((r) => setTimeout(r, 3000));
+    try { await connect(false); } catch (e) { tsay("Zum Aufspielen auf „Aufspielen“ klicken."); }
+  }
 });
+
+// ---------------- Designs: install themes over the same cable ----------------
+//
+// themes.json and the .orb files are published beside this page by tools/publish-pages.py,
+// packed by tools/make-orb-bundles.py from the repo's themes/ folder: the same files every
+// release carries. The cable protocol is orb-link.js.
+const MAX_THEMES = 16;                 // theme_select.h: the Orb lists no more than this
+let catalogue = [], link = null, info = null, onOrb = null, busy = false;
+const chosen = new Set(["techtobi"]);
+const tstatus = $("tstatus"), tbar = $("tbar"), tfill = $("tfill");
+const tsay = (t, cls = "") => { tstatus.textContent = t; tstatus.className = cls; };
+const mb = (n) => (n / 1048576).toFixed(1).replace(".", ",") + " MB";
+
+async function loadCatalogue() {
+  try { catalogue = (await (await fetch("themes/themes.json", { cache: "no-store" })).json()).themes; }
+  catch (e) { tsay("Die Designliste ließ sich nicht laden.", "bad"); return; }
+  drawTiles();
+}
+
+function drawTiles() {
+  const box = $("tiles"); box.textContent = "";
+  const have = new Set((onOrb && onOrb.themes || []).map((t) => t.slug));
+  for (const t of catalogue) {
+    const el = document.createElement("div");
+    el.className = "tile" + (chosen.has(t.slug) ? " sel" : "");
+    el.innerHTML = '<span class="tick"></span><img alt=""><b></b><div class="line"></div><div class="sz"></div>';
+    el.querySelector(".tick").textContent = chosen.has(t.slug) ? "✓" : "";
+    el.querySelector("img").src = "themes/" + t.preview;
+    el.querySelector("b").textContent = t.name;
+    el.querySelector(".line").textContent = t.line;
+    el.querySelector(".sz").textContent = mb(t.size);
+    if (have.has(t.slug)) {
+      const g = document.createElement("span"); g.className = "badge";
+      g.textContent = onOrb.active === t.slug ? "trägt er" : "schon drauf"; el.appendChild(g);
+    }
+    el.onclick = () => { if (busy) return; chosen.has(t.slug) ? chosen.delete(t.slug) : chosen.add(t.slug); drawTiles(); };
+    box.appendChild(el);
+  }
+  // What to wear afterwards: the choice made stays, "keins" included; only a choice whose
+  // theme was just deselected (or the first fill) falls back to the first theme picked.
+  const sel = $("twear"), keep = sel.options.length ? sel.value : null; sel.textContent = "";
+  const opt = (v, l) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); };
+  opt("", "keins");
+  for (const t of catalogue) if (chosen.has(t.slug)) opt(t.slug, t.name);
+  sel.value = keep !== null && [...sel.options].some((o) => o.value === keep) ? keep
+            : (sel.options.length > 1 ? sel.options[1].value : "");
+  $("tgo").disabled = busy || chosen.size === 0;
+}
+
+function drawOrbList() {
+  if (!onOrb) { $("onorb").style.display = "none"; return; }
+  $("onorb").style.display = "block";
+  const box = $("orblist"); box.textContent = "";
+  for (const t of onOrb.themes) {
+    const worn = t.slug === onOrb.active;
+    const row = document.createElement("div"); row.className = "orbrow" + (worn ? " on" : "");
+    const nm = document.createElement("span"); nm.textContent = t.name + (worn ? "  ·  trägt er gerade" : ""); row.appendChild(nm);
+    if (!worn) {
+      const w = document.createElement("button"); w.className = "sm"; w.textContent = "Einschalten";
+      w.onclick = () => wear(t.slug, t.name);
+      const x = document.createElement("button"); x.className = "sm"; x.textContent = "Löschen";
+      x.onclick = async () => {
+        if (busy) return;
+        if (x.textContent === "Löschen") { x.textContent = "Wirklich löschen?"; return; }
+        busy = true;
+        try {
+          const r = await link.cmd("delete " + t.slug, 15000);
+          if (!r || !r.ok) throw new Error((r && r.error) || "keine Antwort");
+          tsay(t.name + " ist gelöscht.", "ok");
+          await refreshOrb();
+        } catch (e) { tsay("Löschen ging nicht: " + e.message, "bad"); }
+        busy = false; drawTiles();
+      };
+      row.appendChild(w); row.appendChild(x);
+    }
+    box.appendChild(row);
+  }
+}
+
+async function dropLink() {
+  if (link) { const l = link; link = null; await l.close(); }
+}
+
+// ask: may open the browser's port picker (needs a click). Without it, only a port this
+// page was already allowed to use is taken, which is how it reconnects after flashing.
+async function connect(ask) {
+  if (link && !link.closed) return true;
+  link = null;
+  if (!("serial" in navigator)) throw new Error("Dieser Browser kann kein USB. Bitte Chrome oder Edge am PC oder Mac.");
+  const known = (await navigator.serial.getPorts()).filter((p) => p.getInfo().usbVendorId === 0x303a);
+  let port = known[known.length - 1];
+  if (!port) {
+    if (!ask) throw new Error("kein Orb freigegeben");
+    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+  }
+  const l = new OrbLink(port);
+  try { await l.open(); }
+  catch (e) { throw new Error("Der Orb ist belegt: Orb Studio, seriellen Monitor oder einen zweiten Tab mit dieser Seite schließen."); }
+  tsay("Verbinde mit dem Orb ...");
+  info = await l.hello();
+  if (!info) { await l.close(); throw new Error("Der Orb antwortet nicht. Ab- und wieder anstecken und nochmal versuchen."); }
+  if (info.proto !== 1) { await l.close(); throw new Error("Diese Firmware spricht ein anderes Protokoll (" + info.proto + "). Erst oben aktualisieren."); }
+  link = l;
+  await refreshOrb();
+  tsay("Verbunden: " + info.product + " mit Firmware " + info.fw + ", trägt „" + (info.theme || "Standard") + "“.");
+  return true;
+}
+
+async function refreshOrb() {
+  const r = await link.cmd("themes", 15000);
+  if (!r || !r.ok) throw new Error("Die Designliste des Orb kam nicht an.");
+  onOrb = r;
+  drawOrbList(); drawTiles();
+}
+
+async function wear(slug, name) {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await link.cmd("theme " + slug, 8000);
+    if (!r || !r.ok) throw new Error((r && r.error) || "keine Antwort");
+    tsay("Der Orb startet jetzt mit „" + name + "“ neu. Der erste Start dauert etwa 15 Sekunden, weil er die Bilder vorbereitet.", "ok");
+    await dropLink(); onOrb = null; drawOrbList();
+  } catch (e) { tsay("Einschalten ging nicht: " + e.message, "bad"); }
+  busy = false; drawTiles();
+}
+
+$("tgo").addEventListener("click", async () => {
+  if (busy || !chosen.size) return;
+  busy = true; drawTiles();
+  const wearSlug = $("twear").value;
+  try {
+    await connect(true);
+    const list = catalogue.filter((t) => chosen.has(t.slug));
+    const have = new Set(onOrb.themes.map((t) => t.slug));
+    const fresh = list.filter((t) => !have.has(t.slug)).length;
+    if (onOrb.themes.length + fresh > MAX_THEMES) {
+      throw new Error("Der Orb zeigt höchstens " + MAX_THEMES + " Designs, " + onOrb.themes.length +
+                      " sind schon drauf. Erst unten welche löschen.");
+    }
+    const chunk = info.chunk || 288;
+    const total = list.reduce((n, t) => n + t.size, 0);
+    let before = 0;
+    tbar.style.display = "block"; tfill.style.width = "0";
+    for (const t of list) {
+      tsay("Lade " + t.name + " ...");
+      const res = await fetch("themes/" + encodeURIComponent(t.file));
+      if (!res.ok) throw new Error(t.file + " fehlt auf der Seite.");
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length !== t.size) throw new Error(t.file + " kam unvollständig an.");
+      const theme = parseOrb(buf);
+      if (theme.slug !== t.slug) throw new Error(t.file + " gehört zu einem anderen Design.");
+      const t0 = Date.now();
+      await installTheme(link, theme, chunk, (d, n) => {
+        const pct = Math.round(100 * (before + t.size * d / n) / total);
+        tfill.style.width = pct + "%";
+        const left = d > 0 ? Math.max(0, Math.round((Date.now() - t0) / d * (n - d) / 1000)) : 0;
+        tsay("Spiele " + t.name + " auf ... " + Math.round(100 * d / n) + " %" + (left > 2 ? ", noch etwa " + left + " s" : "") +
+             " · bitte nicht abziehen");
+      });
+      before += t.size;
+    }
+    tfill.style.width = "100%";
+    await refreshOrb();
+    const now = new Set(onOrb.themes.map((t) => t.slug));
+    const missing = list.filter((t) => !now.has(t.slug)).map((t) => t.name);
+    if (missing.length) throw new Error("Aufgespielt, aber der Orb listet " + missing.join(", ") + " nicht. Sind schon " + MAX_THEMES + " Designs drauf?");
+    const names = list.map((t) => t.name).join(", ");
+    if (wearSlug) { busy = false; await wear(wearSlug, catalogue.find((t) => t.slug === wearSlug).name); busy = true; }
+    else tsay("Fertig: " + names + " ist auf dem Orb. Einschalten unten oder am Orb unter Einstellungen → Design.", "ok");
+    if (chunk < 4096) tstatus.textContent += " (Mit Firmware ab 2.41.0 geht das Aufspielen doppelt so schnell.)";
+  } catch (e) {
+    if (e && e.name === "NotFoundError") tsay("Kein Orb gewählt. Nochmal auf „Aufspielen“ klicken.", "bad");
+    else tsay("Das hat nicht geklappt: " + (e && e.message || e), "bad");
+  } finally {
+    busy = false; drawTiles();
+  }
+});
+
+loadCatalogue();
 </script>
 </body>
 </html>

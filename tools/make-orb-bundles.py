@@ -79,7 +79,7 @@ def main(dst):
         fname = name.replace(' ', '-') + '.orb'
         open(os.path.join(dst, fname), 'wb').write(blob)
         prev = ov.device(ov.clock(slug), 300)
-        bg = ov.Image.new('RGBA', prev.size, (20, 24, 29, 255))     # the page's card colour
+        bg = ov.Image.new('RGBA', prev.size, (16, 20, 26, 255))     # the page's tile colour, #10141a
         bg.alpha_composite(prev)
         bg.convert('RGB').resize((prev.width // 3 * 2, prev.height // 3 * 2), ov.Image.LANCZOS) \
           .save(os.path.join(dst, slug + '.jpg'), quality=85, optimize=True)

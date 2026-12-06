@@ -24,13 +24,17 @@ recipe, and the owner's own board boot-loops on that (ets_loader.c 78, as guinne
 PlatformIO's own bootloader carries DIO and the bootloader switches the flash to QIO itself,
 so the pieces are always cut from the -full-dio.bin.
 
+THEMES. The page's second card installs designs over the same cable (tools/pages/orb-link.js):
+themes/ holds every public theme as an .orb with a preview and themes.json, made by
+tools/make-orb-bundles.py from what git tracks in themes/, the same files the release carries.
+
 Every piece is listed in firmware.json with its size and MD5. The page checks both after
 downloading and esptool-js checks the MD5 the chip computes after writing.
 
 Run it after the release is built (src/secrets.h moved aside, see the release recipe) and the
 binaries checked. It commits to the worktree's gh-pages branch and pushes it.
 """
-import hashlib, json, os, shutil, subprocess, sys
+import hashlib, importlib.util, json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = [(0x0, 0x8000, 'bootloader.bin'), (0x8000, 0x9000, 'partitions.bin'),
@@ -67,7 +71,11 @@ def main(version, rel_dir, wt=None):
     json.dump(man, open(os.path.join(wt, 'firmware.json'), 'w'), indent=2)
     page = open(os.path.join(HERE, 'pages', 'index.html'), encoding='utf-8').read().replace('{{VERSION}}', version)
     open(os.path.join(wt, 'index.html'), 'w', encoding='utf-8', newline='\n').write(page)
-    shutil.copyfile(os.path.join(HERE, 'pages', 'md5.js'), os.path.join(wt, 'md5.js'))
+    for js in ('md5.js', 'orb-link.js'):
+        shutil.copyfile(os.path.join(HERE, 'pages', js), os.path.join(wt, js))
+    spec = importlib.util.spec_from_file_location('bundles', os.path.join(HERE, 'make-orb-bundles.py'))
+    bundles = importlib.util.module_from_spec(spec); spec.loader.exec_module(bundles)
+    bundles.main(os.path.join(wt, 'themes'))
     shutil.copytree(os.path.join(HERE, 'pages', 'vendor'), os.path.join(wt, 'vendor'))
     open(os.path.join(wt, '.nojekyll'), 'w').close()
     if '--no-push' in sys.argv:
