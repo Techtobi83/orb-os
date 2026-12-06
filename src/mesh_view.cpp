@@ -11,6 +11,7 @@
 #include <math.h>
 #include <new>
 #include <time.h>
+#include <Preferences.h>
 #include "diag_log.h"
 #include "net_fetch.h"
 #include "roads_sd.h"
@@ -155,19 +156,63 @@ const char *dir_name(float b) {
     return lang::de() ? DE[i] : EN[i];
 }
 
+// ---- the daily allowance ---------------------------------------------------------------------
+// CoreScope is shared with the owner's FHEM and blocked it at about 96 requests a day, so the
+// Orb may send at most MESH_MAX_REQ_PER_DAY in any 24 hours (2.39.1, the owner's limit). It is
+// enforced here, in the one function every request goes through, and not by the refresh timer:
+// a retry, a reboot or a new node cannot get round it. The times of the last requests are kept
+// in NVS (their own small namespace), so a restart does not hand out a fresh day. Without a
+// clock nothing is sent: the budget cannot be checked, and NTP comes within seconds.
+constexpr int BUDGET_N = MESH_MAX_REQ_PER_DAY;
+uint32_t s_spent[BUDGET_N] = {};                       // epoch seconds, 0 = unused
+bool     s_spentLoaded = false;
+volatile uint32_t s_nextAllowed = 0;                   // epoch: when the budget frees a slot (for the text)
+
+void budget_load() {
+    if (s_spentLoaded) return;
+    Preferences p;
+    if (p.begin("meshbudget", true)) {
+        if (p.getBytesLength("t") == sizeof(s_spent)) p.getBytes("t", s_spent, sizeof(s_spent));
+        p.end();
+    }
+    s_spentLoaded = true;
+}
+
+// Seconds until the next request is allowed: 0 now, -1 when there is no clock yet.
+long budget_wait(time_t now) {
+    if (now < 1700000000) return -1;
+    budget_load();
+    int used = 0; uint32_t oldest = UINT32_MAX;
+    for (uint32_t t : s_spent)
+        if (t && (uint32_t)now - t < 86400UL) { ++used; if (t < oldest) oldest = t; }
+    return used < BUDGET_N ? 0 : (long)(oldest + 86400UL - (uint32_t)now);
+}
+
+void budget_spend(time_t now) {
+    int k = 0;                                         // the oldest slot, or an empty one
+    for (int i = 1; i < BUDGET_N; ++i) if (s_spent[i] < s_spent[k]) k = i;
+    s_spent[k] = (uint32_t)now;
+    Preferences p;
+    if (p.begin("meshbudget", false)) { p.putBytes("t", s_spent, sizeof(s_spent)); p.end(); }
+}
+
 // ---- the feed task's side ----------------------------------------------------------------------
-// One GET, tried twice: the source's TLS connections fail now and then (connection lost
-// part way, measured on a real Orb), and a second try a second later usually goes through.
+// One GET, and only one: it used to try twice, which made a failed fetch cost four requests.
+// A failure now waits for the backoff in fetch(), and every request is paid for above.
 bool get_json(const char *path, JsonDocument &doc, JsonDocument &filter) {
+    const time_t now = time(nullptr);
+    const long wait = budget_wait(now);
+    if (wait != 0) {
+        s_nextAllowed = wait > 0 ? (uint32_t)(now + wait) : 0;
+        Serial.printf("[mesh] daily allowance: no request for %ld s\n", wait);
+        s_err = -4; return false;
+    }
+    budget_spend(now);
     char url[200];
     snprintf(url, sizeof(url), "%s%s%s%s", MESH_API_BASE, s_id, path[0] ? "/" : "", path);
     uint8_t *body = nullptr; size_t len = 0;
-    bool got = false;
     NetTlsPermit tls;                                  // the only caller that is given TLS
-    for (int attempt = 0; attempt < 2 && !got; ++attempt) {
-        if (attempt) vTaskDelay(pdMS_TO_TICKS(1000));
-        got = net_fetch_psram(url, ADSB_USER_AGENT, &body, &len, 384 * 1024, 8000, 45000);   // reach takes up to 25 s
-    }
+    const bool got = net_fetch_psram(url, ADSB_USER_AGENT, &body, &len, 384 * 1024, 8000, 45000);   // reach takes up to 25 s
     if (!got) { s_err = -1; return false; }
     const DeserializationError e = deserializeJson(doc, (const char *)body, len, DeserializationOption::Filter(filter));
     if (e) {   // what came instead, so a block page or a changed format can be told apart
@@ -346,7 +391,13 @@ void set_texts(uint32_t now) {
         snprintf(c, sizeof(c), "%s", tr("set it at", "festlegen unter"));
         snprintf(d, sizeof(d), "theorb.local/meshcore");
     } else if (!v.ok) {
-        snprintf(b, sizeof(b), "%s", s_err ? tr("SOURCE NOT ANSWERING", "QUELLE ANTWORTET NICHT") : tr("LOADING ...", "LADE DATEN ..."));
+        if (s_err == -4 && s_nextAllowed) {               // the daily allowance is used up
+            const time_t t = s_nextAllowed; struct tm lt; localtime_r(&t, &lt);
+            snprintf(b, sizeof(b), "%s", tr("DAILY LIMIT REACHED", "TAGESLIMIT ERREICHT"));
+            snprintf(c, sizeof(c), tr("next try at %02d:%02d", "nächster Versuch um %02d:%02d"), lt.tm_hour, lt.tm_min);
+        } else {
+            snprintf(b, sizeof(b), "%s", (s_err && s_err != -4) ? tr("SOURCE NOT ANSWERING", "QUELLE ANTWORTET NICHT") : tr("LOADING ...", "LADE DATEN ..."));
+        }
     } else if (s_sel >= 0) {
         const int i = s_order[s_sel]; const Nb &n = v.nb[i];
         short_name(a, sizeof(a), n.name);
@@ -560,6 +611,22 @@ void setNodeId(const char *id) {
     }
 }
 
+// After a failure: 30 min, then 1, 2, 4 h, never longer than the refresh; when the allowance
+// is what stopped it, until the allowance frees a slot. A success starts the ladder again.
+int s_fails = 0;
+uint32_t retry_ms() {
+    if (s_err == -4) {
+        const time_t now = time(nullptr);
+        if (!s_nextAllowed || now < 1700000000) return 60000UL;        // no clock yet: looking again costs nothing
+        const long s = (long)s_nextAllowed - (long)now;
+        return (uint32_t)(s > 0 ? s : 0) * 1000UL + 5000UL;
+    }
+    uint32_t ms = MESH_RETRY_MS << (s_fails < 3 ? s_fails : 3);
+    if (ms > MESH_REFRESH_MS) ms = MESH_REFRESH_MS;
+    ++s_fails;
+    return ms;
+}
+
 bool fetchWanted() {
     if (!S || !s_shown || !s_active || !s_id[0]) return false;
     if ((int32_t)(millis() - s_nextTryMs) < 0) return false;
@@ -576,7 +643,7 @@ void fetch() {
         JsonObject fn = filter["node"].to<JsonObject>();
         for (const char *k : { "name", "lat", "lon", "last_heard", "relay_count_1h", "relay_count_24h" }) fn[k] = true;
         JsonDocument doc;
-        if (!get_json("", doc, filter)) { s_nextTryMs = millis() + MESH_RETRY_MS; return; }
+        if (!get_json("", doc, filter)) { s_nextTryMs = millis() + retry_ms(); return; }
         JsonVariantConst nd = doc["node"];
         snprintf(w.name, sizeof(w.name), "%s", nd["name"] | "");
         w.lat = nd["lat"] | 0.0f; w.lon = nd["lon"] | 0.0f;
@@ -595,7 +662,7 @@ void fetch() {
             portENTER_CRITICAL(&s_mux);
             w.n = S->pub.n; memcpy(w.nb, S->pub.nb, sizeof(w.nb));
             portEXIT_CRITICAL(&s_mux);
-            s_nextTryMs = millis() + MESH_RETRY_MS;
+            s_nextTryMs = millis() + retry_ms();
         } else for (JsonObject o : doc["links"].as<JsonArray>()) {
             if (w.n >= MAX_NB) break;
             Nb &n = w.nb[w.n];
@@ -609,7 +676,8 @@ void fetch() {
     }
     if (gen != s_idGen) return;                        // the node changed while this was in flight
     w.ok = w.name[0] && (w.lat != 0 || w.lon != 0);
-    s_err = w.ok ? 0 : -3;
+    if ((int32_t)(millis() - s_nextTryMs) >= 0) s_fails = 0;   // both answered
+    s_err = w.ok ? 0 : (s_err == -4 ? -4 : -3);
     portENTER_CRITICAL(&s_mux);
     S->pub = w; s_seq = s_seq + 1;
     portEXIT_CRITICAL(&s_mux);
