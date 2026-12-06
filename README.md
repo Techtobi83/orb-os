@@ -40,6 +40,25 @@ taken or left on its own.
   <img src="docs/img/fork-earth.jpg" width="203" alt="The Earth app: the globe from space over Europe and Africa in daylight, with a thin blue atmosphere at the edge of the round display">
 </p>
 
+### 🎨 The themes
+
+Six themes made for this fork, each a folder under [`themes/`](themes/) and each drawn by a
+script in [`tools/`](tools/), so any of them can be rebuilt or changed.
+
+<p align="center"><img src="docs/img/themes-overview.jpg" width="820" alt="Overview of the six themes, three screens each (clock, flight radar, splash): Tagesring in orange, Tagesring Blau, Tagesring Petrol and Tagesring Weinrot, the green Adventsring with reindeer on the radar, and RustyIron with a rusty clock on tread plate, vintage aircraft on an old chart and a riveted RUSTY IRON sign"></p>
+<p align="center"><sub>Rendered from each theme's own art and style files by <code>tools/theme_overview.py</code>; the bezel, the time and the aircraft positions are staged.</sub></p>
+
+### ⚙️ New: RustyIron
+
+An old works clock: a rusty iron and copper bezel round a worn tread-plate dial, stencil
+numerals, a gear train turning in a window below the centre, and a small seconds dial. The
+Flight Tracker shows vintage propeller aircraft per size class on an aged aeronautical chart;
+the Forecast page is blackened iron; Satellites and the Earth page turn an antique paper globe.
+The theme is in [`themes/rustyiron/`](themes/rustyiron/) and drawn by
+[`tools/theme_rustyiron/`](tools/theme_rustyiron/). It needs firmware 2.39.0: the gear window,
+the page fonts and the globe are new there. Copy the folder to `/themes/` on the card and
+choose it under Settings → Theme.
+
 ### 🔵 New: Tagesring Blau
 
 <p align="center"><img src="docs/img/tagesring-blau.jpg" width="720" alt="Tagesring Blau: clock, flight tracker, menu and start screen in blue"></p>
@@ -125,10 +144,15 @@ The theme is in [`themes/advent/`](themes/advent/) and as `theme-adventsring.zip
 - Stock app names follow the language unless the theme names its apps.
 - `radar_blip_light/small/large/heavy/heli.png` with `"blipClassImages": true` in `radar_style.json`: a picture per aircraft size class instead of the firmware's shapes (2.35). `"blipMirrorWest": true` keeps side-view pictures upright and mirrors them for a westward track.
 - `forecast_plate.png`, `forecast_sun.png`, `forecast_moon.png`: the Forecast page's background, and pictures that take the place of the large sun and moon behind the temperature, drawn in their own colours and centred where the firmware's symbol sits (2.35.1). Keep them faint: the temperature is drawn over them.
+- `bgAnim` with `x` and `y` in `clock_style.json`: animation frames smaller than the dial are tiles laid over frame nought at that spot, so a theme that moves only part of its dial ships only that part (2.39.0).
+- `font_fc_loc/temp/cond/day/cap.bin` for the Forecast page and `font_pg_24b/18/16b/14/12.bin` for Satellites and MeshCore, in place of the built-in Sora (2.39.0).
+- `globe.jpg` (768×384, like `/earth/day.jpg`) in the theme folder: Satellites draws it evenly lit and the Earth page with a warm night side, instead of the NASA pictures (2.39.0).
 
 **The Tagesring theme** ([`themes/techtobi/`](themes/techtobi/), drawn by [`tools/theme_techtobi.py`](tools/theme_techtobi.py)): a chronometer dial with the day ring and a swinging balance wheel, an Iron Orbit start screen, amber menus and an amber flight tracker, and the same full-size frame on the weather map and the Livestream.
 
 **The Adventsring theme** ([`themes/advent/`](themes/advent/), drawn by [`tools/theme_advent.py`](tools/theme_advent.py) with the Tagesring's own code): the same chronometer for Christmas, a fir-green dial with snow and snowflakes, a gold star between two baubles, a snowflake swinging in the window, holly, a red second hand, and on the Flight Tracker reindeer, Santa's sleigh for wide-bodies and Rudolph for helicopters. On the Forecast page a reindeer leaps past the sun and the sleigh crosses the moon. Install it like the Tagesring, into `/themes/advent/`.
+
+**The RustyIron theme** ([`themes/rustyiron/`](themes/rustyiron/), drawn by [`tools/theme_rustyiron/`](tools/theme_rustyiron/)): a rusty works clock on tread plate with a turning gear train, vintage aircraft on an old chart, stencil and typewriter faces on every page, and an antique globe for Satellites and Earth. Install it into `/themes/rustyiron/`; needs 2.39.0.
 
 **Fixes found on the way**
 - **Settings no longer get lost.** The flight tracker's route cache could fill the settings store completely, after which every setting changed was silently gone at the next restart, the WiFi calibration included. It now keeps at most 80 routes and never fills the store.
