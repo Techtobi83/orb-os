@@ -104,7 +104,8 @@ uint8_t     *s_overlayBuf = nullptr; lv_img_dsc_t s_overlayDsc; bool s_overlayTr
 bool plate_from_flash(uint8_t *&out, int &w, int &h) {
     const uint8_t *p = nullptr;
     theme_art::Format fmt = theme_art::FMT_RGB565;
-    if (!theme_art::lookup(theme_select::activeSlug(), "menu_plate.png", p, w, h, fmt)) return false;
+    char nb[48];   // the night plate at night when the theme ships one (2.42.0)
+    if (!theme_art::lookup(theme_select::activeSlug(), theme_style::nightly("menu_plate.png", nb, sizeof(nb)), p, w, h, fmt)) return false;
     if (fmt != theme_art::FMT_RGB565) return false;   // plate is drawn as TRUE_COLOR
     out = (uint8_t *)p;
     Serial.printf("[menu_sprite] plate: flash-resident %dx%d (0 ms, 0 KB PSRAM)\n", w, h);
@@ -119,10 +120,14 @@ const lv_img_dsc_t *menu_custom_plate() {
         int w = 0, h = 0;
         bool ok = plate_from_flash(s_plateBuf, w, h);
         if (!ok) {
+            // Asked afresh on every menu open (the menu releases its plate on close), so the
+            // night plate (2.42.0) is simply what the next open finds after sunset.
+            char nb[48];
+            const char *name = theme_style::nightly("menu_plate.png", nb, sizeof(nb));
 #if CUSTOM_HAS_MENU_PLATE
-            ok = decode_sd_first("menu_plate.png", CUSTOM_MENU_PLATE_PNG, CUSTOM_MENU_PLATE_PNG_LEN, false, s_plateBuf, w, h, "plate");
+            ok = decode_sd_first(name, CUSTOM_MENU_PLATE_PNG, CUSTOM_MENU_PLATE_PNG_LEN, false, s_plateBuf, w, h, "plate");
 #else
-            ok = decode_sd_first("menu_plate.png", nullptr, 0, false, s_plateBuf, w, h, "plate");
+            ok = decode_sd_first(name, nullptr, 0, false, s_plateBuf, w, h, "plate");
 #endif
         }
         if (ok) {

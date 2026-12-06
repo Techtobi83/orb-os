@@ -148,14 +148,19 @@ const uint16_t *custom_plate() {
         int w = 0, h = 0;
         // Pre-baked in flash? Then there is nothing to do at all: no 226 ms card read,
         // no 205 ms decode, no 424 KB of PSRAM. See theme_art.h.
-        if (const uint8_t *p = theme_art::find_active("clock_plate.png", theme_art::FMT_RGB565, w, h)) {
+        //
+        // At night the theme's clock_plate_n.png when it ships one (2.42.0). The clock
+        // drops this plate when the night turns (clock_view.cpp, tick_cb), so the next ask
+        // lands here again and picks the other one.
+        char nb[48], loc[48];
+        const bool night = theme_style::nightly("clock_plate.png", nb, sizeof(nb)) == nb;
+        if (const uint8_t *p = theme_art::find_active(night ? nb : "clock_plate.png", theme_art::FMT_RGB565, w, h)) {
             s_plate = (uint16_t *)p;
-            Serial.printf("[custom_sprite] plate: flash-resident %dx%d (0 ms, 0 KB PSRAM)\n", w, h);
+            Serial.printf("[custom_sprite] %s: flash-resident %dx%d (0 ms, 0 KB PSRAM)\n", night ? "night plate" : "plate", w, h);
             return s_plate;
         }
         uint8_t *o = nullptr;
-        char loc[48];
-        const char *plateName = theme_style::localized("clock_plate.png", loc, sizeof(loc));   // its German version, if any
+        const char *plateName = night ? nb : theme_style::localized("clock_plate.png", loc, sizeof(loc));   // or its German version, if any
 #if CUSTOM_HAS_PLATE
         if (decode_sd_first(plateName, CUSTOM_PLATE_PNG, CUSTOM_PLATE_PNG_LEN, false, o, w, h, "plate")) s_plate = (uint16_t *)o;
 #else
@@ -176,16 +181,27 @@ const uint16_t *custom_plate() {
 // for a plate that then stays up, and ruinous for a sequence that wants a new one six times a
 // second. A theme whose frames did not bake holds on frame nought, which is exactly what it
 // looks like today.
-const uint16_t *custom_plate_frame(int index) {
-    if (index <= 0) return custom_plate();
-    if (index > theme_style::BG_ANIM_MAX) return nullptr;
-    static const uint16_t *s_frames[theme_style::BG_ANIM_MAX + 1] = { nullptr };
-    static bool            s_tried[theme_style::BG_ANIM_MAX + 1]  = { false };
-    static int             s_fw[theme_style::BG_ANIM_MAX + 1] = { 0 }, s_fh[theme_style::BG_ANIM_MAX + 1] = { 0 };
-    if (!s_frames[index] && !s_tried[index]) {
-        s_tried[index] = true;
-        char name[32];
-        snprintf(name, sizeof(name), "clock_plate_%02d.png", index);
+namespace {
+const uint16_t *s_frames[theme_style::BG_ANIM_MAX + 1] = { nullptr };
+int             s_fw[theme_style::BG_ANIM_MAX + 1] = { 0 }, s_fh[theme_style::BG_ANIM_MAX + 1] = { 0 };
+// Which half of the day each slot was looked up for, -1 for not yet. A theme can ship night
+// frames, clock_plate_01_n.png (2.42.0), so a slot holds the answer for one half only and is
+// asked again when the night turns. Flash frames are never freed, so forgetting one is only
+// forgetting a pointer.
+signed char     s_triedAs[theme_style::BG_ANIM_MAX + 1];
+bool            s_triedInit = false;
+
+// Frame `index` as stored, before any tile is laid over the plate; nullptr when absent.
+const uint16_t *frame_raw(int index) {
+    if (index <= 0 || index > theme_style::BG_ANIM_MAX) return nullptr;
+    if (!s_triedInit) { memset(s_triedAs, -1, sizeof(s_triedAs)); s_triedInit = true; }
+    const signed char half = (theme_style::hasNightArt() && theme_style::isNight()) ? 1 : 0;
+    if (s_triedAs[index] != half) {
+        s_triedAs[index] = half;
+        s_frames[index] = nullptr; s_fw[index] = s_fh[index] = 0;
+        char base[32], nb[32];
+        snprintf(base, sizeof(base), "clock_plate_%02d.png", index);
+        const char *name = theme_style::nightly(base, nb, sizeof(nb));
         int w = 0, h = 0;
         if (const uint8_t *p = theme_art::find_active(name, theme_art::FMT_RGB565, w, h)) {
             s_frames[index] = (const uint16_t *)p;
@@ -203,6 +219,15 @@ const uint16_t *custom_plate_frame(int index) {
         }
 #endif
     }
+    return s_frames[index];
+}
+}  // namespace
+
+bool custom_plate_frame_exists(int index) { return index <= 0 || frame_raw(index) != nullptr; }
+
+const uint16_t *custom_plate_frame(int index) {
+    if (index <= 0) return custom_plate();
+    if (!frame_raw(index)) return nullptr;
     // A tile (2.39.0): a frame smaller than the dial is laid over frame nought at the
     // theme's x/y, into one scratch dial that is recomposed only when the frame changes.
     // Every caller asks for the frame on screen, so one buffer serves them all. A tile that
@@ -214,10 +239,16 @@ const uint16_t *custom_plate_frame(int index) {
         if (!base || ba.x < 0 || ba.y < 0 || ba.x + fw > SCREEN_W || ba.y + fh > SCREEN_H) return nullptr;
         static uint16_t *s_comp = nullptr;
         static int       s_compIdx = -1;
+        static const uint16_t *s_compBase = nullptr;
         if (!s_comp) {
             s_comp = (uint16_t *)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
             if (!s_comp) { Serial.printf("[custom_sprite] no PSRAM for the animation tile\n"); return nullptr; }
+        }
+        // Frame nought can change under the tile: the night plate (2.42.0) swaps it at
+        // sunset. Recopy whenever it is not the plate this scratch dial was built on.
+        if (s_compBase != base) {
             memcpy(s_comp, base, (size_t)SCREEN_W * SCREEN_H * 2);
+            s_compBase = base; s_compIdx = -1;
         }
         if (s_compIdx != index) {
             for (int y = 0; y < fh; ++y)
@@ -364,12 +395,15 @@ CustomSprite custom_hand(int kind) {
             "clock_shadow_hour.png", "clock_shadow_minute.png", "clock_shadow_second.png",
         };
         int w = 0, h = 0;
-        if (const uint8_t *p = theme_art::find_active(sdName[kind], theme_art::FMT_RGB565_ALPHA, w, h)) {
+        // The night version of this layer when the theme ships one and it is night (2.42.0).
+        char nb[48];
+        const char *name = theme_style::nightly(sdName[kind], nb, sizeof(nb));
+        if (const uint8_t *p = theme_art::find_active(name, theme_art::FMT_RGB565_ALPHA, w, h)) {
             s_hand[kind] = (uint8_t *)p; s_handW[kind] = w; s_handH[kind] = h;
             return { s_hand[kind], s_handW[kind], s_handH[kind] };
         }
         uint8_t *o = nullptr;
-        if (decode_sd_first(sdName[kind], png, len, true, o, w, h, "hand")) {
+        if (decode_sd_first(name, png, len, true, o, w, h, "hand")) {
             s_hand[kind] = o; s_handW[kind] = w; s_handH[kind] = h;
         }
     }
@@ -409,6 +443,9 @@ void custom_sprite_release() {
         s_hand[i] = nullptr; s_handW[i] = 0; s_handH[i] = 0;
     }
     s_plateTried = s_overlayTried = s_splashOvTried = false;
-    for (int i = 0; i < 5; ++i) s_handTried[i] = false;
+    // All eight slots. This said 5, so the three shadow slots kept "tried" after their
+    // pixels were dropped above, and a clock left and re-entered drew its hands without
+    // shadows. The night switch (2.42.0) releases mid-face and would have lost them at once.
+    for (int i = 0; i < SLOTS; ++i) s_handTried[i] = false;
     if (freed) Serial.printf("[custom_sprite] released ~%u KB of decoded PSRAM in %u ms\n", (unsigned)(freed / 1024), (unsigned)(millis() - t0));
 }

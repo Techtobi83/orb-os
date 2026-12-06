@@ -1157,6 +1157,11 @@ static bool bg_anim_playing() { return s_bgPlayStart != 0; }
 static int bg_anim_frame() {
     const theme_style::Clock::BgAnim &a = theme_style::clock().bgAnim;
     if (a.frames <= 0) return 0;
+    // A theme may animate only one half of the day: night frames and no day ones (2.42.0,
+    // the Sauerland tower's blinking light). With no first frame for this half there is
+    // nothing to play, and stepping through absent frames would drop the cache under the
+    // second hand once a frame for nothing.
+    if (!custom_plate_frame_exists(1)) return 0;
     const uint32_t now  = lv_tick_get();
     const uint32_t step = 1000u / (uint32_t)(a.fps < 1 ? 1 : a.fps);
     const int      last = a.frames;            // frames counts the EXTRA ones, so 0..last
@@ -1844,6 +1849,23 @@ static void tick_cb(lv_timer_t * /*t*/) {
     if (s_ringOn && lv_tick_elaps(s_ringAt) > (s_ring.complete ? 30000u : 2000u)) ring_refresh();
     struct tm ti;
     time_for_face(&ti);
+
+    // Night pictures (2.42.0). At sunset and sunrise the theme's _n (night) plate and layers take
+    // over: drop what is held so the next compose asks for them again, and drop the cache of
+    // what lies under the second hand, which is now a picture of the other half of the day.
+    {
+        static int s_nightShown = -1;
+        const int night = theme_style::hasNightArt() ? (theme_style::isNight() ? 1 : 0) : 0;
+        if (night != s_nightShown) {
+            if (s_nightShown >= 0) {
+                custom_sprite_release();
+                s_underMin = -1;
+                s_fullNext = true;
+                Serial.printf("[clock] %s: switching to the %s pictures\n", night ? "sunset" : "sunrise", night ? "night" : "day");
+            }
+            s_nightShown = night;
+        }
+    }
 
     // THEME_CAPS 55. Advancing a background frame changes every pixel beneath the hand, so
     // the cache of what is under it is now a picture of the wrong background. Dropping it is

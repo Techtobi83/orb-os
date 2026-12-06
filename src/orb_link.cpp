@@ -437,6 +437,19 @@ void cmd_sweep(const char *arg) {
     out_send();
 }
 
+// "nightart on|off|auto" (not "night", which is the dimming): try a theme's night pictures (2.42.0) without waiting for sunset.
+// The clock notices within a frame; the menu and the Forecast on their next open.
+void cmd_nightart(const char *arg) {
+    int mode = -1;
+    if (arg && (!strcasecmp(arg, "on") || !strcmp(arg, "1"))) mode = 1;
+    else if (arg && (!strcasecmp(arg, "off") || !strcmp(arg, "0"))) mode = 0;
+    theme_style::setNightOverride(mode);
+    out_reset();
+    out_fmt("{\"ok\":true,\"night\":%d,\"isNight\":%s,\"art\":%s}", theme_style::nightOverride(),
+            theme_style::isNight() ? "true" : "false", theme_style::hasNightArt() ? "true" : "false");
+    out_send();
+}
+
 void cmd_sweepaa(const char *arg) {
     const int on = (arg && *arg) ? atoi(arg) : 1;
     radar::setSweepAA(on);
@@ -952,6 +965,7 @@ void dispatch(char *line) {
     else if (!strcmp(line, "interpms")) cmd_interpms(arg);
     else if (!strcmp(line, "glide"))    cmd_glide(arg);
     else if (!strcmp(line, "sweep"))    cmd_sweep(arg);
+    else if (!strcmp(line, "nightart")) cmd_nightart(arg);
     else if (!strcmp(line, "sweepaa")) cmd_sweepaa(arg);
     else if (!strcmp(line, "trailsteps")) cmd_trailsteps(arg);
     else if (!strcmp(line, "get-begin")) cmd_get_begin(arg);

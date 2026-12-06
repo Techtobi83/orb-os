@@ -45,6 +45,11 @@ const Asset ASSETS[] = {
     { "settings_plate.png",    false },
     { "radar_plate.png",       false },
     { "clock_plate.png",       false },
+    // Night pictures (2.42.0), for a theme that ships them; theme_style::nightly() asks for
+    // them by these names. The plate is the whole dial, so it must not wait on the card.
+    { "clock_plate_n.png",     false },
+    { "clock_hand_second_n.png", true },
+    { "menu_plate_n.png",      false },
     { "clock_overlay.png",     true  },
     { "clock_hand_hour.png",   true  },
     { "clock_hand_minute.png", true  },
@@ -154,10 +159,12 @@ bool bake_active_theme() {
     // many there are is the theme's answer and not a fixed list. Named the same way the
     // firmware looks for them, clock_plate_01.png upward, and counted here so the progress
     // bar during an install tells the truth.
+    // Each frame may have a night version, clock_plate_01_n.png (2.42.0): fN counts frames,
+    // and a frame is baked for each half of the day the theme declares it for.
     const int animFrames = theme_style::clock().bgAnim.frames;
-    char frameName[24];
-    for (int fN = 1; fN <= animFrames; ++fN) {
-        snprintf(frameName, sizeof(frameName), "clock_plate_%02d.png", fN);
+    char frameName[32];
+    for (int k = 0; k < 2 * animFrames; ++k) {
+        snprintf(frameName, sizeof(frameName), "clock_plate_%02d%s.png", k / 2 + 1, (k & 1) ? "_n" : "");
         if (theme_style::hasAsset(frameName)) ++totalPlanned;
     }
     if (s_progress) s_progress(nullptr, 0, totalPlanned);
@@ -218,8 +225,8 @@ bool bake_active_theme() {
     // opaque RGB565 at the full size of the dial. Nothing else about them is special, and
     // skipping any one of them costs only that frame, so a theme whose last frame will not
     // fit still plays the ones that did.
-    for (int fN = 1; fN <= animFrames; ++fN) {
-        snprintf(frameName, sizeof(frameName), "clock_plate_%02d.png", fN);
+    for (int k = 0; k < 2 * animFrames; ++k) {
+        snprintf(frameName, sizeof(frameName), "clock_plate_%02d%s.png", k / 2 + 1, (k & 1) ? "_n" : "");
         if (!theme_style::hasAsset(frameName)) continue;
         if (s_progress) s_progress(frameName, ++attempted, totalPlanned);
         char path[80];

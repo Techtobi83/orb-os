@@ -14,6 +14,7 @@
 #include "diag_log.h"
 #include "theme_font.h"
 #include "theme_select.h"
+#include "theme_style.h"   // settings().pageInk: the name and time on a theme's globe
 
 LV_FONT_DECLARE(font_sat_18);   // Sora, shared with the Satellites app
 LV_FONT_DECLARE(font_sat_12);
@@ -436,11 +437,20 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
     char globe[64];
     snprintf(globe, sizeof(globe), "/themes/%s/globe.jpg", theme_select::activeSlug());
     s_themed = theme_select::activeSlug()[0] && theme_sd::exists(globe) && load_jpg(globe, T_DAY);
-    // On the paper globe the time and the name are dark ink with a paper-coloured shadow.
-    lv_obj_set_style_text_color(s_time, lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA), 0);
-    lv_obj_set_style_text_color(s_home, lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA), 0);
+    // On a theme's globe the time and the name take the theme's page ink (settings_style
+    // pageInk), with a shadow of the opposite brightness. This was a fixed dark brown on a
+    // cream shadow, right for RustyIron's paper globe (whose ink is that brown) and unreadable
+    // on Sauerland's dark one.
+    uint32_t ink = 0xF2F0EA;
+    bool lightInk = true;
+    if (s_themed) {
+        ink = theme_style::settings().pageInk;
+        lightInk = (((ink >> 16) & 255) * 3 + ((ink >> 8) & 255) * 6 + (ink & 255)) / 10 > 128;
+    }
+    lv_obj_set_style_text_color(s_time, lv_color_hex(ink), 0);
+    lv_obj_set_style_text_color(s_home, lv_color_hex(ink), 0);
     for (lv_obj_t *l : { s_timeShadow, s_homeShadow })
-        lv_obj_set_style_text_color(l, s_themed ? lv_color_hex(0xEADFC4) : lv_color_black(), 0);
+        lv_obj_set_style_text_color(l, lightInk ? lv_color_black() : lv_color_hex(0xEADFC4), 0);
     if (!s_themed && (!load_jpg("/earth/day.jpg", T_DAY) || !load_jpg("/earth/night.jpg", T_NIGHT))) {
         release_all();
         show_msg(tr("Earth pictures missing\n/earth/day.jpg, night.jpg\non the SD card",

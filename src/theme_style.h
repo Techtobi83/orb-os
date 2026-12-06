@@ -1571,6 +1571,30 @@ bool hasAsset(const char *name);
 // so switching language re-bakes the flash copy instead of serving the other language.
 const char *localized(const char *name, char *buf, size_t n);
 
+// Night pictures (2.42.0). A theme may ship a second version of a picture for the dark hours,
+// "clock_plate.png" -> "clock_plate_n.png", and the Orb wears it from today's sunset to
+// the next sunrise (from the stored forecast; 18:00-06:00 until there is one).
+//
+// nightly() is THE way to name such a picture: every loader asks it, so a theme that declares
+// a night file gets it on whichever screen reads that picture, and a theme that does not is
+// never asked for one. Strict on purpose: a theme without an asset list gets no night art,
+// because "allow everything" would send every old theme looking for files it never had.
+//
+// "_n" and not "_night" because the flash cache stores names of 23 characters at most
+// (theme_art.cpp, Entry::name), and "clock_hand_second_night.png" is 27: it would have been
+// refused at bake time, every night, with a line in the log nobody reads.
+//
+// isNight() is cheap enough to ask every frame; it looks at the weather once every 20 s.
+// hasNightArt() says whether the active theme declares any night picture at all, so a screen
+// that holds a picture can skip watching the clock for a theme that would never change it.
+bool isNight();
+// For trying a theme's night art in daylight: -1 follows the sun (the default, never
+// persisted), 0 holds day, 1 holds night. "?orb nightart on|off|auto" over USB.
+void setNightOverride(int mode);
+int  nightOverride();
+bool hasNightArt();
+const char *nightly(const char *name, char *buf, size_t n);
+
 // A hash of the declared asset list, or 0 when the theme declares none. theme_art stores
 // this alongside a bake and re-bakes whenever it changes, so editing a theme's layers is
 // picked up on the next boot without anyone remembering to invalidate a cache.

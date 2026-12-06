@@ -12,6 +12,9 @@ const uint16_t *custom_plate();     // 466x466 RGB565 opaque background, or null
 // Frames 1..n come from clock_plate_01.png upward, flash first like everything else.
 // nullptr when the theme ships no such frame, which is the answer for every older theme.
 const uint16_t *custom_plate_frame(int index);
+// Whether frame `index` exists for this half of the day (frame 0, the plate, always does).
+// Cheap: no tile is composed. A theme may ship night frames only (2.42.0).
+bool custom_plate_frame_exists(int index);
 const uint8_t  *custom_overlay();   // 466x466 RGB565+alpha (3 B/px) over-hands layer, or nullptr
 // The SPLASH's glass. Deliberately a different file from custom_overlay(): that one is the
 // clock's, and Studio bakes the hand-pivot hub into it. See the note on the definition.

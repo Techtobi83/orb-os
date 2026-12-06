@@ -84,6 +84,10 @@ bool decode(const uint8_t *png, uint32_t len, uint8_t *&out, int &w, int &h, con
 // Flash first, then the card, then nothing. hasAsset() is what stops a file left behind by
 // an older push of the same theme being drawn after the design dropped it.
 bool load_asset(const char *assetName, uint8_t *&out, int &w, int &h, const char *tag, bool alpha) {
+    // The theme's night version of this picture, at night, when it ships one (2.42.0). Every
+    // screen built on Plate gets it from here; each asks on entry and releases on exit.
+    char nb[48];
+    assetName = theme_style::nightly(assetName, nb, sizeof(nb));
     const uint8_t *p = nullptr;
     theme_art::Format fmt = theme_art::FMT_RGB565;
     if (theme_art::lookup(theme_select::activeSlug(), assetName, p, w, h, fmt)) {

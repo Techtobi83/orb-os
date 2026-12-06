@@ -2,6 +2,9 @@
 #include "lang.h"   // localized(): German pictures
 #include "theme_sd.h"
 #include "theme_select.h"
+#include "weather.h"     // isNight(): today's sunrise and sunset
+#include "day_ring.h"    // isNight(): local minutes after midnight
+#include <time.h>
 #include <ArduinoJson.h>
 #include <string.h>
 #include <stdio.h>
@@ -1268,6 +1271,43 @@ const char *localized(const char *name, char *buf, size_t n) {
     if (!dot) return name;
     snprintf(buf, n, "%.*s_de%s", (int)(dot - name), name, dot);
     return (s_assetN && hasAsset(buf)) ? buf : name;
+}
+
+static int s_nightOverride = -1;
+void setNightOverride(int mode) { s_nightOverride = mode < 0 ? -1 : (mode ? 1 : 0); }
+int  nightOverride() { return s_nightOverride; }
+
+bool isNight() {
+    if (s_nightOverride >= 0) return s_nightOverride == 1;
+    // Asked every frame by the clock, so the answer is held for 20 s: weather_get copies a
+    // snapshot under a lock, which is fine twice a minute and silly forty times a second.
+    static time_t s_at = 0;
+    static bool   s_night = false;
+    const time_t now = time(nullptr);
+    if (s_at && now >= s_at && now - s_at < 20) return s_night;
+    s_at = now;
+    int mins = 0;
+    if (!day_ring::local_now(mins)) { s_night = false; s_at = 0; return false; }   // no clock yet: day
+    WeatherSnapshot w;
+    const bool have = weather_get(w) && w.valid && w.dayCount > 0;
+    const bool sun = have && w.days[0].sunriseMin >= 0 && w.days[0].sunsetMin > w.days[0].sunriseMin;
+    const int rise = sun ? w.days[0].sunriseMin : 6 * 60, set = sun ? w.days[0].sunsetMin : 18 * 60;
+    s_night = mins < rise || mins >= set;
+    return s_night;
+}
+
+bool hasNightArt() {
+    for (size_t i = 0; i < s_assetN; ++i)
+        if (strstr(s_asset[i], "_n.png")) return true;
+    return false;
+}
+
+const char *nightly(const char *name, char *buf, size_t n) {
+    if (!name || !s_assetN || !isNight()) return name;
+    const char *dot = strrchr(name, '.');
+    if (!dot) return name;
+    snprintf(buf, n, "%.*s_n%s", (int)(dot - name), name, dot);
+    return hasAsset(buf) ? buf : name;
 }
 
 bool hasAsset(const char *name) {
