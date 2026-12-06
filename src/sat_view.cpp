@@ -13,6 +13,7 @@
 #include <new>
 #include <time.h>
 #include "theme_sd.h"
+#include "earth_images.h"
 #include "diag_log.h"
 #include "net_fetch.h"
 #include "settings_sprite.h"
@@ -471,17 +472,22 @@ bool jpg_out(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t *bmp) {
 bool load_jpg(const char *path, Target t) {
     size_t len = 0;
     uint8_t *buf = theme_sd::read_whole(path, len, 1024 * 1024);
-    if (!buf) { Serial.printf("[sat] cannot read %s\n", path); return false; }
+    const uint8_t *src = buf;
+    if (!buf) {   // not on the card: the copy built into the firmware (earth_images.h)
+        src = earth_images::builtin(path, len);
+        if (!src) { Serial.printf("[sat] cannot read %s\n", path); return false; }
+        Serial.printf("[sat] %s: built-in copy\n", path);
+    }
     uint16_t w = 0, h = 0;
-    bool ok = TJpgDec.getJpgSize(&w, &h, buf, len) == JDR_OK && w == TEX_W && h == TEX_H;
+    bool ok = TJpgDec.getJpgSize(&w, &h, src, len) == JDR_OK && w == TEX_W && h == TEX_H;
     if (ok) {
         s_target = t;
         TJpgDec.setJpgScale(1);
         TJpgDec.setSwapBytes(false);
         TJpgDec.setCallback(jpg_out);
-        ok = TJpgDec.drawJpg(0, 0, buf, len) == JDR_OK;
+        ok = TJpgDec.drawJpg(0, 0, src, len) == JDR_OK;
     }
-    theme_sd::free(buf);
+    if (buf) theme_sd::free(buf);
     return ok;
 }
 
