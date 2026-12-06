@@ -3640,12 +3640,13 @@ static bool request_theme_switch(const char *slug) {
 
 
 void setup() {
-    // Room for one full orb_link put-data line (~400 bytes) to ARRIVE IN ONE USB burst
+    // Room for one full orb_link put-data line (up to ~5.5 KB since 2.41.0, see
+    // orb_link.cpp CMD_LINE_MAX) plus slack to ARRIVE IN ONE USB burst
     // while loop() is busy rendering a frame. The default RX ring is 256 bytes, so a
     // long line overflowed it, the tail was dropped, and the half-line was discarded by
     // the overflow guard — which read as "put-data never gets a reply" while short
     // commands worked perfectly. Must be set before begin().
-    Serial.setRxBufferSize(4096);
+    Serial.setRxBufferSize(8192);
     Serial.begin(115200);
     lang::init();   // before any screen builds its words; see lang.h
     delay(200);

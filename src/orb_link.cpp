@@ -49,9 +49,13 @@ namespace {
 // One command line. 96 is comfortably past the longest real request ("theme " + a 32-char
 // slug); anything longer is noise or a paste accident, and is dropped rather than wrapped,
 // so a runaway line can never be split into two half-commands that both look valid.
-// Sized for put-data lines: 384 base64 chars carry 288 raw bytes per line, and the
-// header plus margin fits comfortably. Everything else on this port is far shorter.
-constexpr size_t CMD_LINE_MAX = 512;
+// Sized for put-data lines: PUT_CHUNK raw bytes are 5464 base64 characters, plus the
+// "?orb put-data " header and margin. Everything else on this port is far shorter. The
+// whole line must also fit main.cpp's USB receive queue (Serial.setRxBufferSize), because
+// the ESP32-S3's USB-Serial-JTAG driver drops bytes when that queue is full: there is no
+// flow control on this port, only the one-line-then-wait-for-the-reply rhythm.
+constexpr size_t PUT_CHUNK    = 4096;
+constexpr size_t CMD_LINE_MAX = 5632;
 char   s_line[CMD_LINE_MAX];
 size_t s_len      = 0;
 bool   s_overflow = false;
@@ -139,6 +143,9 @@ void cmd_hello() {
     // time a new theme setting is readable. A tool needs the second one to know whether a
     // design will actually be honoured.
     out_fmt(",\"proto\":%d,\"caps\":%d,\"fw\":\"%s\"", PROTOCOL_VERSION, theme_style::THEME_CAPS, FW_VERSION);
+    // chunk: the most raw bytes one put-data line may carry. Older firmware does not send
+    // it and takes 288 at most, so a client that finds no chunk here stays at 288.
+    out_fmt(",\"chunk\":%u", (unsigned)PUT_CHUNK);
     // The chip's burned-in base MAC, the same six bytes esptool prints, so Studio can
     // recognise THIS Orb again whatever firmware or theme is on it. Nothing else in this
     // reply survives an erase: the slug is NVS, the theme is the card, fw is what was just
@@ -549,7 +556,8 @@ void cmd_mem() {
 // create-every-directory-level behaviour (SD.mkdir does not create intermediates), same
 // on-screen update_ui narration so an install is never silent on the device. Content
 // travels as base64 lines, each acknowledged before the next is sent — self-throttling,
-// and on files this size (style JSON, a few KB) throughput is irrelevant.
+// up to PUT_CHUNK bytes per line (288 before 2.41.0, which made a 2 MB theme a long
+// install; the update page now installs whole themes this way).
 File     s_putFile;
 bool     s_putOpen     = false;
 uint32_t s_putExpected = 0;
@@ -859,7 +867,7 @@ void cmd_put_begin(char *args) {
 void cmd_put_data(const char *b64) {
     if (!s_putOpen)       { reply_error("no transfer open"); return; }
     if (!b64 || !*b64)    { reply_error("empty chunk");      return; }
-    unsigned char raw[400];
+    static unsigned char raw[PUT_CHUNK + 4];   // static: 4 KB is too much for loop()'s stack
     size_t rawLen = 0;
     if (mbedtls_base64_decode(raw, sizeof(raw), &rawLen,
                               (const unsigned char *)b64, strlen(b64)) != 0) {
@@ -974,7 +982,7 @@ bool transferActive() { return s_putOpen; }
 void poll() {
     // Bounded per call. A host that floods the port cannot hold loop() hostage and stall
     // the knob; leftovers are simply read on the next pass a few milliseconds later.
-    int budget = 640;   // a full put-data line per pass; still bounded, still knob-safe
+    int budget = (int)CMD_LINE_MAX + 16;   // a full put-data line per pass; still bounded
     while (Serial.available() > 0 && budget-- > 0) {
         const char c = (char)Serial.read();
         if (c == '\r') continue;
