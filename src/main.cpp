@@ -1175,14 +1175,46 @@ void host_sats_set_shown(bool on) {
 #endif
 }
 
+// MeshCore and Livestream are OFF out of the box (owner, 2026-12-06). Each needs something
+// only its owner has, a repeater's key or a camera's URL, and without it it is an empty page
+// in the menu of a new Orb. Off is therefore the default both switches read.
+//
+// That default must not reach an Orb that already ran an earlier firmware: there both pages
+// were on by default, and an owner who uses them never had to switch them on, so nothing is
+// saved and an update would silently take them away. So before either switch is read, every
+// switch never saved gets written once: ON if "fwseen" (namespace "orb", written since 1.15.0
+// on every boot of a new build) shows an earlier firmware ran here, OFF on a new Orb and on
+// the first boot after Settings > Reset (needsWifiSetup), which wipes the switches but not
+// "orb". Both readers below call this, so neither can read the switch before it is seeded.
+static void seed_page_switches() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    bool ranBefore = false;
+    Preferences orb;
+    if (orb.begin("orb", true)) { ranBefore = orb.isKey("fwseen"); orb.end(); }
+    Preferences p;
+    if (!p.begin("capsuleradar", false)) return;
+    const bool afterReset = p.getBool("needsWifiSetup", false);
+    const bool on = ranBefore && !afterReset;
+    for (const char *k : {"meshShow", "lsShow"}) {
+        if (p.isKey(k)) continue;
+        p.putBool(k, on);
+        Serial.printf("[pages] %s not saved yet: %s (%s)\n", k, on ? "on" : "off",
+                      on ? "kept as it was before this firmware" : "new Orb or after Reset");
+    }
+    p.end();
+}
+
 // Settings > MeshCore > Show app, and the node it shows (http://theorb.local/meshcore).
 // The node is 64 hex characters; the page accepts the CoreScope link to it as well.
-static bool g_meshShown = true, g_meshLoaded = false;
+static bool g_meshShown = false, g_meshLoaded = false;
 static char g_meshId[80] = "";
 static void mesh_load() {
     if (g_meshLoaded) return;
+    seed_page_switches();
     Preferences p; p.begin("capsuleradar", true);
-    g_meshShown = p.getBool("meshShow", true);
+    g_meshShown = p.getBool("meshShow", false);
     if (p.isKey("meshId")) p.getString("meshId", g_meshId, sizeof(g_meshId));
     p.end();
     g_meshLoaded = true;
@@ -1218,8 +1250,8 @@ void host_mesh_id_set(const char *in) {
 
 // Settings > Livestream > Show app. Off takes the Livestream out of the app menu (and out of
 // the swipe and Auto page) without forgetting its URL, for an Orb with no camera or one
-// whose camera is only sometimes on. On by default, which is how it always was.
-static bool g_livestreamShown = true;
+// whose camera is only sometimes on. Off on a new Orb; see seed_page_switches().
+static bool g_livestreamShown = false;
 bool host_livestream_shown() { return g_livestreamShown; }
 void host_livestream_set_shown(bool on) {
     g_livestreamShown = on;
@@ -1248,9 +1280,10 @@ void host_livestream_url_set(const char *url) {
 
 // Boot: the saved URL, or secrets.h's LIVECAM_URL (usually "") until one has been saved.
 static void load_livestream_url() {
+    seed_page_switches();
     Preferences p;
     p.begin("capsuleradar", true);
-    g_livestreamShown = p.getBool("lsShow", true);
+    g_livestreamShown = p.getBool("lsShow", false);
     if (p.isKey("lsUrl")) p.getString("lsUrl", g_livestreamUrl, sizeof(g_livestreamUrl));
     else                  snprintf(g_livestreamUrl, sizeof(g_livestreamUrl), "%s", LIVECAM_URL);
     p.end();
