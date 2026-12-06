@@ -13,6 +13,12 @@
 #include <Arduino.h>
 #endif
 
+LV_FONT_DECLARE(font_sat_24b);   // the Satelliten/MeshCore faces page() can stand in for
+LV_FONT_DECLARE(font_sat_18);
+LV_FONT_DECLARE(font_sat_16b);
+LV_FONT_DECLARE(font_sat_14);
+LV_FONT_DECLARE(font_sat_12);
+
 namespace theme_font {
 namespace {
 
@@ -81,7 +87,13 @@ enum Slot { S_CLOCK1, S_CLOCK2, S_MENU_CUR, S_MENU_PREV, S_MENU_NEXT, S_SETTINGS
             // slotted beside S_RADAR4 because the order is the accessor order and the file
             // list below is positional: inserting in the middle would silently hand every
             // later slot the wrong face.
-            S_RADAR_LOC, S_COUNT };
+            S_RADAR_LOC,
+            // The forecast page's five (2.39.0, this fork: no Orb Studio control, so no
+            // THEME_CAPS level, like dayRing). Appended for the same reason as S_RADAR_LOC.
+            S_FC_LOC, S_FC_TEMP, S_FC_COND, S_FC_CAPDAY, S_FC_CAP,
+            // Satelliten and MeshCore, one per compiled Sora size they use (this fork, 2.39.0).
+            S_PG_24B, S_PG_18, S_PG_16B, S_PG_14, S_PG_12,
+            S_COUNT };
 
 // Asset names Launch Kit ships. Kept here rather than derived, so the contract between
 // the two programs is one readable list instead of a naming convention nobody can see.
@@ -106,6 +118,9 @@ const char *SLOT_FILE[S_COUNT] = {
     // The location line's own face, THEME_CAPS 54, so it is a text box like any other
     // rather than one that borrows a readout's typeface.
     "font_radar_loc.bin",
+    "font_fc_loc.bin", "font_fc_temp.bin", "font_fc_cond.bin",   // theme_art names: 23 characters at most
+    "font_fc_day.bin", "font_fc_cap.bin",
+    "font_pg_24b.bin", "font_pg_18.bin", "font_pg_16b.bin", "font_pg_14.bin", "font_pg_12.bin",
 };
 
 const lv_font_t *s_font[S_COUNT] = { nullptr };
@@ -288,6 +303,24 @@ const lv_font_t *radar_text(int idx) {
 // this on should get its own face here, not LV_FONT_DEFAULT in the middle of its design.
 const lv_font_t *radar_loc() {
     return s_font[S_RADAR_LOC] ? s_font[S_RADAR_LOC] : radar_text(0);
+}
+
+// The forecast page: the theme's face for a slot, or the page's own compiled Sora size.
+// idx 0 location, 1 temperature, 2 condition line, 3 tomorrow's weekday, 4 tomorrow's figures.
+const lv_font_t *forecast(int idx, const lv_font_t *fallback) {
+    if (idx < 0 || idx > 4) return fallback;
+    const lv_font_t *f = s_font[S_FC_LOC + idx];
+    return f ? f : fallback;
+}
+
+// Satelliten and MeshCore: the theme's face standing in for one of the compiled Sora sizes
+// those pages are written in, matched by the compiled font itself so each label keeps its
+// own size and the pages need no other change. Anything else is passed through.
+const lv_font_t *page(const lv_font_t *compiled) {
+    const lv_font_t *const SIZES[5] = { &font_sat_24b, &font_sat_18, &font_sat_16b, &font_sat_14, &font_sat_12 };
+    for (int i = 0; i < 5; ++i)
+        if (compiled == SIZES[i]) return s_font[S_PG_24B + i] ? s_font[S_PG_24B + i] : compiled;
+    return compiled;
 }
 
 const lv_font_t *weather_text(int idx) {

@@ -17,6 +17,8 @@
 #include "net_fetch.h"
 #include "settings_sprite.h"
 #include "theme_style.h"
+#include "theme_font.h"
+#include "theme_select.h"
 #include "jwst_ephem.h"
 
 LV_FONT_DECLARE(font_sat_24b);
@@ -81,6 +83,9 @@ lv_color_t C_AMBER = LV_COLOR_MAKE(0xF5, 0xB3, 0x42);
 lv_color_t C_INK   = LV_COLOR_MAKE(0xF2, 0xF0, 0xEA);
 lv_color_t C_MUTED = LV_COLOR_MAKE(0xA8, 0xA3, 0x99);
 const lv_color_t C_SKY   = LV_COLOR_MAKE(0x40, 0x8C, 0xFF);   // the atmosphere
+// The theme's own globe (globe.jpg in its folder, 768x384 like /earth/day.jpg): drawn evenly lit,
+// no night side and no blue atmosphere, because a painted globe has its own look (2.39.0).
+bool s_flat = false;
 
 // ---- elements: written by the feed task, read by the worker ----------------------------------
 struct Tle { char l1[72], l2[72]; };
@@ -560,9 +565,16 @@ void render_globe(int lut, float lon0) {
             const int z = (int)(e >> 19);
             int du = u - sunCol; if (du < 0) du += TEX_W;
             const int cosz = ((int)T->sinLat[v] * sinS + (((int)T->cosLat[v] * ((cosS * (int)T->cosLon[du]) >> 14)))) >> 14;
-            const int t = T->twi[(cosz >> 6) + 256];
+            const int t = s_flat ? 255 : T->twi[(cosz >> 6) + 256];
             const uint16_t p = dayRow(v)[u];
             const int r8 = (p >> 11) << 3, g8 = ((p >> 5) & 0x3F) << 2, b8 = (p & 0x1F) << 3;
+            if (s_flat) {   // the theme's globe: its own colours, only the sphere's shading
+                const int lz = 140 + ((115 * z) >> 8);
+                int rr = (r8 * lz) >> 8, gg = (g8 * lz) >> 8, bb = (b8 * lz) >> 8;
+                if (rr > 255) rr = 255; if (gg > 255) gg = 255; if (bb > 255) bb = 255;
+                out[x] = lv_color_make(rr, gg, bb);
+                continue;
+            }
             const int dg = (t * (90 + ((166 * t) >> 8))) >> 8;
             const int nt = 255 - t, Ln = nightRow(v)[u];
             int rr = ((r8 * dg) >> 8) + ((((r8 * 13) >> 8) + Ln) * nt >> 8);
@@ -757,7 +769,7 @@ void paint_background() {
         for (int x = BOX_X0; x < BOX_X0 + BOX; ++x) {
             const float d = sqrtf((x + 0.5f - GCX) * (x + 0.5f - GCX) + (y + 0.5f - GCY) * (y + 0.5f - GCY)) - GR;
             // the Earth app's thin blue atmosphere: (0.25, 0.55, 1.0) at g^2 * 0.55
-            if (d >= -1 && d < HALO) { const float g = 1.0f - (d + 1) / (HALO + 1); blend(x, y, C_SKY, (uint8_t)(g * g * 0.55f * 255)); }
+            if (d >= -1 && d < HALO) { const float g = 1.0f - (d + 1) / (HALO + 1); blend(x, y, s_flat ? C_MUTED : C_SKY, (uint8_t)(g * g * (s_flat ? 0.35f : 0.55f) * 255)); }
         }
     for (int r = 0; r < BOX; ++r) memcpy(s_box + r * BOX, s_pix + (BOX_Y0 + r) * SCR + BOX_X0, BOX * sizeof(lv_color_t));
 }
@@ -803,8 +815,8 @@ void init() {
     lv_obj_set_style_bg_color(s_scr, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
-    s_name = label(&font_sat_24b, C_AMBER, 3, 60, 300);
-    s_sub  = label(&font_sat_12, C_INK, 2, 92, 300);
+    s_name = label(theme_font::page(&font_sat_24b), C_AMBER, 3, 60, 300);
+    s_sub  = label(theme_font::page(&font_sat_12), C_INK, 2, 92, 300);
     for (auto &d : s_dot) {
         d = lv_obj_create(s_scr);
         lv_obj_remove_style_all(d);
@@ -812,16 +824,16 @@ void init() {
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
         lv_obj_set_size(d, 5, 5);
     }
-    s_l1 = label(&font_sat_18, C_INK, 0, 326, 320);
-    s_l2 = label(&font_sat_16b, C_AMBER, 1, 349, 312);
-    s_l3 = label(&font_sat_14, C_MUTED, 0, 370, 274);
+    s_l1 = label(theme_font::page(&font_sat_18), C_INK, 0, 326, 320);
+    s_l2 = label(theme_font::page(&font_sat_16b), C_AMBER, 1, 349, 312);
+    s_l3 = label(theme_font::page(&font_sat_14), C_MUTED, 0, 370, 274);
     s_home = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_home, &font_sat_12, 0);
+    lv_obj_set_style_text_font(s_home, theme_font::page(&font_sat_12), 0);
     lv_obj_set_style_text_color(s_home, C_INK, 0);
     lv_obj_set_style_text_letter_space(s_home, 1, 0);
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);
     s_msg = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_msg, &font_sat_14, 0);
+    lv_obj_set_style_text_font(s_msg, theme_font::page(&font_sat_14), 0);
     lv_obj_set_style_text_color(s_msg, C_INK, 0);
     lv_obj_set_style_text_align(s_msg, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_msg, LV_ALIGN_CENTER, 0, -10);
@@ -873,7 +885,10 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
         show_msg(tr("Not enough memory", "Nicht genug Speicher"));
         return;
     }
-    if (!load_jpg("/earth/day.jpg", T_DAY) || !load_jpg("/earth/night.jpg", T_NIGHT)) {
+    char globe[64];
+    snprintf(globe, sizeof(globe), "/themes/%s/globe.jpg", theme_select::activeSlug());
+    s_flat = theme_select::activeSlug()[0] && theme_sd::exists(globe) && load_jpg(globe, T_DAY);
+    if (!s_flat && (!load_jpg("/earth/day.jpg", T_DAY) || !load_jpg("/earth/night.jpg", T_NIGHT))) {
         release_all();
         lv_label_set_text(s_l1, ""); lv_label_set_text(s_l2, ""); lv_label_set_text(s_l3, "");
         show_msg(tr("Earth pictures missing\n/earth/day.jpg, night.jpg\non the SD card",

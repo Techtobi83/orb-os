@@ -11,6 +11,8 @@
 #include <time.h>
 #include "theme_sd.h"
 #include "diag_log.h"
+#include "theme_font.h"
+#include "theme_select.h"
 
 LV_FONT_DECLARE(font_sat_18);   // Sora, shared with the Satellites app
 LV_FONT_DECLARE(font_sat_12);
@@ -34,6 +36,9 @@ constexpr int TEX_W = 768, TEX_H = 384;           // the pictures' size (gen_ear
 constexpr int SCR = SCREEN_W;
 constexpr int R = GLOBE_RADIUS_PX;               // globe radius on the 466 px dial
 constexpr int GLOW_PX = 9;                        // the atmosphere's width outside the limb
+// The theme's own globe (globe.jpg in its folder, as on the Satellites page, 2.39.0): its colours
+// by day, a warm shadow by night instead of black and city lights, a dark rim, no blue.
+bool s_themed = false;
 constexpr float VIEW_LAT_BELOW_HOME = 3.0f;       // look from a little south of home: more of the south shows
 constexpr int DEG_PER_DETENT = 8;
 constexpr uint32_t HOME_AFTER_MS = 5000;          // stillness before it glides back home
@@ -207,7 +212,8 @@ void draw_glow() {
             if (d >= -1 && d < GLOW_PX) {
                 const float g = 1.0f - (d + 1) / (GLOW_PX + 1);
                 const float a = g * g * 0.55f;
-                const int r = (int)(0.25f * 255 * a), gg = (int)(0.55f * 255 * a), b = (int)(1.0f * 255 * a);
+                const float cr = s_themed ? 0.23f : 0.25f, cg = s_themed ? 0.16f : 0.55f, cb = s_themed ? 0.10f : 1.0f;
+                const int r = (int)(cr * 255 * a), gg = (int)(cg * 255 * a), b = (int)(cb * 255 * a);
                 c = (uint16_t)(((r >> 3) << 11) | ((gg >> 2) << 5) | (b >> 3));
             }
             s_pix[y * SCR + x].full = c;
@@ -247,7 +253,7 @@ void draw_home(float rotDeg) {
         return;
     }
     const float x = SCR / 2.0f + R * cl * sinf(d), y = SCR / 2.0f - R * (sl * cosf(lat0) - cl * sinf(lat0) * cd);
-    const lv_color_t ink = lv_color_hex(0xF2F0EA);
+    const lv_color_t ink = lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA);   // dark ink on the paper globe
     for (int yy = (int)y - 9; yy <= (int)y + 9; ++yy)
         for (int xx = (int)x - 9; xx <= (int)x + 9; ++xx) {
             const float r = sqrtf((xx + 0.5f - x) * (xx + 0.5f - x) + (yy + 0.5f - y) * (yy + 0.5f - y));
@@ -275,6 +281,16 @@ void render(int rot, int sunCol, int16_t sinS, int16_t cosS) {
             const int t = s_twi[(cosz >> 6) + 256];                       // daylight 0..255
             const uint16_t p = dayRow(v)[u];
             const int r8 = (p >> 11) << 3, g8 = ((p >> 5) & 0x3F) << 2, b8 = (p & 0x1F) << 3;
+            if (s_themed) {   // night as candlelight shadow: dimmer and warmer, never black
+                const int f = 92 + ((163 * t) >> 8), lz = 140 + ((115 * z) >> 8);
+                int r = (((r8 * f) >> 8) * lz) >> 8;
+                int g = (((g8 * (f - ((255 - t) * 14 >> 8))) >> 8) * lz) >> 8;
+                int b = (((b8 * (f - ((255 - t) * 34 >> 8))) >> 8) * lz) >> 8;
+                if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+                if (g < 0) g = 0; if (b < 0) b = 0;
+                out[x].full = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+                continue;
+            }
             const int dg = (t * (90 + ((166 * t) >> 8))) >> 8;           // day: dimmer toward dusk
             const int nt = 255 - t, L = nightRow(v)[u];
             int r = ((r8 * dg) >> 8) + ((((r8 * 13) >> 8) + L) * nt >> 8);
@@ -355,7 +371,7 @@ void init() {
     lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
     for (lv_obj_t **l : { &s_timeShadow, &s_time }) {
         *l = lv_label_create(s_scr);
-        lv_obj_set_style_text_font(*l, &font_sat_18, 0);
+        lv_obj_set_style_text_font(*l, theme_font::page(&font_sat_18), 0);
         lv_obj_set_style_text_letter_space(*l, 1, 0);
         lv_label_set_text(*l, "");
     }
@@ -366,7 +382,7 @@ void init() {
     lv_obj_align(s_timeShadow, LV_ALIGN_TOP_MID, 1, TIME_Y - 11);
     for (lv_obj_t **l : { &s_homeShadow, &s_home }) {
         *l = lv_label_create(s_scr);
-        lv_obj_set_style_text_font(*l, &font_sat_12, 0);
+        lv_obj_set_style_text_font(*l, theme_font::page(&font_sat_12), 0);
         lv_obj_set_style_text_letter_space(*l, 1, 0);
         lv_label_set_text(*l, "");
         lv_obj_add_flag(*l, LV_OBJ_FLAG_HIDDEN);
@@ -411,7 +427,15 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
         show_msg(tr("Not enough memory", "Nicht genug Speicher"));
         return;
     }
-    if (!load_jpg("/earth/day.jpg", T_DAY) || !load_jpg("/earth/night.jpg", T_NIGHT)) {
+    char globe[64];
+    snprintf(globe, sizeof(globe), "/themes/%s/globe.jpg", theme_select::activeSlug());
+    s_themed = theme_select::activeSlug()[0] && theme_sd::exists(globe) && load_jpg(globe, T_DAY);
+    // On the paper globe the time and the name are dark ink with a paper-coloured shadow.
+    lv_obj_set_style_text_color(s_time, lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA), 0);
+    lv_obj_set_style_text_color(s_home, lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA), 0);
+    for (lv_obj_t *l : { s_timeShadow, s_homeShadow })
+        lv_obj_set_style_text_color(l, s_themed ? lv_color_hex(0xEADFC4) : lv_color_black(), 0);
+    if (!s_themed && (!load_jpg("/earth/day.jpg", T_DAY) || !load_jpg("/earth/night.jpg", T_NIGHT))) {
         release_all();
         show_msg(tr("Earth pictures missing\n/earth/day.jpg, night.jpg\non the SD card",
                     "Erdbilder fehlen\n/earth/day.jpg, night.jpg\nauf der SD-Karte"));

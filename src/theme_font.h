@@ -48,6 +48,13 @@ const lv_font_t *settings_item();
 const lv_font_t *settings_sel();
 const lv_font_t *radar_text(int idx);      // idx 0..3, clamped
 const lv_font_t *radar_loc();              // the Flight Tracker's location line, THEME_CAPS 54
+// The forecast page's texts: 0 location, 1 temperature, 2 condition, 3 tomorrow's weekday,
+// 4 tomorrow's figures. The theme's face when it ships font_fc_*.bin, else `fallback`
+// (the page's compiled Sora at that place), so a theme without them looks exactly as before.
+const lv_font_t *forecast(int idx, const lv_font_t *fallback);
+// Satelliten and MeshCore: the theme's font_pg_<size>.bin for one of their compiled sizes
+// (font_sat_24b, 18, 16b, 14, 12), or that compiled font when the theme ships none.
+const lv_font_t *page(const lv_font_t *compiled);
 
 // The Weather map's four, THEME_CAPS 28. Check weather_has_font() before honouring a size
 // control: a loaded face is baked at one size and ignores any size asked of it afterwards.

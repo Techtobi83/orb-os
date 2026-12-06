@@ -57,6 +57,7 @@ uint8_t *read_whole(const char *path, size_t &outLen, size_t maxBytes) {
     return buf;
 }
 void free(uint8_t *buf) { if (buf) heap_caps_free(buf); }
+bool exists(const char *path) { lock(); const bool e = SD.exists(path); unlock(); return e; }
 #else
 namespace {
 constexpr const char *SIM_SD_ROOT = "sim/sdcard";   // same stand-in root as roads_sd
@@ -79,6 +80,11 @@ uint8_t *read_whole(const char *path, size_t &outLen, size_t maxBytes) {
     return buf;
 }
 void free(uint8_t *buf) { if (buf) ::free(buf); }
+bool exists(const char *path) {
+    FILE *f = fopen((std::string(SIM_SD_ROOT) + path).c_str(), "rb");
+    if (f) fclose(f);
+    return f != nullptr;
+}
 #endif
 
 } // namespace theme_sd

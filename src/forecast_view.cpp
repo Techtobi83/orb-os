@@ -4,6 +4,7 @@
 #include "weather.h"
 #include "wx_icons.h"
 #include "plate_sprite.h"
+#include "theme_font.h"
 #include "theme_style.h"
 #include <math.h>
 #include <stdio.h>
@@ -257,7 +258,7 @@ void refresh() {
     const char *cond = condition_de(w.code, day);
     snprintf(b, sizeof(b), tr("%s · feels %ld°", "%s · gefühlt %ld°"), cond, deg(w.feelsC));
     lv_point_t sz;
-    lv_txt_get_size(&sz, b, &font_sora_21, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_txt_get_size(&sz, b, theme_font::forecast(2, &font_sora_21), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     if (sz.x <= COND_MAX_W)
         snprintf(b, sizeof(b), tr("%s #8F8B83 ·# feels %ld°", "%s #8F8B83 ·# gefühlt %ld°"), cond, deg(w.feelsC));
     else
@@ -304,15 +305,15 @@ void init() {
     s_ring.sun = COL_SUN;
     day_ring::create_track(s_ring, s_scr);
 
-    s_loc = label(s_scr, &font_sora_19b, COL_TEXT);
+    s_loc = label(s_scr, theme_font::forecast(0, &font_sora_19b), COL_TEXT);
     lv_obj_set_style_text_letter_space(s_loc, 5, 0);
     lv_obj_align(s_loc, LV_ALIGN_TOP_MID, 0, LOC_Y);
 
-    s_temp = label(s_scr, &font_sora_120, COL_TEXT);
+    s_temp = label(s_scr, theme_font::forecast(1, &font_sora_120), COL_TEXT);
     lv_obj_set_style_text_letter_space(s_temp, -3, 0);
     lv_obj_align(s_temp, LV_ALIGN_TOP_MID, 0, TEMP_Y);   // label top; the 120 px face puts the baseline 117 below
 
-    s_cond = label(s_scr, &font_sora_21, COL_TEXT2);
+    s_cond = label(s_scr, theme_font::forecast(2, &font_sora_21), COL_TEXT2);
     lv_label_set_recolor(s_cond, true);
     lv_obj_align(s_cond, LV_ALIGN_TOP_MID, 0, COND_Y);
 
@@ -327,16 +328,16 @@ void init() {
     lv_obj_set_flex_align(s_cap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_cap, 10, 0);
     lv_obj_clear_flag(s_cap, LV_OBJ_FLAG_SCROLLABLE);
-    s_capDay = label(s_cap, &font_sora_15, COL_DIM);
+    s_capDay = label(s_cap, theme_font::forecast(3, &font_sora_15), COL_DIM);
     lv_obj_set_style_text_letter_space(s_capDay, 2, 0);
     lv_obj_t *icon = lv_obj_create(s_cap);
     lv_obj_remove_style_all(icon);
     lv_obj_set_size(icon, WXI_FRAME_S, WXI_FRAME_S);
     s_capBase = alpha_img(icon);
     s_capOver = alpha_img(icon);
-    s_capTemp = label(s_cap, &font_sora_20, COL_TEXT);
+    s_capTemp = label(s_cap, theme_font::forecast(4, &font_sora_20), COL_TEXT);
     lv_label_set_recolor(s_capTemp, true);
-    s_capRain = label(s_cap, &font_sora_20, COL_RAIN);
+    s_capRain = label(s_cap, theme_font::forecast(4, &font_sora_20), COL_RAIN);
 
     day_ring::create_marker(s_ring, s_scr);   // over the ring and the text
 

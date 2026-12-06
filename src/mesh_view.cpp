@@ -16,6 +16,7 @@
 #include "roads_sd.h"
 #include "settings_sprite.h"
 #include "theme_style.h"
+#include "theme_font.h"
 
 LV_FONT_DECLARE(font_sat_24b);   // Sora, shared with the Satellites screen
 LV_FONT_DECLARE(font_sat_18);
@@ -328,7 +329,7 @@ void place_name(int slot, int i) {
     char nm[32]; short_name(nm, sizeof(nm), S->view.nb[i].name);
     lv_label_set_text(s_names[slot], nm);
     const Pt &p = s_pt[i];
-    lv_point_t sz; lv_txt_get_size(&sz, nm, &font_sat_12, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_point_t sz; lv_txt_get_size(&sz, nm, theme_font::page(&font_sat_12), 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const bool right = sinf(p.b) >= 0;
     const int x = (int)(p.x + 9 * sinf(p.b)) + (right ? 3 : -3 - sz.x);
     const int y = (int)(p.y - 9 * cosf(p.b)) - sz.y / 2;
@@ -367,7 +368,7 @@ void set_texts(uint32_t now) {
         }
     }
     const bool overview = s_id[0] && v.ok && s_sel < 0;
-    lv_obj_set_style_text_font(s_l3, overview ? &font_sat_18 : &font_sat_14, 0);
+    lv_obj_set_style_text_font(s_l3, overview ? theme_font::page(&font_sat_18) : theme_font::page(&font_sat_14), 0);
     lv_label_set_text(s_l1, a); lv_label_set_text(s_l2, b); lv_label_set_text(s_l3, c); lv_label_set_text(s_l4, d);
     if (v.ok) {
         char up[40]; snprintf(up, sizeof(up), "%s", v.name);
@@ -464,17 +465,17 @@ void release_all() {
 void build_labels() {
     // Positions and widths were measured with the Sora glyphs against the Tagesring dial:
     // nothing comes within 10 px of its minute ring (radius 214), in either language.
-    s_title = label(&font_sat_24b, C_AMBER, 3, 60, 300);
+    s_title = label(theme_font::page(&font_sat_24b), C_AMBER, 3, 60, 300);
     lv_label_set_text(s_title, "MESHCORE");
-    s_sub = label(&font_sat_16b, C_INK, 2, 90, 290);   // the repeater's name, a size up at the owner's request
-    s_l1 = label(&font_sat_18, C_INK, 0, 324, 330);
-    s_l2 = label(&font_sat_16b, C_AMBER, 1, 348, 314);
-    s_l3 = label(&font_sat_14, C_MUTED, 0, 369, 278);
-    s_l4 = label(&font_sat_14, C_MUTED, 0, 387, 224);
+    s_sub = label(theme_font::page(&font_sat_16b), C_INK, 2, 90, 290);   // the repeater's name, a size up at the owner's request
+    s_l1 = label(theme_font::page(&font_sat_18), C_INK, 0, 324, 330);
+    s_l2 = label(theme_font::page(&font_sat_16b), C_AMBER, 1, 348, 314);
+    s_l3 = label(theme_font::page(&font_sat_14), C_MUTED, 0, 369, 278);
+    s_l4 = label(theme_font::page(&font_sat_14), C_MUTED, 0, 387, 224);
     const int ringKm[2] = { 10, 20 };
     for (int i = 0; i < 2; ++i) {
         s_ring[i] = lv_label_create(s_scr);
-        lv_obj_set_style_text_font(s_ring[i], &font_sat_12, 0);
+        lv_obj_set_style_text_font(s_ring[i], theme_font::page(&font_sat_12), 0);
         lv_obj_set_style_text_color(s_ring[i], C_MUTED, 0);
         char t[12]; snprintf(t, sizeof(t), "%d km", ringKm[i]);
         lv_label_set_text(s_ring[i], t);
@@ -482,7 +483,7 @@ void build_labels() {
     }
     for (auto &n : s_names) {
         n = lv_label_create(s_scr);
-        lv_obj_set_style_text_font(n, &font_sat_12, 0);
+        lv_obj_set_style_text_font(n, theme_font::page(&font_sat_12), 0);
         lv_obj_set_style_text_color(n, C_INK, 0);
         lv_obj_set_style_text_letter_space(n, 1, 0);
         lv_obj_add_flag(n, LV_OBJ_FLAG_HIDDEN);

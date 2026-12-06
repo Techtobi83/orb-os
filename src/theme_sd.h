@@ -24,6 +24,8 @@ namespace theme_sd {
 // never the decoded pixels.
 uint8_t *read_whole(const char *path, size_t &outLen, size_t maxBytes);
 void free(uint8_t *buf);
+// Whether a file is on the card, for optional art a screen should not log as missing.
+bool exists(const char *path);
 
 // The card is not thread safe and, until the chime started streaming, never needed to be:
 // every reader on this device ran on the main task, which made SD single-threaded by
