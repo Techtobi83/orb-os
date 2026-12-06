@@ -26,6 +26,7 @@
 #include <esp_heap_caps.h> // heap_caps_get_info for the "mem" command
 #include "radar_view.h"  // debugHideLayer for the "layer" command
 #include "lang.h"        // the "lang" command
+#include "display.h"     // traceFrames for the "swipe" command
 void host_set_poll_override(uint32_t ms);   // main.cpp
 void host_location_reset();                 // main.cpp
 void host_set_location_from_studio(const char *name, double lat, double lon,
@@ -339,6 +340,21 @@ void cmd_turn(const char *arg) {
     input_router::dispatch(n, false);
     out_reset();
     out_fmt("{\"ok\":true,\"turned\":%d}", n);
+    out_send();
+}
+
+// "swipe 1" / "swipe -1": the glass's sideways swipe, through the same router, with every
+// frame of the next 3 s logged ("[frame] ..."), so a slow or dark transition can be measured.
+void cmd_swipe(const char *arg) {
+    const int dir = arg && *arg ? atoi(arg) : 1;
+#if defined(ESP_PLATFORM)
+    display::traceFrames(3000);
+#endif
+    input_router::swipe(dir);
+    out_reset();
+    out_str("{\"ok\":true,\"app\":");
+    out_json_string(app_shell::name());
+    out_ch('}');
     out_send();
 }
 
@@ -896,6 +912,7 @@ void dispatch(char *line) {
     else if (!strcmp(line, "menu"))      cmd_menu();
     else if (!strcmp(line, "turn"))      cmd_turn(arg);
     else if (!strcmp(line, "press"))     cmd_press();
+    else if (!strcmp(line, "swipe"))     cmd_swipe(arg);
     else if (!strcmp(line, "poll"))      cmd_poll(arg);
     else if (!strcmp(line, "layer"))     cmd_layer(arg);
     else if (!strcmp(line, "mem"))       cmd_mem();

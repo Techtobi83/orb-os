@@ -39,7 +39,8 @@ static volatile uint32_t s_lvglUs  = 0;   // cumulative us inside lv_timer_handl
 static volatile uint32_t s_flushUs = 0;   // cumulative us inside flush_cb (a subset)
 static volatile uint32_t s_inputAtMs = 0;  // see display::markInput
 static volatile uint32_t s_inputPx0  = 0;  // pixels flushed when that input arrived
-static volatile uint32_t s_flushedPx = 0; // cumulative pixels pushed (dirty-area size)
+static volatile uint32_t s_flushedPx = 0;
+static volatile uint32_t s_traceUntil = 0, s_traceFrom = 0, s_tracePx = 0;   // see display::traceFrames // cumulative pixels pushed (dirty-area size)
 uint32_t display_flushed_px() { return s_flushedPx; }
 static bool s_logQuiet = false;
 void orb_log_set_quiet(bool quiet) { s_logQuiet = quiet; }
@@ -211,6 +212,11 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *px) 
     draw_block(dx, dy, out, dw, dh);
     if (lv_disp_flush_is_last(drv)) {
         s_frameCount++;
+        if (s_traceUntil && (int32_t)(millis() - s_traceUntil) < 0) {
+            Serial.printf("[frame] +%lu ms, %lu%% repainted\n", (unsigned long)(millis() - s_traceFrom),
+                          (unsigned long)((s_flushedPx - s_tracePx) * 100UL / ((uint32_t)SCREEN_W * SCREEN_H)));
+            s_tracePx = s_flushedPx;
+        } else s_traceUntil = 0;
         // The end of the frame IS the moment the pixels are on the panel: draw_block writes
         // over QSPI and blocks, so nothing is queued behind this.
         if (s_inputAtMs && !s_logQuiet) {
@@ -334,6 +340,8 @@ void loop() {
 }
 
 void markInput(uint32_t ms) { s_inputAtMs = ms ? ms : 1; s_inputPx0 = s_flushedPx; }
+
+void traceFrames(uint32_t ms) { s_traceFrom = millis(); s_tracePx = s_flushedPx; s_traceUntil = s_traceFrom + ms; }
 
 void setBrightness(uint8_t v) { if (s_gfx) s_gfx->setBrightness(v); }
 

@@ -274,7 +274,9 @@ namespace {
         // The PSRAM drained over an hour of use, and when the second allocation failed the
         // Livestream drew into a null canvas and the Orb panicked (soak test, 2026-10-03).
         // Enforced here, on the one path every app switch takes, rather than in each app.
+        const uint32_t t0 = millis();
         if (s_entered && s_count && s_apps[s_cur].onExit) s_apps[s_cur].onExit();
+        const uint32_t t1 = millis();
         s_cur = idx;
         s_entered = true;
         s_captured = s_apps[idx].capture;   // menu apps grab the knob on entry
@@ -287,8 +289,10 @@ namespace {
                 lv_scr_load(s_apps[idx].screen);
             }
         }
+        const uint32_t t2 = millis();
         if (s_apps[idx].onEnter) s_apps[idx].onEnter();
-        Serial.printf("[shell] app %d/%d: %s\n", s_cur + 1, s_count, s_apps[idx].name);
+        Serial.printf("[shell] app %d/%d: %s (leave %lu ms, enter %lu ms)\n", s_cur + 1, s_count, s_apps[idx].name,
+                      (unsigned long)(t1 - t0), (unsigned long)(millis() - t2));
         diag::log("app %s", s_apps[idx].name);
     }
 }

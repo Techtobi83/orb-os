@@ -2453,7 +2453,9 @@ static void rebuild_flat_background() {
     if (!s_flatCanvas) {
         // Parented to the screen but permanently hidden: it exists to own the
         // buffer and give lv_canvas_draw_* somewhere to render, never to display.
-        s_flatCanvas = lv_canvas_create(lv_scr_act());
+        // The radar's own screen, not whichever is active: since 2.39.1 the first merge can
+        // run at boot (radar::update from setup), when the active screen is another app's.
+        s_flatCanvas = lv_canvas_create(lv_obj_get_screen(s_plateImg));
         if (!s_flatCanvas) { Serial.println("[radar] flatten: no canvas"); return; }
         lv_obj_add_flag(s_flatCanvas, LV_OBJ_FLAG_HIDDEN);
     }
@@ -2548,14 +2550,25 @@ static void rebuild_flat_background() {
 // onExit released the decoded PSRAM (radar_sprite_release()) — an image
 // object's src has to be re-set after that, the same way the clock's
 // draw_custom() re-fetches custom_plate()/custom_overlay() every redraw.
+// Set by knobEnter() for the one call it makes: the merged background from the last visit is
+// still right (nothing that feeds it changes while the scope is away; a theme switch, a new
+// projection and the airports toggle all rebuild it themselves), so entering keeps it instead
+// of decoding the rings from the card and merging 424 KB again. That was about 300 of the
+// 650 ms the switch to the Flight Tracker took, all of it with the old screen frozen on the
+// glass (2.39.1, measured with "?orb swipe").
+static bool s_enterKeepsFlat = false;
+
 void refreshCustomStyle() {
     s_pacingStale = true;
+    const bool keepFlat = s_enterKeepsFlat && s_flatOn && s_flatBuf && s_flatCanvas && customStyled();
     if (s_plateImg) {
-        const lv_img_dsc_t *plate = radar_custom_plate();
+        const lv_img_dsc_t *plate = keepFlat ? lv_canvas_get_img(s_flatCanvas) : radar_custom_plate();
         if (plate) { lv_img_set_src(s_plateImg, plate); show(s_plateImg, true); }
         else show(s_plateImg, false);
     }
-    if (s_ringsImg) {
+    if (s_ringsImg && keepFlat && s_ringsBaked) {
+        show(s_ringsImg, false);                       // already in the merged plate
+    } else if (s_ringsImg) {
         const lv_img_dsc_t *rg = radar_custom_rings();
         if (rg) { lv_img_set_src(s_ringsImg, rg); show(s_ringsImg, true); }
         else show(s_ringsImg, false);
@@ -2572,6 +2585,7 @@ void refreshCustomStyle() {
     const theme_style::RadarStatic *rs[2] = { &theme_style::radar().static1, &theme_style::radar().static2 };
     for (int i = 0; i < 2; ++i) {
         if (!s_staticImg[i]) continue;
+        if (keepFlat && s_flatTook[i]) { show(s_staticImg[i], false); continue; }   // in the merged plate
         const lv_img_dsc_t *img = rs[i]->show ? radar_custom_static(i) : nullptr;
         if (img) {
             lv_img_set_src(s_staticImg[i], img);
@@ -2636,7 +2650,9 @@ void refreshCustomStyle() {
     // The "Overlay" card: plain color+opacity, no image — see s_dimLayer above.
     if (s_dimLayer) {
         const theme_style::Radar &rs2 = theme_style::radar();
-        if (rs2.overlayEnabled) {
+        if (keepFlat && s_flatTook[2]) {
+            show(s_dimLayer, false);                   // in the merged plate
+        } else if (rs2.overlayEnabled) {
             lv_obj_set_style_bg_color(s_dimLayer, lv_color_hex(rs2.overlayColor), 0);
             lv_obj_set_style_bg_opa(s_dimLayer, (lv_opa_t)rs2.overlayOpacity, 0);
             show(s_dimLayer, true);
@@ -2649,7 +2665,7 @@ void refreshCustomStyle() {
     // reads the finished state rather than trying to predict it, and it hides only
     // what it has actually absorbed, so a failure here degrades to the live stack
     // rather than to a missing layer.
-    rebuild_flat_background();
+    if (!keepFlat) rebuild_flat_background();
     apply_grid_visibility();
     applyRadarLayerOrder();
 }
@@ -3242,7 +3258,9 @@ void selectNext(int dir) {
 // any more) — this reset has to run every entry regardless, or stale selection state
 // from a prior visit could leak through in a stock (no custom design) build.
 void knobEnter() {
+    s_enterKeepsFlat = true;
     refreshCustomStyle();
+    s_enterKeepsFlat = false;
     s_selectMode = false;
     select(-1);
     app_shell::setCaptured(false);

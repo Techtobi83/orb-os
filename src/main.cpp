@@ -637,7 +637,7 @@ static void adsb_task(void*) {
             if (satview::tleWanted()) { net_stage("satellites"); satview::fetchTle(); }
 #endif
 #if MESH_ENABLED
-            // The MeshCore page's figures: two HTTPS requests, every 4 hours, only while it is open.
+            // The MeshCore page's figures: two HTTPS requests, every 12 hours, at most 5 a day, only while it is open.
             if (meshview::fetchWanted()) { net_stage("meshcore"); meshview::fetch(); }
             // The podcast notice's feed: the newest episode only, every 4 hours.
             if (podcast::fetchWanted()) { net_stage("podcast"); podcast::fetch(); }
@@ -4394,6 +4394,15 @@ void setup() {
             if (freshFirmware) p.putString("fwseen", FW_VERSION);
             p.end();
         }
+    }
+    // The Flight Tracker's map, projected and etched now, behind the splash, instead of on the
+    // first visit: there it froze the swipe from the clock for about 3 s with nothing new on
+    // the glass (2.39.1, measured with "?orb swipe"). Later visits only redo it when home or
+    // range change. No aircraft yet, so this draws the map and nothing else.
+    {
+        const uint32_t t0 = millis();
+        radar::update(g_snap, g_settings);
+        Serial.printf("[radar] map prepared at boot in %lu ms\n", (unsigned long)(millis() - t0));
     }
     update_ui::booted();
 

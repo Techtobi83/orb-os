@@ -22,6 +22,9 @@ void loop();
 // refresh tick, and whatever else is still drawing on that frame. Timing the handler
 // answered the wrong question. This answers the one that was asked.
 void markInput(uint32_t ms);
+// For the next `ms`, log every finished frame: its time since the input and how much of the
+// screen it repainted. Driven by "?orb swipe", to see what a swipe actually puts on the glass.
+void traceFrames(uint32_t ms);
 
 void setBrightness(uint8_t v);
 
