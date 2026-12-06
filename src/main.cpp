@@ -2513,6 +2513,7 @@ static const char ROOT_TAIL[] PROGMEM =
     "<a class=b href='/install'>Install a theme file</a>"
     "<a class=b href='/podcast'>Podcast notice</a>"
     "<a class=b href='/meshcore'>MeshCore node</a>"
+    "<a class=b href='/livestream'>Livestream camera</a>"
     "<a class=b href='/updatecheck'>Check for a firmware update</a>"
     // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
     // 404s, so advertising it is a lie. Preserved here because this function moved into a
