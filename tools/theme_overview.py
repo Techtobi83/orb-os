@@ -23,7 +23,11 @@ THEMES = [   # folder, title, line
     ('techtobi-weinrot', 'Tagesring Weinrot', 'The same watch in wine red'),
     ('advent', 'Adventsring', 'Fir green and snow; aircraft fly as reindeer and sleighs'),
     ('rustyiron', 'RustyIron', 'Rusty works clock on tread plate; vintage aircraft on an old chart'),
+    ('funk-hell', 'Funk Hell', 'Frosted glass over soft red light, in the style of iOS'),
+    ('funk-dunkel', 'Funk Dunkel', 'The same glass in dark mode'),
 ]
+# The date window's face where a theme ships font_date.bin (2.40.0): the TTF it was made from.
+DATE_TTF = {t: os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf') for t in ('funk-hell', 'funk-dunkel')}
 W = 466; C = 233
 HH, MM, SS = 10, 9, 36                       # the time every clock shows
 
@@ -61,10 +65,14 @@ def clock(t):
         d.ellipse([sx - 6, sy - 6, sx + 6, sy + 6], fill=(0xF5, 0xB3, 0x42), outline=(0x3A, 0x2A, 0x10))
     dt = cs.get('dateDE', {})
     if dt.get('show'):
-        f = font(26); wd, dy = 'DO ', '24'
+        f = font(26)
+        ttf = DATE_TTF.get(t)
+        if ttf and os.path.exists(ttf):
+            f = ImageFont.truetype(ttf, 26); f.set_variation_by_axes([26, 600])
+        wd, dy = 'DO ', '24'
         wa, da = d.textlength(wd, font=f), d.textlength(dy, font=f)
         x0 = dt.get('x', 339) - (wa + da) / 2; y = dt.get('y', 233)
-        d.text((x0, y), wd, font=f, fill=(0xF2, 0xF0, 0xEA), anchor='lm')
+        d.text((x0, y), wd, font=f, fill=rgb(dt.get('wdColor', 0xF2F0EA)), anchor='lm')
         d.text((x0 + wa, y), dy, font=f, fill=rgb(dt.get('color', 0xF5B342)), anchor='lm')
     hs = cs['hands']; sh = hs.get('shadow', {})
     deg = {'hour': (HH % 12 + MM / 60) * 30, 'minute': (MM + SS / 60) * 6, 'second': SS * 6, 'static1': -14, 'static2': 0}

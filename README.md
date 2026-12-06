@@ -42,11 +42,20 @@ taken or left on its own.
 
 ### 🎨 The themes
 
-Six themes made for this fork, each a folder under [`themes/`](themes/) and each drawn by a
+Eight themes made for this fork, each a folder under [`themes/`](themes/) and each drawn by a
 script in [`tools/`](tools/), so any of them can be rebuilt or changed.
 
-<p align="center"><img src="docs/img/themes-overview.jpg" width="820" alt="Overview of the six themes, three screens each (clock, flight radar, splash): Tagesring in orange, Tagesring Blau, Tagesring Petrol and Tagesring Weinrot, the green Adventsring with reindeer on the radar, and RustyIron with a rusty clock on tread plate, vintage aircraft on an old chart and a riveted RUSTY IRON sign"></p>
+<p align="center"><img src="docs/img/themes-overview.jpg" width="820" alt="Overview of the eight themes, three screens each (clock, flight radar, splash): Tagesring in orange, Tagesring Blau, Tagesring Petrol and Tagesring Weinrot, the green Adventsring with reindeer on the radar, RustyIron with a rusty clock on tread plate, vintage aircraft on an old chart and a riveted RUSTY IRON sign, and Funk Hell and Funk Dunkel, a frosted-glass clock over soft red light with red aircraft and a radio-wave splash"></p>
 <p align="center"><sub>Rendered from each theme's own art and style files by <code>tools/theme_overview.py</code>; the bezel, the time and the aircraft positions are staged.</sub></p>
+
+### 📻 New: Funk Hell and Funk Dunkel
+
+A special edition in the style of iOS: frosted glass over soft red light, Inter numerals,
+Apple-style hands, a red second hand, a radio-wave motif and the date in a glass capsule. Light
+and dark, as two themes: [`themes/funk-hell/`](themes/funk-hell/) and
+[`themes/funk-dunkel/`](themes/funk-dunkel/), both drawn by
+[`tools/theme_funk/make.py`](tools/theme_funk/make.py). They need firmware 2.40.0 for the date.
+Copy a folder to `/themes/` on the card and choose it under Settings → Theme.
 
 ### ⚙️ New: RustyIron
 
@@ -146,6 +155,7 @@ The theme is in [`themes/advent/`](themes/advent/) and as `theme-adventsring.zip
 - `forecast_plate.png`, `forecast_sun.png`, `forecast_moon.png`: the Forecast page's background, and pictures that take the place of the large sun and moon behind the temperature, drawn in their own colours and centred where the firmware's symbol sits (2.35.1). Keep them faint: the temperature is drawn over them.
 - `bgAnim` with `x` and `y` in `clock_style.json`: animation frames smaller than the dial are tiles laid over frame nought at that spot, so a theme that moves only part of its dial ships only that part (2.39.0).
 - `font_fc_loc/temp/cond/day/cap.bin` for the Forecast page and `font_pg_24b/18/16b/14/12.bin` for Satellites and MeshCore, in place of the built-in Sora (2.39.0).
+- `font_date.bin` and `"wdColor"` in `clock_style.json`'s `dateDE`: the date window's own typeface and weekday colour, so a light dial can show it (2.40.0).
 - `globe.jpg` (768×384, like `/earth/day.jpg`) in the theme folder: Satellites draws it evenly lit and the Earth page with a warm night side, instead of the NASA pictures (2.39.0).
 
 **The Tagesring theme** ([`themes/techtobi/`](themes/techtobi/), drawn by [`tools/theme_techtobi.py`](tools/theme_techtobi.py)): a chronometer dial with the day ring and a swinging balance wheel, an Iron Orbit start screen, amber menus and an amber flight tracker, and the same full-size frame on the weather map and the Livestream.
