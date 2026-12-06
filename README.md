@@ -194,7 +194,7 @@ menus, the Forecast, the globe, the fonts and colours. Eleven are made for this 
 folder under [`themes/`](themes/) and each drawn by a script in [`tools/`](tools/), so any of
 them can be rebuilt or changed.
 
-<p align="center"><img src="docs/img/themes-overview.jpg" width="820" alt="Overview of the eleven themes, three screens each (clock, flight radar, splash): Tagesring in orange, blue, petrol and wine red, the green Adventsring with reindeer on the radar, RustyIron with a rusty clock on tread plate, Funk Hell and Funk Dunkel with frosted glass over red light, Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau, and Rheintal with the Drachenfels across the Rhine"></p>
+<p align="center"><img src="docs/img/themes-overview.jpg" width="900" alt="Overview of the eleven themes, three screens each (clock, flight radar, splash) and a fourth, the clock at night, for the three themes with a night dial: Tagesring in orange, blue, petrol and wine red, the green Adventsring with reindeer on the radar, RustyIron with a rusty clock on tread plate, Funk Hell and Funk Dunkel with frosted glass over red light, Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau, and Rheintal with the Drachenfels across the Rhine; Sauerland, Lüneburg and Rheintal also at night, under stars with lit windows"></p>
 <p align="center"><sub>Rendered from each theme's own art and style files by <code>tools/theme_overview.py</code>; the bezel, the time and the aircraft positions are staged.</sub></p>
 
 | Theme | What it looks like | Night dial |

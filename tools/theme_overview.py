@@ -1,4 +1,5 @@
-"""The README's theme overview: every theme in themes/ that is ours, three screens each.
+"""The README's theme overview: every theme in themes/ that is ours, three screens each, and a
+fourth, the clock at night, for themes that ship night pictures.
 
     python tools/theme_overview.py [out.jpg]        # default docs/img/themes-overview.jpg
 
@@ -56,9 +57,17 @@ def rot_at(base, im, pivot, center, deg, dx=0, dy=0):
     base.alpha_composite(big, (center[0] + dx - n // 2, center[1] + dy - n // 2))
 
 
-def clock(t):
+def has_night(t):
+    return os.path.exists(os.path.join(TH, t, 'clock_plate_n.png'))
+
+
+def clock(t, night=False):
+    """night: each picture's <name>_n.png where the theme ships one, as the Orb does after sunset."""
     D = os.path.join(TH, t)
-    img = lambda n: Image.open(os.path.join(D, n)).convert('RGBA')
+    def img(n):
+        nn = n[:-4] + '_n.png'
+        if night and os.path.exists(os.path.join(D, nn)): n = nn
+        return Image.open(os.path.join(D, n)).convert('RGBA')
     cs = json.load(open(os.path.join(D, 'clock_style.json'), encoding='utf-8'))
     b = img('clock_plate.png')
     d = ImageDraw.Draw(b)
@@ -162,13 +171,13 @@ def device(screen, dia):
 
 if __name__ == '__main__':
     DIA, COLW, ROWH, TOP, SIDE = 330, 440, 520, 150, 60
-    WID = SIDE * 2 + COLW * 3
+    WID = SIDE * 2 + COLW * 4
     canvas = Image.new('RGBA', (WID, TOP + ROWH * len(THEMES) + 40), (16, 17, 19, 255))
     g = Image.radial_gradient('L').resize(canvas.size)
     canvas = Image.composite(canvas, Image.new('RGBA', canvas.size, (30, 31, 35, 255)), g)
     d = ImageDraw.Draw(canvas)
     d.text((WID // 2, 62), 'The Orb OS themes', font=font(52, 600), fill=(0xF2, 0xF0, 0xEA), anchor='mm')
-    d.text((WID // 2, 112), 'Clock  ·  Flight radar  ·  Splash', font=font(26, 300), fill=(0xA8, 0xA3, 0x99), anchor='mm')
+    d.text((WID // 2, 112), 'Clock  ·  Flight radar  ·  Splash  ·  Night dial, where the theme has one', font=font(26, 300), fill=(0xA8, 0xA3, 0x99), anchor='mm')
     for r, (t, title, line) in enumerate(THEMES):
         if not os.path.isdir(os.path.join(TH, t)): print('missing', t); continue
         y0 = TOP + r * ROWH
@@ -176,7 +185,7 @@ if __name__ == '__main__':
         d.text((SIDE, y0 + 44), title, font=font(36, 600), fill=(0xF2, 0xF0, 0xEA), anchor='lm')
         tw = d.textlength(title, font=font(36, 600))
         d.text((SIDE + tw + 24, y0 + 46), line, font=font(22, 300), fill=(0xA8, 0xA3, 0x99), anchor='lm')
-        for c, scr in enumerate((clock(t), radar(t), splash(t))):
+        for c, scr in enumerate((clock(t), radar(t), splash(t)) + ((clock(t, True),) if has_night(t) else ())):
             dv = device(scr, DIA)
             canvas.alpha_composite(dv, (SIDE + c * COLW + COLW // 2 - dv.width // 2, y0 + 80))
             d = ImageDraw.Draw(canvas)
