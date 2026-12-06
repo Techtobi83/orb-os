@@ -25,9 +25,12 @@ THEMES = [   # folder, title, line
     ('rustyiron', 'RustyIron', 'Rusty works clock on tread plate; vintage aircraft on an old chart'),
     ('funk-hell', 'Funk Hell', 'Frosted glass over soft red light, in the style of iOS'),
     ('funk-dunkel', 'Funk Dunkel', 'The same glass in dark mode'),
+    ('sauerland', 'Sauerland', 'Slate, Fachwerk and the thousand hills; a night dial from sunset'),
 ]
 # The date window's face where a theme ships font_date.bin (2.40.0): the TTF it was made from.
-DATE_TTF = {t: os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf') for t in ('funk-hell', 'funk-dunkel')}
+# (ttf, px, variation axes or None for a static face)
+DATE_TTF = {t: (os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf'), 26, [26, 600]) for t in ('funk-hell', 'funk-dunkel')}
+DATE_TTF['sauerland'] = (os.path.join(REPO, 'tools', 'theme_sauerland', 'fonts', 'AlegreyaSans-Bold.ttf'), 22, None)
 W = 466; C = 233
 HH, MM, SS = 10, 9, 36                       # the time every clock shows
 
@@ -66,9 +69,10 @@ def clock(t):
     dt = cs.get('dateDE', {})
     if dt.get('show'):
         f = font(26)
-        ttf = DATE_TTF.get(t)
+        ttf, px, axes = DATE_TTF.get(t, (None, 26, None))
         if ttf and os.path.exists(ttf):
-            f = ImageFont.truetype(ttf, 26); f.set_variation_by_axes([26, 600])
+            f = ImageFont.truetype(ttf, px)
+            if axes: f.set_variation_by_axes(axes)
         wd, dy = 'DO ', '24'
         wa, da = d.textlength(wd, font=f), d.textlength(dy, font=f)
         x0 = dt.get('x', 339) - (wa + da) / 2; y = dt.get('y', 233)
