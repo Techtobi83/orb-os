@@ -189,9 +189,9 @@ Since 2.38.0 the Orb asks GitHub once a day whether there is a newer release, an
 
 For an Orb built on the Waveshare ESP32-S3-Touch-AMOLED-1.75. You need a USB-C cable and Chrome or Edge on a computer; nothing to install.
 
-1. **Download** from the [latest release](https://github.com/Techtobi83/orb-os/releases/latest), under *Assets*: `orb-os-<version>-full.bin`, and if you want the theme, `theme-tagesring-techtobi.zip`.
+1. **Download** from the [latest release](https://github.com/Techtobi83/orb-os/releases/latest), under *Assets*: `orb-os-<version>-full.bin`, and if you want a theme, its `.orb` file (`Tagesring.orb`, `RustyIron.orb`, …).
 2. **Flash in the browser:** open Espressif's web flasher at <https://espressif.github.io/esptool-js/>, plug the Orb in, click **Connect** and pick its port. Set *Flash Address* to **`0x0`**, choose `orb-os-<version>-full.bin`, click **Program**, and wait a minute or two. The Orb restarts and asks for WiFi.
-3. **Theme (optional):** unzip onto the microSD card so it holds `/themes/techtobi/`, put the card in, and choose **Tagesring** under Settings → Theme. The first start after that takes about 15 s while the artwork is prepared.
+3. **Theme (optional):** once the Orb is on WiFi, open **`http://theorb.local/install`** on a computer or phone in the same network, click **Choose a .orb file** and pick the theme's `.orb`; the files go onto the SD card over WiFi, without taking it out. Then press **Wear**, or choose it under Settings → Theme. The first start after that takes about 15 s while the artwork is prepared. Every theme in the overview above is in every release as an `.orb` (packed by `tools/make-orb-bundles.py` from `themes/`).
 4. **Earth and Satellites apps:** nothing to do since 2.40.1, their pictures are built into the firmware.
 
 Good to know:
