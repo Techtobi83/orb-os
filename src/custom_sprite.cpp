@@ -181,6 +181,7 @@ const uint16_t *custom_plate_frame(int index) {
     if (index > theme_style::BG_ANIM_MAX) return nullptr;
     static const uint16_t *s_frames[theme_style::BG_ANIM_MAX + 1] = { nullptr };
     static bool            s_tried[theme_style::BG_ANIM_MAX + 1]  = { false };
+    static int             s_fw[theme_style::BG_ANIM_MAX + 1] = { 0 }, s_fh[theme_style::BG_ANIM_MAX + 1] = { 0 };
     if (!s_frames[index] && !s_tried[index]) {
         s_tried[index] = true;
         char name[32];
@@ -188,6 +189,7 @@ const uint16_t *custom_plate_frame(int index) {
         int w = 0, h = 0;
         if (const uint8_t *p = theme_art::find_active(name, theme_art::FMT_RGB565, w, h)) {
             s_frames[index] = (const uint16_t *)p;
+            s_fw[index] = w; s_fh[index] = h;
         }
 #if !defined(ESP_PLATFORM)
         // The desktop simulator has no flash partition to bake into, so it reads the frames
@@ -197,9 +199,32 @@ const uint16_t *custom_plate_frame(int index) {
         // new one six times a second. On an Orb, frames that did not bake simply do not play.
         else {
             uint8_t *o = nullptr;
-            if (decode_sd_first(name, nullptr, 0, false, o, w, h, "plate frame")) s_frames[index] = (uint16_t *)o;
+            if (decode_sd_first(name, nullptr, 0, false, o, w, h, "plate frame")) { s_frames[index] = (uint16_t *)o; s_fw[index] = w; s_fh[index] = h; }
         }
 #endif
+    }
+    // A tile (2.39.0): a frame smaller than the dial is laid over frame nought at the
+    // theme's x/y, into one scratch dial that is recomposed only when the frame changes.
+    // Every caller asks for the frame on screen, so one buffer serves them all. A tile that
+    // does not fit inside the dial is not drawn at all rather than drawn torn.
+    const int fw = s_fw[index], fh = s_fh[index];
+    if (s_frames[index] && fw > 0 && fh > 0 && (fw != SCREEN_W || fh != SCREEN_H)) {
+        const theme_style::Clock::BgAnim &ba = theme_style::clock().bgAnim;
+        const uint16_t *base = custom_plate();
+        if (!base || ba.x < 0 || ba.y < 0 || ba.x + fw > SCREEN_W || ba.y + fh > SCREEN_H) return nullptr;
+        static uint16_t *s_comp = nullptr;
+        static int       s_compIdx = -1;
+        if (!s_comp) {
+            s_comp = (uint16_t *)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!s_comp) { Serial.printf("[custom_sprite] no PSRAM for the animation tile\n"); return nullptr; }
+            memcpy(s_comp, base, (size_t)SCREEN_W * SCREEN_H * 2);
+        }
+        if (s_compIdx != index) {
+            for (int y = 0; y < fh; ++y)
+                memcpy(&s_comp[(ba.y + y) * SCREEN_W + ba.x], &s_frames[index][y * fw], (size_t)fw * 2);
+            s_compIdx = index;
+        }
+        return s_comp;
     }
     return s_frames[index];
 }

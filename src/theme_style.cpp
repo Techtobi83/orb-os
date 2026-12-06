@@ -573,6 +573,8 @@ void load() {
                     s_clock.bgAnim.fps = v < 1 ? 1 : (v > 30 ? 30 : v);
                 }
                 if (ba["loop"].is<bool>()) s_clock.bgAnim.loop = ba["loop"].as<bool>();
+                if (ba["x"].is<int>()) s_clock.bgAnim.x = ba["x"].as<int>();
+                if (ba["y"].is<int>()) s_clock.bgAnim.y = ba["y"].as<int>();
                 if (ba["everySec"].is<int>()) {
                     const int v = ba["everySec"].as<int>();
                     s_clock.bgAnim.everySec = v < 1 ? 1 : (v > 86400 ? 86400 : v);

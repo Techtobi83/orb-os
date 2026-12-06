@@ -484,6 +484,11 @@ struct Clock {
         int  fps     = 6;      // 1..30, how fast one play runs
         bool loop    = false;  // true: never stops. false: hold on frame nought, play now and then
         int  everySec = 3600;  // when holding, how long between plays. 3600 is the top of the hour
+        // Where a frame smaller than the dial goes (2.39.0, the RustyIron gear window). A
+        // full-size frame replaces the plate as it always did; a smaller one is a TILE laid
+        // over frame nought at x/y, so a theme that only moves a small part of its dial ships
+        // that part, 51 KB a frame instead of 424, and can afford enough frames to run smooth.
+        int  x = 0, y = 0;
     } bgAnim;
     // THEME_CAPS 43. Which side of the hands the two text banners fall on. False, the way it
     // has always drawn, puts the hands over the words: a watch sweeps its hands across
