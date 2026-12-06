@@ -79,7 +79,10 @@ def main(dst):
     for slug, title, line in ov.THEMES:
         name = json.load(open(os.path.join(REPO, 'themes', slug, 'theme.json'), encoding='utf-8'))['name']
         blob, count = pack(slug)
-        fname = name.replace(' ', '-') + '.orb'
+        # ASCII only: GitHub renames release assets with other characters (Lüneburg.orb would
+        # not be found under the name themes.json gives the update page).
+        fname = name.replace(' ', '-').translate(str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue', 'ß': 'ss'})) + '.orb'
+        assert fname.isascii(), fname
         open(os.path.join(dst, fname), 'wb').write(blob)
         prev = ov.device(ov.clock(slug), 300)
         bg = ov.Image.new('RGBA', prev.size, (16, 20, 26, 255))     # the page's tile colour, #10141a
