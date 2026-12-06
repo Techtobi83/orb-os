@@ -40,6 +40,8 @@ bool net_fetch_psram(const char *url, const char *userAgent,
     http.setTimeout(totalTimeoutMs);
     if (!http.begin(cli, url)) { Serial.printf("[net] begin failed: %s\n", url); return false; }
     if (userAgent) http.setUserAgent(userAgent);
+    static const char *KEEP[] = { "Transfer-Encoding" };   // read below: chunked or not
+    http.collectHeaders(KEEP, 1);
 
     const int code = http.GET();
     if (code != 200) {
@@ -76,15 +78,75 @@ bool net_fetch_psram(const char *url, const char *userAgent,
             }
         }
     } else {
-        // Chunked/unknown: getString() performs the chunk decode; only small payloads
-        // are expected here (image CDNs send Content-Length), so the String is cheap.
-        String body = http.getString();
-        got = body.length();
-        if (got > maxLen) got = maxLen;
-        if (got > 0) {
-            buf = (uint8_t *)heap_caps_malloc(got, MALLOC_CAP_SPIRAM);
-            if (buf) memcpy(buf, body.c_str(), got);
-            else got = 0;
+        // Chunked or close-delimited: decoded here, straight into PSRAM.
+        //
+        // This was http.getString(), and its chunk decode loses bytes. On the owner's Orb on
+        // 2026-12-05 CoreScope's 117 KB node reply arrived with "...\"snr\":-0.2,\"tim" joined
+        // straight onto "ename\":\"RogueOne..." from further on, so ArduinoJson said
+        // InvalidInput about a reply that was valid on the wire, and the MeshCore page stayed
+        // empty until a later try happened to come through whole. Every caller of this
+        // helper whose server chunks (CoreScope, GitHub's release check) was exposed, so the
+        // decode is fixed here, once, rather than worked round in each of them.
+        const bool chunked = http.header("Transfer-Encoding").equalsIgnoreCase("chunked");
+        WiFiClient *st = http.getStreamPtr();
+        uint32_t last = millis();
+        bool broken = false;
+        // One byte, waiting for it while the connection lives; false at the end or on timeout.
+        auto next = [&](uint8_t &c) -> bool {
+            for (;;) {
+                if (st->available()) { const int r = st->read(); if (r >= 0) { c = (uint8_t)r; last = millis(); return true; } }
+                if (!http.connected() && !st->available()) return false;
+                if (millis() - last >= (uint32_t)totalTimeoutMs) return false;
+                delay(2);
+            }
+        };
+        size_t cap = 0;
+        auto room = [&](size_t want) -> bool {      // grow the buffer to hold `want` bytes
+            if (want > maxLen) return false;
+            if (want <= cap) return true;
+            size_t n = cap ? cap : 16384;
+            while (n < want) n *= 2;
+            if (n > maxLen) n = maxLen;
+            uint8_t *nb = (uint8_t *)heap_caps_realloc(buf, n, MALLOC_CAP_SPIRAM);
+            if (!nb) return false;
+            buf = nb; cap = n; return true;
+        };
+        if (chunked) {
+            for (;;) {
+                char line[24]; size_t k = 0; uint8_t c;
+                bool ok = false;
+                while (next(c)) {                        // the size line, hex, maybe ";ext"
+                    if (c == '\n') { ok = true; break; }
+                    if (c != '\r' && k + 1 < sizeof(line)) line[k++] = (char)c;
+                }
+                line[k] = 0;
+                if (!ok) { broken = true; break; }
+                if (!k) continue;                        // the blank line after a chunk's data
+                const size_t n = strtoul(line, nullptr, 16);
+                if (n == 0) break;                       // the last chunk
+                if (!room(got + n)) { broken = true; break; }
+                size_t left = n;                         // the data, in blocks, every byte of it
+                while (left) {
+                    const int avail = st->available();
+                    if (avail > 0) {
+                        const int r = st->read(buf + got, left < (size_t)avail ? left : (size_t)avail);
+                        if (r > 0) { got += r; left -= r; last = millis(); continue; }
+                    }
+                    if ((!http.connected() && !st->available()) || millis() - last >= (uint32_t)totalTimeoutMs) { broken = true; break; }
+                    delay(2);
+                }
+                if (broken) break;
+            }
+        } else {
+            uint8_t c;
+            while (next(c)) {
+                if (!room(got + 1)) { broken = true; break; }
+                buf[got++] = c;
+            }
+        }
+        if (broken) {   // a short or cut reply is no reply: half a JSON parses as garbage
+            Serial.printf("[net] %s body cut off after %u bytes: %s\n", chunked ? "chunked" : "streamed", (unsigned)got, url);
+            got = 0;
         }
     }
     http.end();

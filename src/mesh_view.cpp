@@ -174,6 +174,20 @@ bool get_json(const char *path, JsonDocument &doc, JsonDocument &filter) {
         for (; k < 80 && k < len; ++k) head[k] = (body[k] >= 32 && body[k] < 127) ? (char)body[k] : '.';
         head[k] = 0;
         Serial.printf("[mesh] %s: %s (%u bytes) \"%s\"\n", path[0] ? path : "node", e.c_str(), (unsigned)len, head);
+        // Where it stopped: the same parse again through a reader that counts, and the bytes
+        // round that point, since a valid start says nothing about what broke further in.
+        struct Counting { const uint8_t *p; size_t n, at;
+                          int read() { return at < n ? p[at++] : -1; }
+                          size_t readBytes(char *b, size_t k) { size_t m = 0; while (m < k && at < n) b[m++] = (char)p[at++]; return m; } };
+        Counting rd{ body, len, 0 };
+        JsonDocument scratch;
+        deserializeJson(scratch, rd, DeserializationOption::Filter(filter));
+        const size_t from = rd.at > 60 ? rd.at - 60 : 0;
+        char ctx[121]; k = 0;
+        for (size_t i = from; i < len && k < 120; ++i, ++k) ctx[k] = (body[i] >= 32 && body[i] < 127) ? (char)body[i] : '.';
+        ctx[k] = 0;
+        Serial.printf("[mesh] stopped at byte %u: \"%s\"\n", (unsigned)rd.at, ctx);
+        for (size_t i = from; i < from + 120 && i < len; ++i) if (body[i] < 32 || body[i] >= 127) Serial.printf("[mesh]   byte %u = 0x%02X\n", (unsigned)i, body[i]);
         heap_caps_free(body);
         s_err = -2; return false;
     }
