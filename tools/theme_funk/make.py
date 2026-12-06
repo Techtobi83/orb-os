@@ -115,23 +115,27 @@ def final(im, mask=True):
 
 
 # ------------------------------------------------------------------------- screens
-DATE_X, DATE_Y = 302, 233
+# The clock's glass. 196 left a 37 px red rim, which read heavy; 205 is 25 % less rim, and
+# everything on the dial grows with the glass by K so the proportions stay as designed.
+R_DIAL = 205
+K = R_DIAL / 196
+DATE_X, DATE_Y = round(233 + 69 * K), 233
 
 
 def clock_plate(v):
-    im = glass(v.dark, 196); d = ImageDraw.Draw(im)
+    im = glass(v.dark, R_DIAL); d = ImageDraw.Draw(im)
     for m in range(60):
         a = math.radians(m * 6 - 90); hr = m % 5 == 0
-        r1, r2 = (186 if hr else 188) * S, (170 if hr else 176) * S
+        r1, r2 = (186 if hr else 188) * K * S, (170 if hr else 176) * K * S
         d.line([C + r1 * math.cos(a), C + r1 * math.sin(a), C + r2 * math.cos(a), C + r2 * math.sin(a)],
                fill=v.ink if hr else v.mute, width=int((2.6 if hr else 1.2) * S))
-    f = font(36, 560)
+    f = font(round(36 * K), 560)
     for h in range(1, 13):
-        a = math.radians(h * 30 - 90); r = 146 * S
+        a = math.radians(h * 30 - 90); r = 146 * K * S
         d.text((C + r * math.cos(a), C + r * math.sin(a)), str(h), font=f, fill=v.ink, anchor='mm')
-    waves(d, C - 8 * S, C + 82 * S, 1.25 * S, RED, 2.0 * S)
+    waves(d, C - 8 * K * S, C + 82 * K * S, 1.25 * K * S, RED, 2.0 * K * S)
     px, py = DATE_X * S, DATE_Y * S
-    pill(im, [px - 46 * S, py - 21 * S, px + 46 * S, py + 21 * S], v.dark)   # the firmware writes the date in it
+    pill(im, [px - 46 * K * S, py - 21 * K * S, px + 46 * K * S, py + 21 * K * S], v.dark)   # the firmware writes the date in it
     return final(im)
 
 
@@ -145,12 +149,12 @@ def hand_sprite(v, kind):
         for y in (y0, y1): d.ellipse([C - w / 2, y - w / 2, C + w / 2, y + w / 2], fill=col)
 
     if kind == 'second':
-        d.line([C, C + 30 * S, C, C - 184 * S], fill=RED + (255,), width=int(2.2 * S))
+        d.line([C, C + 30 * K * S, C, C - 184 * K * S], fill=RED + (255,), width=int(2.2 * S))
         d.ellipse([C - 7 * S, C - 7 * S, C + 7 * S, C + 7 * S], fill=RED + (255,))
         pin = (20, 20, 22, 255) if v.dark else (255, 255, 255, 255)
         d.ellipse([C - 3 * S, C - 3 * S, C + 3 * S, C + 3 * S], fill=pin)
     else:
-        L = (104 if kind == 'hour' else 170) * S
+        L = (104 if kind == 'hour' else 170) * K * S
         col = v.ink + (255,)
         bar(0, 26 * S, 4.5 * S, col)
         bar(26 * S, L, 12 * S, col)

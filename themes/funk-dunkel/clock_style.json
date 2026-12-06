@@ -100,7 +100,7 @@
     "hour": {
       "show": true,
       "pivotX": 16,
-      "pivotY": 120,
+      "pivotY": 125,
       "centerX": 233,
       "centerY": 233,
       "blend": 0
@@ -108,7 +108,7 @@
     "minute": {
       "show": true,
       "pivotX": 16,
-      "pivotY": 186,
+      "pivotY": 194,
       "centerX": 233,
       "centerY": 233,
       "blend": 0
@@ -116,7 +116,7 @@
     "second": {
       "show": true,
       "pivotX": 17,
-      "pivotY": 193,
+      "pivotY": 203,
       "centerX": 233,
       "centerY": 233,
       "blend": 0
@@ -131,7 +131,7 @@
   "dayRing": false,
   "dateDE": {
     "show": true,
-    "x": 302,
+    "x": 305,
     "y": 233,
     "color": 16119287,
     "wdColor": 14485524
