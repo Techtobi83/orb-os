@@ -66,8 +66,11 @@ Names    s_names;
 // map's plate and the Stock Ticker's took a real theme past the line, and what happened
 // next is the part that matters: the list was silently cut off, so the firmware refused to
 // open two files that were sitting on the card, and the only sign was one log line nobody
-// was watching. Sixty-four is past anything a theme can currently produce.
-constexpr size_t MAX_ASSETS = 64;
+// was watching. Sixty-four held until an animated plate: RustyIron lists its 31 gear tiles
+// one by one, reached 71 by day and 106 with a night copy of every tile (2.44.1). Over the
+// cap the whole list is dropped, which by day goes unnoticed but by night means no picture
+// is ever swapped for its _n twin. 128 names cost 3.5 KB of internal RAM.
+constexpr size_t MAX_ASSETS = 128;
 char   s_asset[MAX_ASSETS][28] = {};
 size_t s_assetN = 0;
 uint32_t s_assetsHash = 0;   // theme.json "assetsHash": covers contents, not just names
