@@ -3,10 +3,10 @@
   {
    "slug": "techtobi",
    "name": "Tagesring",
-   "line": "Der Chronometer: Messing und Orange, Tagesring, Unruh bei der 9",
+   "line": "Der Chronometer: Messing und Orange, Tagesring, Unruh bei der 9; nachts der Sternenhimmel",
    "file": "Tagesring.orb",
-   "size": 1808083,
-   "files": 37,
+   "size": 1936738,
+   "files": 42,
    "preview": "techtobi.jpg"
   },
   {
@@ -14,8 +14,8 @@
    "name": "Tagesring Blau",
    "line": "Dieselbe Uhr in Mitternachtsblau",
    "file": "Tagesring-Blau.orb",
-   "size": 1828494,
-   "files": 37,
+   "size": 1957771,
+   "files": 42,
    "preview": "techtobi-blau.jpg"
   },
   {
@@ -23,8 +23,8 @@
    "name": "Tagesring Petrol",
    "line": "Dieselbe Uhr in tiefem Petrol",
    "file": "Tagesring-Petrol.orb",
-   "size": 1703668,
-   "files": 37,
+   "size": 1831127,
+   "files": 42,
    "preview": "techtobi-petrol.jpg"
   },
   {
@@ -32,17 +32,17 @@
    "name": "Tagesring Weinrot",
    "line": "Dieselbe Uhr in Weinrot",
    "file": "Tagesring-Weinrot.orb",
-   "size": 1786733,
-   "files": 37,
+   "size": 1912004,
+   "files": 42,
    "preview": "techtobi-weinrot.jpg"
   },
   {
    "slug": "advent",
    "name": "Adventsring",
-   "line": "Tannengrün und Schnee, Flugzeuge fliegen als Rentiere und Schlitten",
+   "line": "Tannengrün und Schnee, Flugzeuge fliegen als Rentiere und Schlitten; nachts Heiligabend mit dem Schlitten über dem Dorf",
    "file": "Adventsring.orb",
-   "size": 2311576,
-   "files": 45,
+   "size": 2471577,
+   "files": 50,
    "preview": "advent.jpg"
   },
   {
@@ -56,21 +56,12 @@
   },
   {
    "slug": "funk-hell",
-   "name": "Funk Hell",
-   "line": "Mattglas über weichem rotem Licht, im Stil von iOS",
-   "file": "Funk-Hell.orb",
-   "size": 909923,
-   "files": 47,
+   "name": "Apfelfunk",
+   "line": "Mattglas über weichem rotem Licht, im Stil von iOS; ab Sonnenuntergang Silberglas vor dem Nachthimmel",
+   "file": "Apfelfunk.orb",
+   "size": 1287950,
+   "files": 54,
    "preview": "funk-hell.jpg"
-  },
-  {
-   "slug": "funk-dunkel",
-   "name": "Funk Dunkel",
-   "line": "Dasselbe Glas im Dunkelmodus",
-   "file": "Funk-Dunkel.orb",
-   "size": 808814,
-   "files": 47,
-   "preview": "funk-dunkel.jpg"
   },
   {
    "slug": "sauerland",
