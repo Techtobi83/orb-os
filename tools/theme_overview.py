@@ -18,21 +18,20 @@ SORA = os.path.join(REPO, 'assets', 'fonts', 'Sora-Variable.ttf')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, 'docs', 'img', 'themes-overview.jpg')
 
 THEMES = [   # folder, title, line
-    ('techtobi', 'Tagesring', 'The chronometer: brass and orange, day ring, balance wheel at 9'),
+    ('techtobi', 'Tagesring', 'The chronometer: brass and orange, day ring, balance wheel at 9; the northern sky at night'),
     ('techtobi-blau', 'Tagesring Blau', 'The same watch in midnight blue'),
     ('techtobi-petrol', 'Tagesring Petrol', 'The same watch in deep petrol'),
     ('techtobi-weinrot', 'Tagesring Weinrot', 'The same watch in wine red'),
-    ('advent', 'Adventsring', 'Fir green and snow; aircraft fly as reindeer and sleighs'),
+    ('advent', 'Adventsring', 'Fir green and snow; aircraft fly as reindeer and sleighs; Christmas Eve at night'),
     ('rustyiron', 'RustyIron', 'Rusty works clock on tread plate; vintage aircraft on an old chart'),
-    ('funk-hell', 'Funk Hell', 'Frosted glass over soft red light, in the style of iOS'),
-    ('funk-dunkel', 'Funk Dunkel', 'The same glass in dark mode'),
+    ('funk-hell', 'Apfelfunk', 'Frosted glass over soft red light, in the style of iOS; silver glass under a night sky from sunset'),
     ('sauerland', 'Sauerland', 'Slate, Fachwerk and the thousand hills; a night dial from sunset'),
     ('lueneburg', 'Lüneburg', 'Gothic brick, salt and the Stintmarkt by the Ilmenau; a night dial from sunset'),
     ('rheintal', 'Rheintal', 'The Rhine, the Drachenfels and the Siebengebirge; a night dial from sunset'),
 ]
 # The date window's face where a theme ships font_date.bin (2.40.0): the TTF it was made from.
 # (ttf, px, variation axes or None for a static face)
-DATE_TTF = {t: (os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf'), 26, [26, 600]) for t in ('funk-hell', 'funk-dunkel')}
+DATE_TTF = {t: (os.path.join(REPO, 'tools', 'theme_funk', 'fonts', 'Inter.ttf'), 26, [26, 600]) for t in ('funk-hell',)}
 DATE_TTF['sauerland'] = (os.path.join(REPO, 'tools', 'theme_sauerland', 'fonts', 'AlegreyaSans-Bold.ttf'), 22, None)
 DATE_TTF['lueneburg'] = (os.path.join(REPO, 'tools', 'theme_lueneburg', 'fonts', 'Grenze[wght].ttf'), 22, [700])
 DATE_TTF['rheintal'] = (os.path.join(REPO, 'tools', 'theme_rheintal', 'fonts', 'SourceSans3[wght].ttf'), 22, [700])

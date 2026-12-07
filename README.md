@@ -24,7 +24,7 @@ relevant.
 
 This is TechTobi's fork of Zion Brock's Orb firmware
 ([Ziplock78/orb-firmware](https://github.com/Ziplock78/orb-firmware)), branched from
-**2.16.36**. It grew from a clock and a flight tracker into nine apps, eleven themes with night
+**2.16.36**. It grew from a clock and a flight tracker into nine apps, ten themes with night
 dials, a web interface for everything that is awkward with a knob, and an install page that
 puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
 them can be taken or left on its own.
@@ -55,7 +55,7 @@ them can be taken or left on its own.
 
 - [At a glance](#at-a-glance)
 - [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice
-- [Themes](#-themes): eleven to choose from, three with a night dial
+- [Themes](#-themes): ten to choose from, eight with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
 - [Settings on the Orb](#-settings-on-the-orb) and [getting around](#getting-around)
@@ -67,7 +67,7 @@ them can be taken or left on its own.
 | | |
 |---|---|
 | **9 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Settings, plus a podcast notice over any of them |
-| **11 themes** | Tagesring in four colours, Adventsring, RustyIron, Funk Hell and Dunkel, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
+| **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
 | **Two languages** | English or German for everything on screen, umlauts included |
 | **Web interface** | `http://theorb.local` for location, flight tracker, display, sound, WiFi, night mode, camera, MeshCore node, podcast feed and themes |
@@ -85,9 +85,9 @@ Analogue hands over the theme's own dial: a 24-hour day ring with sunrise and su
 and date window, hand shadows, a balance wheel or gear train that moves, and a chime on the hour
 if you want one. **Themes with a night dial** change to their night picture at sunset and back
 at sunrise (2.42), taken from the forecast for your location: lit windows, stars, a blinking
-light. The seconds can be a hand or a glint running round the ring.
+light, the northern sky behind the Tagesring's hands, Santa's sleigh over a snowed-in village. The seconds can be a hand or a glint running round the ring.
 
-<p align="center"><img src="docs/img/night-dials.jpg" width="900" alt="Day and night dials of Sauerland (hills and the Astenturm at dawn, then stars, lit windows and the tower light), Lüneburg (brick gables and the Old Crane mirrored in the Ilmenau, then lamps and windows on the water) and Rheintal (the Drachenfels and the Siebengebirge across the Rhine, then the floodlit Drachenburg and lights on the river)"></p>
+<p align="center"><img src="docs/img/night-dials.jpg" width="900" alt="Day and night dials of six themes: Tagesring (by night the northern sky with the Pole Star at the centre and green lume on indices and hands), Adventsring (by night Santa's sleigh with Rudolph across the stars over a snowed-in village), Apfelfunk (by night silver glass in front of a deep blue night sky), Sauerland (hills and the Astenturm at dawn, then stars, lit windows and the tower light), Lüneburg (brick gables and the Old Crane mirrored in the Ilmenau, then lamps and windows on the water) and Rheintal (the Drachenfels and the Siebengebirge across the Rhine, then the floodlit Drachenburg and lights on the river)"></p>
 
 ### ✈️ Flight Tracker
 
@@ -190,20 +190,20 @@ test. The Orb reads only the newest episode, every 4 hours, and stops at the fir
 ## 🎨 Themes
 
 A theme dresses every app: the clock's dial and hands, the flight tracker's map and aircraft, the
-menus, the Forecast, the globe, the fonts and colours. Eleven are made for this fork, each a
+menus, the Forecast, the globe, the fonts and colours. Ten are made for this fork, each a
 folder under [`themes/`](themes/) and each drawn by a script in [`tools/`](tools/), so any of
 them can be rebuilt or changed.
 
-<p align="center"><img src="docs/img/themes-overview.jpg" width="900" alt="Overview of the eleven themes, three screens each (clock, flight radar, splash) and a fourth, the clock at night, for the three themes with a night dial: Tagesring in orange, blue, petrol and wine red, the green Adventsring with reindeer on the radar, RustyIron with a rusty clock on tread plate, Funk Hell and Funk Dunkel with frosted glass over red light, Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau, and Rheintal with the Drachenfels across the Rhine; Sauerland, Lüneburg and Rheintal also at night, under stars with lit windows"></p>
+<p align="center"><img src="docs/img/themes-overview.jpg" width="900" alt="Overview of the ten themes, three screens each (clock, flight radar, splash) and a fourth, the clock at night, for the eight themes with a night dial: Tagesring in orange, blue, petrol and wine red, at night the northern sky with green lume; the green Adventsring with reindeer on the radar, at night Santa's sleigh over a snowed-in village; RustyIron with a rusty clock on tread plate; Apfelfunk with frosted glass over red light, at night silver glass before a night sky; Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau and Rheintal with the Drachenfels across the Rhine, each at night under stars with lit windows"></p>
 <p align="center"><sub>Rendered from each theme's own art and style files by <code>tools/theme_overview.py</code>; the bezel, the time and the aircraft positions are staged.</sub></p>
 
 | Theme | What it looks like | Night dial |
 |---|---|:-:|
-| **Tagesring** ([`techtobi`](themes/techtobi/)) | The chronometer: brass and orange, a 24-hour day ring, a swinging balance wheel at 9, an Iron Orbit start screen | |
-| **Tagesring Blau / Petrol / Weinrot** | The same watch in midnight blue, deep petrol and wine red with gold | |
-| **Adventsring** ([`advent`](themes/advent/)) | Fir green and snow, a gold star, holly; aircraft fly as reindeer, Santa's sleigh and Rudolph | |
+| **Tagesring** ([`techtobi`](themes/techtobi/)) | The chronometer: brass and orange, a 24-hour day ring, a swinging balance wheel at 9, an Iron Orbit start screen | 🌙 the northern sky, the Pole Star at the centre, lume |
+| **Tagesring Blau / Petrol / Weinrot** | The same watch in midnight blue, deep petrol and wine red with gold | 🌙 the same sky |
+| **Adventsring** ([`advent`](themes/advent/)) | Fir green and snow, a gold star, holly; aircraft fly as reindeer, Santa's sleigh and Rudolph | 🌙 Christmas Eve: the sleigh over a snowed-in village |
 | **RustyIron** ([`rustyiron`](themes/rustyiron/)) | A rusty works clock on tread plate with a turning gear train, vintage aircraft on an old chart, an antique globe | |
-| **Funk Hell / Funk Dunkel** ([`funk-hell`](themes/funk-hell/), [`funk-dunkel`](themes/funk-dunkel/)) | Frosted glass over soft red light in the style of iOS, light and dark | |
+| **Apfelfunk** ([`funk-hell`](themes/funk-hell/)) | Frosted glass over soft red light in the style of iOS (until 2.44 Funk Hell and Funk Dunkel) | 🌙 silver glass before a night sky, on every screen |
 | **Sauerland** ([`sauerland`](themes/sauerland/)) | The hills at dawn in a ring of fish-scale slate, the Astenturm, Fachwerk and heather; dark hiking maps | 🌙 tower light blinks |
 | **Lüneburg** ([`lueneburg`](themes/lueneburg/)) | The Stintmarkt's brick gables and the Old Crane mirrored in the Ilmenau, a ring of Gothic brick with salt crystals | 🌙 |
 | **Rheintal** ([`rheintal`](themes/rheintal/)) | Across the Rhine to the Drachenfels, Schloss Drachenburg and the Siebengebirge, a ring of Drachenfels trachyte, the date on a Rhine kilometre board | 🌙 fairway buoy blinks |
@@ -368,7 +368,9 @@ script like the ones in [`tools/`](tools/). What this fork adds to Zion's theme 
 - **Night pictures** (2.42): `<name>_n.png` beside any picture (the clock plate, the second hand,
   the menu, the Forecast and the other plates) is shown from sunset to sunrise. Background animation
   frames may exist for the night only (`clock_plate_01_n.png`), so a light can blink at night
-  alone. Keep names within 23 characters to stay in the flash cache.
+  alone. Keep names within 23 characters to stay in the flash cache. From 2.44 the Flight
+  Tracker and Settings take night pictures too, and `"dayRingNightOpa"` (0-255) in
+  `clock_style.json` dims the day ring at night so it does not outshine a night dial.
 - `livecam_plate.png` + `livecam_style.json` (`frameR`): the Livestream inside the theme's frame.
 - `<asset>_de.png`: a German version of any picture, chosen by Settings → Language.
 - `radar_blip_light/small/large/heavy/heli.png` with `"blipClassImages": true`: a picture per
@@ -488,7 +490,7 @@ src/
   theme_art*.*        decoding theme art and baking it into flash
   orb_link.*          the USB protocol (?orb ...)
   update_check.*      the daily look for a newer release
-themes/               the eleven public themes
+themes/               the ten public themes
 tools/
   theme_*             the scripts that draw each theme
   pages/              the install page (esptool-js), published by publish-pages.py

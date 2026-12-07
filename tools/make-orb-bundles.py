@@ -2,7 +2,7 @@
 
     python tools/make-orb-bundles.py <out dir>
 
-Writes, for each theme in theme_overview.THEMES (the public list, the same eleven the README
+Writes, for each theme in theme_overview.THEMES (the public list, the same ten the README
 shows):
 
     <Name>.orb       the theme packed (e.g. Tagesring-Blau.orb): goes into every release, and
@@ -32,14 +32,13 @@ import theme_overview as ov                       # noqa: E402  (the public list
 
 # German lines for the update page; theme_overview's own lines are the README's English.
 DE = {
-    'techtobi': 'Der Chronometer: Messing und Orange, Tagesring, Unruh bei der 9',
+    'techtobi': 'Der Chronometer: Messing und Orange, Tagesring, Unruh bei der 9; nachts der Sternenhimmel',
     'techtobi-blau': 'Dieselbe Uhr in Mitternachtsblau',
     'techtobi-petrol': 'Dieselbe Uhr in tiefem Petrol',
     'techtobi-weinrot': 'Dieselbe Uhr in Weinrot',
-    'advent': 'Tannengrün und Schnee, Flugzeuge fliegen als Rentiere und Schlitten',
+    'advent': 'Tannengrün und Schnee, Flugzeuge fliegen als Rentiere und Schlitten; nachts Heiligabend mit dem Schlitten über dem Dorf',
     'rustyiron': 'Rostige Werksuhr auf Riffelblech, alte Flugzeuge auf alter Karte',
-    'funk-hell': 'Mattglas über weichem rotem Licht, im Stil von iOS',
-    'funk-dunkel': 'Dasselbe Glas im Dunkelmodus',
+    'funk-hell': 'Mattglas über weichem rotem Licht, im Stil von iOS; ab Sonnenuntergang Silberglas vor dem Nachthimmel',
     'sauerland': 'Schiefer, Fachwerk und die tausend Berge; ab Sonnenuntergang ein Nachtzifferblatt',
     'lueneburg': 'Backsteingotik, Salz und der Stintmarkt an der Ilmenau; ab Sonnenuntergang ein Nachtzifferblatt',
     'rheintal': 'Der Rhein, der Drachenfels und das Siebengebirge; ab Sonnenuntergang ein Nachtzifferblatt',
