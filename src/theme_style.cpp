@@ -509,6 +509,7 @@ void load() {
             if (doc["secondRailway"].is<bool>())     s_clock.secondRailway = doc["secondRailway"].as<bool>();
             if (doc["dayRing"].is<bool>())           s_clock.dayRing = doc["dayRing"].as<bool>();
             if (doc["dayRingColor"].is<uint32_t>())  s_clock.dayRingColor = doc["dayRingColor"].as<uint32_t>();
+            if (doc["dayRingNightOpa"].is<int>())    s_clock.dayRingNightOpa = doc["dayRingNightOpa"].as<int>() < 0 ? 0 : (doc["dayRingNightOpa"].as<int>() > 255 ? 255 : doc["dayRingNightOpa"].as<int>());
             if (!doc["swing1"].isNull()) {
                 JsonVariantConst sw = doc["swing1"];
                 if (sw["amp"].is<float>()) s_clock.swing1.amp = sw["amp"].as<float>();

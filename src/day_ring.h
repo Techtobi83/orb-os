@@ -18,6 +18,10 @@ namespace day_ring {
         lv_obj_t *halo = nullptr, *disc = nullptr, *mark = nullptr;
         bool complete = false;   // the last update had both the sun times and the clock
         uint32_t sun = 0xF5B342; // daylight, the times and the sun marker; set before create_track
+        // How strongly the lit daylight and its two times show while the theme wears its night
+        // pictures (theme_style::isNight()), 255 = as by day. 2.44.0, for the night dials,
+        // where a full-strength amber arc outshone the picture under it.
+        uint8_t  nightOpa = 255;
     };
 
     // Two calls, so a screen can put its own layers between the track and the marker.

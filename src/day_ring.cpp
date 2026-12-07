@@ -1,6 +1,7 @@
 #include "day_ring.h"
 #include "weather.h"
 #include "wx_icons.h"
+#include "theme_style.h"
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
@@ -92,9 +93,14 @@ bool update(Ring &r) {
     const bool clock = local_now(now);
 
     const bool sun = today && today->sunriseMin >= 0 && today->sunsetMin > today->sunriseMin;
+    // Dimmed with the night pictures, so it turns at the same moment they do (and with
+    // "?orb nightart" when trying them by day).
+    const lv_opa_t lit = (r.nightOpa < 255 && theme_style::isNight()) ? (lv_opa_t)r.nightOpa : LV_OPA_COVER;
+    lv_obj_set_style_opa(r.rise, lit, 0);
+    lv_obj_set_style_opa(r.set, lit, 0);
     if (sun) {
         lv_arc_set_angles(r.arc, lv_deg(today->sunriseMin), lv_deg(today->sunsetMin));
-        lv_obj_set_style_arc_opa(r.arc, LV_OPA_COVER, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_opa(r.arc, lit, LV_PART_INDICATOR);
         char b[8];
         int x, y;
         snprintf(b, sizeof(b), "%02d:%02d", today->sunriseMin / 60, today->sunriseMin % 60);

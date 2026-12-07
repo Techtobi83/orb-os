@@ -47,8 +47,17 @@ const Asset ASSETS[] = {
     { "clock_plate.png",       false },
     // Night pictures (2.42.0), for a theme that ships them; theme_style::nightly() asks for
     // them by these names. The plate is the whole dial, so it must not wait on the card.
+    // Hour, minute and the balance wheel joined in 2.44.0, for the Tagesring's lume dial,
+    // the first night art to dress every hand and not only the second.
     { "clock_plate_n.png",     false },
     { "clock_hand_second_n.png", true },
+    { "clock_hand_hour_n.png", true  },
+    { "clock_hand_minute_n.png", true },
+    { "clock_static1_n.png",   true  },
+    // Settings and the Flight Tracker at night (2.44.0, Apfelfunk): whole plates, so they
+    // must not wait on the card any more than the day ones do.
+    { "settings_plate_n.png",  false },
+    { "radar_plate_n.png",     false },
     { "menu_plate_n.png",      false },
     { "clock_overlay.png",     true  },
     { "clock_hand_hour.png",   true  },

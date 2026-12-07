@@ -106,10 +106,15 @@ bool decode_sd_first(const char *assetName, const uint8_t *flashPng, uint32_t fl
 // PNG decode, no PSRAM), and a miss falls through to exactly the previous behaviour.
 bool load_asset(const char *assetName, const uint8_t *flashPng, uint32_t flashLen,
                 bool alpha, uint8_t *&out, int &w, int &h, const char *tag) {
+    // The theme's night version of this picture, at night, when it ships one (2.44.0). Here,
+    // in the one function every picture of this screen goes through, so no layer can be
+    // added later that forgets to ask.
+    char nb[48];
+    assetName = theme_style::nightly(assetName, nb, sizeof(nb));
     if (const uint8_t *p = theme_art::find_active(
             assetName, alpha ? theme_art::FMT_RGB565_ALPHA : theme_art::FMT_RGB565, w, h)) {
         out = (uint8_t *)p;
-        Serial.printf("[radar_sprite] %s: flash-resident %dx%d (0 ms, 0 KB PSRAM)\n", tag, w, h);
+        Serial.printf("[radar_sprite] %s (%s): flash-resident %dx%d (0 ms, 0 KB PSRAM)\n", tag, assetName, w, h);
         return true;
     }
     return decode_sd_first(assetName, flashPng, flashLen, alpha, out, w, h, tag);
@@ -130,9 +135,23 @@ uint8_t     *s_sweepBuf = nullptr; lv_img_dsc_t s_sweepDsc; bool s_sweepTried = 
 
 } // namespace
 
+// Which half of the day the held plate was loaded for (2.44.0). A theme with night pictures
+// changes it at sunset and sunrise, and the plate can be held across that: loaded at boot to
+// warm the screen up, before it was ever shown or left. So the getter checks, and a plate of
+// the other half is dropped and loaded again. Every caller sets the result as its source at
+// once, so nothing is left pointing at the dropped one.
+static int s_plateHalf = -1;
+
 const lv_img_dsc_t *radar_custom_plate() {
+    const int half = (theme_style::hasNightArt() && theme_style::isNight()) ? 1 : 0;
+    if (s_plateTried && half != s_plateHalf) {
+        if (s_plateBuf && !theme_art::owns(s_plateBuf)) heap_caps_free(s_plateBuf);
+        s_plateBuf = nullptr;
+        s_plateTried = false;
+    }
     if (!s_plateTried) {
         s_plateTried = true;
+        s_plateHalf = half;
         int w = 0, h = 0;
 #if CUSTOM_HAS_RADAR_PLATE
         const bool ok = load_asset("radar_plate.png", CUSTOM_RADAR_PLATE_PNG, CUSTOM_RADAR_PLATE_PNG_LEN, false, s_plateBuf, w, h, "plate");

@@ -536,6 +536,8 @@ struct Clock {
     // Tagesring). The forecast page wears the same ring and takes the same colour, so the two
     // never disagree. Amber unless a theme says otherwise, which is what every theme had.
     uint32_t  dayRingColor = 0xF5B342;
+    // The ring's lit daylight and times at night, 0-255 (2.44.0); 255 leaves them as by day.
+    int       dayRingNightOpa = 255;
     // German date in a window, "MI 30", drawn in Sora 26, the weekday in white and the day in
     // `color` (amber unless the theme says otherwise). Same origin as dayRing. x/y are the
     // text's centre on the dial.

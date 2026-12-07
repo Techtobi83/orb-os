@@ -29,7 +29,10 @@ constexpr uint32_t MAGIC       = 0x4F524254;   // 'ORBT'
 // 8: the index holds the slug as a HASH instead of as char[20]. Every v7 entry's slug was
 // written truncated and compared untruncated, so a v7 cache belonging to a theme with a
 // long slug is a set of blobs nothing can address; rejecting it re-bakes from the card.
-constexpr uint32_t VERSION     = 8;
+// 9: the bake list gained the night hour, minute and balance wheel (2.44.0). Same trap as 7:
+// a theme baked before already declared them, so its fingerprint is unchanged and it would
+// never re-bake; they would stay on the card for good.
+constexpr uint32_t VERSION     = 9;
 constexpr size_t   INDEX_BYTES = 8192;         // two 4 KB sectors
 constexpr size_t   SECTOR      = 4096;
 

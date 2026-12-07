@@ -81,6 +81,11 @@ constexpr size_t SD_ASSET_MAX_BYTES = 2 * 1024 * 1024;
 // Flash first, then the card, then nothing. hasAsset() is what stops a file left behind by
 // an older push of the same theme being decoded and drawn after the design dropped it.
 bool load_asset(const char *assetName, bool alpha, uint8_t *&out, int &w, int &h, const char *tag) {
+    // The theme's night version of this picture, at night, when it ships one (2.44.0). Here,
+    // in the one function every picture of this screen goes through, so no layer can be
+    // added later that forgets to ask.
+    char nb[48];
+    assetName = theme_style::nightly(assetName, nb, sizeof(nb));
     const uint8_t *p = nullptr;
     theme_art::Format fmt = theme_art::FMT_RGB565;
     if (theme_art::lookup(theme_select::activeSlug(), assetName, p, w, h, fmt)) {

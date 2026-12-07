@@ -2070,6 +2070,7 @@ void clockview::init() {
 
     if (theme_style::clock().dayRing) {   // created after the canvas's slot, so it draws over it
         s_ring.sun = theme_style::clock().dayRingColor;
+        s_ring.nightOpa = (uint8_t)theme_style::clock().dayRingNightOpa;
         day_ring::create_track(s_ring, s_screen);
         day_ring::create_marker(s_ring, s_screen);
         s_ringOn = true;

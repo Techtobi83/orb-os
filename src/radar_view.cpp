@@ -2344,6 +2344,10 @@ void init(void *lv_parent) {
 static lv_color_t  *s_flatBuf    = nullptr;    // PSRAM, SCREEN_W*SCREEN_H
 static lv_obj_t    *s_flatCanvas = nullptr;    // offscreen only; never parented into the view
 static bool         s_flatOn     = false;
+// Which half of the day the merged background was built for (2.44.0): a theme with night
+// pictures needs it rebuilt after sunset or sunrise, so keeping it on entry must check this.
+static int          s_flatNight  = -1;
+static int night_half() { return (theme_style::hasNightArt() && theme_style::isNight()) ? 1 : 0; }
 static bool         s_flatTook[3] = { false, false, false };   // static1, static2, wash
 
 // The map (roads + coastline + airports), etched. s_gridLayer re-vectors all of it on
@@ -2542,6 +2546,7 @@ static void rebuild_flat_background() {
     for (int i = 0; i < 2; ++i) if (s_flatTook[i] && s_staticImg[i]) show(s_staticImg[i], false);
     if (s_flatTook[2] && s_dimLayer) show(s_dimLayer, false);
     s_flatOn = true;
+    s_flatNight = night_half();
     Serial.printf("[radar] flattened into the plate: map=%d rings=%d static1=%d static2=%d wash=%d\n",
                   (int)s_mapBaked, (int)s_ringsBaked, (int)s_flatTook[0], (int)s_flatTook[1], (int)s_flatTook[2]);
 }
@@ -2552,7 +2557,8 @@ static void rebuild_flat_background() {
 // draw_custom() re-fetches custom_plate()/custom_overlay() every redraw.
 // Set by knobEnter() for the one call it makes: the merged background from the last visit is
 // still right (nothing that feeds it changes while the scope is away; a theme switch, a new
-// projection and the airports toggle all rebuild it themselves), so entering keeps it instead
+// projection and the airports toggle all rebuild it themselves, and sunset or sunrise for a
+// theme with night pictures is checked in refreshCustomStyle()), so entering keeps it instead
 // of decoding the rings from the card and merging 424 KB again. That was about 300 of the
 // 650 ms the switch to the Flight Tracker took, all of it with the old screen frozen on the
 // glass (2.39.1, measured with "?orb swipe").
@@ -2560,7 +2566,8 @@ static bool s_enterKeepsFlat = false;
 
 void refreshCustomStyle() {
     s_pacingStale = true;
-    const bool keepFlat = s_enterKeepsFlat && s_flatOn && s_flatBuf && s_flatCanvas && customStyled();
+    const bool keepFlat = s_enterKeepsFlat && s_flatOn && s_flatBuf && s_flatCanvas && customStyled()
+                          && s_flatNight == night_half();
     if (s_plateImg) {
         const lv_img_dsc_t *plate = keepFlat ? lv_canvas_get_img(s_flatCanvas) : radar_custom_plate();
         if (plate) { lv_img_set_src(s_plateImg, plate); show(s_plateImg, true); }
