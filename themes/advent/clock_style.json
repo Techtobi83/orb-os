@@ -142,5 +142,6 @@
   "swing1": {
     "amp": 110,
     "hz": 0.6
-  }
+  },
+  "dayRingNightOpa": 90
 }

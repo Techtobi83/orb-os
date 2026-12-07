@@ -7,6 +7,13 @@ top of the menus, and the IRON ORBIT splash over "FROHE WEIHNACHTEN". On the Fli
 aircraft fly as reindeer, wide-bodies as Santa's sleigh and helicopters as Rudolph. On the Forecast
 page a reindeer leaps past the sun and Santa's sleigh crosses the moon.
 
+**At night** (firmware 2.44.0) it is Christmas Eve: the dial opens onto the starry northern sky,
+Santa's sleigh with Rudolph and four reindeer climbs across it trailing gold stardust, and below
+lies a snowed-in village with a church, firs, smoke from the chimneys and lit windows. The gold
+star at 12 glows, the indices and hands carry lume, the snowflake still swings. The day ring's
+amber is dimmed at night (`clock_style.json` `"dayRingNightOpa": 90`), so it does not outshine
+the scene. Drawn by [`tools/theme_tagesring_night.py`](../../tools/theme_tagesring_night.py).
+
 Needs firmware 2.35.0 or later for the reindeer (`blipClassImages`, `blipMirrorWest` in
 `radar_style.json`); older firmware shows the size-class shapes instead. The Forecast page's
 pictures need 2.35.1; older firmware shows the plain page.

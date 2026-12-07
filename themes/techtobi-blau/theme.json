@@ -6,14 +6,19 @@
   "assets": [
     "chime.pcm",
     "clock_hand_hour.png",
+    "clock_hand_hour_n.png",
     "clock_hand_minute.png",
+    "clock_hand_minute_n.png",
     "clock_hand_second.png",
+    "clock_hand_second_n.png",
     "clock_plate.png",
     "clock_plate_de.png",
+    "clock_plate_n.png",
     "clock_shadow_hour.png",
     "clock_shadow_minute.png",
     "clock_shadow_second.png",
     "clock_static1.png",
+    "clock_static1_n.png",
     "font_menu_current.bin",
     "font_radar1.bin",
     "font_radar2.bin",
@@ -31,7 +36,7 @@
     "splash.png",
     "weather_plate.png"
   ],
-  "assetsHash": 1706595928,
+  "assetsHash": 3682708743,
   "apps": {
     "clock": true,
     "flight": true,

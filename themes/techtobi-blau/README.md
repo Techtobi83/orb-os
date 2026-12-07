@@ -5,6 +5,9 @@ and copper: the same dial, hands, fonts and chime, recoloured. Whites, greys and
 accents (the second hand's tip, the balance's pinion) are left as they are, as on a
 blue-dialled watch.
 
+At night it wears the Tagesring's Himmelsuhr (see [`themes/techtobi`](../techtobi/README.md)),
+through the same recolouring: the lume stays green-white, the dimmed metal keeps this colour.
+
 Needs firmware 2.37.1 or later for the parts the firmware draws by itself to be blue: the
 clock's day ring, its sunrise and sunset times, the sun marker and the date digit
 (`clock_style.json`: `"dayRingColor"`, `"dateDE": { "color" }`), and the MeshCore and

@@ -6,6 +6,17 @@ than in Orb Studio, because it uses firmware features Studio has no controls for
 - `clock_style.json`: `"dayRing"`, `"dateDE"` and `"swing1"` (firmware 2.22.3 or later).
 - `weather_style.json`: a `{city}` text slot.
 
+## At night: the Himmelsuhr
+
+From sunset to sunrise (night pictures, firmware 2.42.0; the hands and the balance wheel are
+kept in flash from 2.44.0) the dial opens onto the northern sky as seen from Germany: real
+stars in their real places, the Plough, the Little Bear, Cassiopeia, Cepheus and Draco, a band
+of the Milky Way, with the Pole Star at the centre, so the hands turn about the one star that
+stands still. Indices, the bars at 12 and the hands carry green-white lume; the balance wheel
+swings on, dimmed; the window and the date stay. One night plate serves both languages, so it
+says only CHRONOMETER. Drawn by [`tools/theme_tagesring_night.py`](../../tools/theme_tagesring_night.py)
+(`clock_plate_n.png`, `clock_hand_*_n.png`, `clock_static1_n.png`).
+
 A Studio push of another theme leaves this folder alone. Re-pushing *this* theme from Studio
 is not possible, since Studio never had it.
 
