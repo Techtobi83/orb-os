@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "Funk Hell",
+  "name": "Apfelfunk",
   "author": "TechTobi",
   "license": "CC0 1.0",
   "assets": [
@@ -9,6 +9,7 @@
     "clock_hand_minute.png",
     "clock_hand_second.png",
     "clock_plate.png",
+    "clock_plate_n.png",
     "clock_shadow_hour.png",
     "clock_shadow_minute.png",
     "clock_shadow_second.png",
@@ -32,16 +33,22 @@
     "font_settings_sel.bin",
     "font_weather1.bin",
     "forecast_plate.png",
+    "forecast_plate_n.png",
     "livecam_plate.png",
+    "livecam_plate_n.png",
     "menu_plate.png",
+    "menu_plate_n.png",
     "radar_blip.png",
     "radar_plate.png",
+    "radar_plate_n.png",
     "radar_rings.png",
     "settings_plate.png",
+    "settings_plate_n.png",
     "splash.png",
-    "weather_plate.png"
+    "weather_plate.png",
+    "weather_plate_n.png"
   ],
-  "assetsHash": 3679965255,
+  "assetsHash": 1753678308,
   "apps": {
     "clock": true,
     "flight": true,

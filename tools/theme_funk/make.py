@@ -1,8 +1,9 @@
-"""Funk Hell and Funk Dunkel: an iOS-style glass theme in red, black and white.
+"""Apfelfunk: an iOS-style glass theme in red, black and white, with a night face.
 
     python tools/theme_funk/make.py
 
-Writes themes/funk-hell/ and themes/funk-dunkel/ from nothing but this script, the repo and
+Writes themes/funk-hell/ (display name "Apfelfunk"; the folder keeps its old name, so an Orb
+that has Funk Hell installs this over it) from nothing but this script, the repo and
 the Inter typeface (downloaded from google/fonts into fonts/, SIL OFL 1.1). A special edition
 in the colours of a podcast the owner likes; no wordmark or logo of anyone's is drawn, only
 the colours and a radio-wave motif (a dot and three arcs).
@@ -12,6 +13,12 @@ numerals, a minute track, Apple-style hands (a thin neck, then a rounded bar) an
 second hand; the date sits in a glass capsule and is written by the firmware (font_date.bin
 and dateDE.wdColor, firmware 2.40.0). The Forecast page keeps dark glass in both variants,
 because the firmware draws its text light.
+
+Until 2.44.0 this was two themes, Funk Hell and Funk Dunkel. Merged (owner, 2026-12-07): the
+light theme by day, and from sunset night pictures (<name>_n.png, firmware 2.42.0). The text
+stays dark, because the firmware swaps pictures and not colours at night, so the night glass
+stays light: a cool, silvery frost in front of a night sky, deep blue with dimmed crimson and a
+little violet, where by day it is soft red light on white.
 """
 import json, math, os, shutil, subprocess, sys, urllib.request
 import numpy as np
@@ -43,21 +50,26 @@ def font(px, wt):
 
 
 class V:
-    """One variant's palette."""
-    def __init__(self, dark):
-        self.dark = dark
+    """One variant's palette. night: the night pictures of the light theme (same ink)."""
+    def __init__(self, dark, night=False):
+        self.dark, self.night = dark, night
         self.ink = (245, 245, 247) if dark else (18, 18, 20)
         self.mute = (150, 148, 152) if dark else (112, 110, 114)
         self.slug = 'funk-dunkel' if dark else 'funk-hell'
-        self.name = 'Funk Dunkel' if dark else 'Funk Hell'
+        self.name = 'Funk Dunkel' if dark else 'Apfelfunk'
 
 
 # ------------------------------------------------------------------------- materials
-def wallpaper(dark, seed=0):
-    """Soft red light on white, or glowing red on near-black, like an iOS wallpaper."""
+NIGHT_BLOBS = [(0.16, 0.12, 0.46, (150, 6, 24), 0.85), (0.95, 0.88, 0.52, (58, 18, 96), 0.8),
+               (0.86, 0.12, 0.26, (210, 40, 52), 0.35), (0.08, 0.95, 0.32, (28, 40, 110), 0.6)]
+
+
+def wallpaper(dark, seed=0, night=False):
+    """Soft red light on white, or glowing red on near-black, like an iOS wallpaper; at night a
+    deep blue sky with the red dimmed to crimson and a violet glow opposite."""
     u, v = xx / N, yy / N
-    img = np.ones((N, N, 3), np.float32) * np.array((14, 12, 14) if dark else (246, 244, 244), np.float32)
-    blobs = ([(0.15, 0.10, 0.45, (200, 6, 18), 0.9), (0.95, 0.90, 0.50, (110, 0, 14), 0.9),
+    img = np.ones((N, N, 3), np.float32) * np.array((10, 12, 24) if night else (14, 12, 14) if dark else (246, 244, 244), np.float32)
+    blobs = NIGHT_BLOBS if night else ([(0.15, 0.10, 0.45, (200, 6, 18), 0.9), (0.95, 0.90, 0.50, (110, 0, 14), 0.9),
               (0.85, 0.15, 0.28, (255, 70, 60), 0.35)] if dark else
              [(0.18, 0.12, 0.42, RED, 0.95), (0.95, 0.85, 0.48, (150, 0, 20), 0.85),
               (0.88, 0.10, 0.30, (255, 90, 70), 0.55), (0.10, 0.95, 0.30, (255, 140, 120), 0.35)])
@@ -67,14 +79,15 @@ def wallpaper(dark, seed=0):
     return img
 
 
-def glass(dark, R, wall=None, tint_a=None):
-    """The wallpaper with a frosted glass disc of radius R (466-px units) laid on it."""
-    wall = wallpaper(dark) if wall is None else wall
+def glass(dark, R, wall=None, tint_a=None, night=False):
+    """The wallpaper with a frosted glass disc of radius R (466-px units) laid on it. At night
+    (light theme only) the frost is a cool silver, light enough for the same dark text."""
+    wall = wallpaper(dark, night=night) if wall is None else wall
     R = R * S
     wim = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8))
     frost = np.asarray(wim.filter(ImageFilter.GaussianBlur(26 * S))).astype(np.float32)
-    tint, ta = ((28, 26, 30), 0.55) if dark else ((255, 255, 255), 0.58)
-    if tint_a is not None: ta = tint_a
+    tint, ta = ((28, 26, 30), 0.55) if dark else ((222, 224, 234), 0.80) if night else ((255, 255, 255), 0.58)
+    if tint_a is not None: ta = tint_a + (0.14 if night else 0)
     frost = frost * (1 - ta) + np.array(tint, np.float32) * ta
     inside = np.clip((R - RR) / (1.2 * S), 0, 1)
     sheen = np.clip(1 - np.hypot(xx - C * 0.62, yy - C * 0.45) / (R * 1.25), 0, 1) ** 2
@@ -86,7 +99,7 @@ def glass(dark, R, wall=None, tint_a=None):
     out = wall * (1 - 0.28 * sh[..., None] * (1 - inside[..., None]))
     out = out * (1 - inside[..., None]) + frost * inside[..., None]
     rim = np.exp(-((RR - R) / (1.1 * S)) ** 2) * (0.8 + 0.25 * np.clip((C - yy) / R, -1, 1))
-    out = out + (255 - out) * (rim * (0.45 if dark else 0.85))[..., None]
+    out = out + (255 - out) * (rim * (0.45 if dark else 0.5 if night else 0.85))[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).convert('RGBA')
 
 
@@ -123,7 +136,7 @@ DATE_X, DATE_Y = round(233 + 69 * K), 233
 
 
 def clock_plate(v):
-    im = glass(v.dark, R_DIAL); d = ImageDraw.Draw(im)
+    im = glass(v.dark, R_DIAL, night=v.night); d = ImageDraw.Draw(im)
     for m in range(60):
         a = math.radians(m * 6 - 90); hr = m % 5 == 0
         r1, r2 = (186 if hr else 188) * K * S, (170 if hr else 176) * K * S
@@ -164,11 +177,11 @@ def hand_sprite(v, kind):
 
 
 def menu_plate(v):
-    return final(glass(v.dark, 214))
+    return final(glass(v.dark, 214, night=v.night))
 
 
 def radar_plate(v):
-    return final(glass(v.dark, 214, tint_a=0.66 if not v.dark else 0.62))
+    return final(glass(v.dark, 214, tint_a=0.66 if not v.dark else 0.62, night=v.night))
 
 
 def radar_rings(v):
@@ -198,7 +211,7 @@ def splash(v):
 def forecast_plate(v):
     """Dark glass in both variants: the Forecast page's text is light in the firmware. The
     day ring runs at r 209..219, in a soft groove."""
-    im = glass(True, 222, wall=wallpaper(True), tint_a=0.72)
+    im = glass(True, 222, wall=wallpaper(True, night=v.night), tint_a=0.72)
     a = np.asarray(im).astype(np.float32)
     groove = np.exp(-((RR - 214 * S) / (7 * S)) ** 2) * (RR < 222 * S)
     a[..., :3] *= (1 - 0.35 * groove)[..., None]
@@ -265,6 +278,11 @@ def build(v, fontdir):
     art = {'clock_plate': clock_plate(v), 'menu_plate': menu_plate(v), 'settings_plate': menu_plate(v),
            'radar_plate': radar_plate(v), 'weather_plate': radar_plate(v), 'radar_rings': radar_rings(v),
            'splash': splash(v), 'forecast_plate': forecast_plate(v), 'livecam_plate': livecam_plate(v)}
+    if not v.dark:                                       # the night face (2.44.0)
+        n = V(False, night=True)
+        art.update({'clock_plate_n': clock_plate(n), 'menu_plate_n': menu_plate(n), 'settings_plate_n': menu_plate(n),
+                    'radar_plate_n': radar_plate(n), 'weather_plate_n': radar_plate(n),
+                    'forecast_plate_n': forecast_plate(n), 'livecam_plate_n': livecam_plate(n)})
     for k, im in art.items(): im.save(os.path.join(DST, k + '.png'), optimize=True)
     js = lambda n: json.load(open(os.path.join(DST, n), encoding='utf-8'))
     def save(n, o): json.dump(o, open(os.path.join(DST, n), 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
@@ -329,7 +347,8 @@ def build(v, fontdir):
     t = json.load(open(os.path.join(SRC, 'theme.json'), encoding='utf-8'))
     t['name'] = v.name
     assets = [a for a in t['assets'] if a not in ('clock_plate_de.png', 'clock_static1.png') and os.path.exists(os.path.join(DST, a))]
-    for a in ['forecast_plate.png'] + [f for f in os.listdir(fontdir)]:
+    nights = [k + '.png' for k in art if k.endswith('_n')]
+    for a in ['forecast_plate.png'] + nights + [f for f in os.listdir(fontdir)]:
         if a not in assets: assets.append(a)
     t['assets'] = sorted(assets)
     t['assetsHash'] = fnv(DST, t['assets'])
@@ -344,5 +363,4 @@ if __name__ == '__main__':
     if not os.path.exists(INTER):
         print('download Inter'); urllib.request.urlretrieve(INTER_URL, INTER)
     fd = make_fonts()
-    for dark in (False, True):
-        build(V(dark), fd)
+    build(V(False), fd)          # Funk Dunkel is gone (2026-12-07): its place is the night face
