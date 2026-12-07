@@ -12,6 +12,8 @@ Steps, in order (any subset by name):
     globe   globe.py: the antique globe for the Satellites and Earth pages
     fonts   the LVGL .bin fonts (tools/gen_lv_font.py)
     build   build_theme.py: assemble themes/rustyiron/ and its theme.json
+    night   night.py: the night dial (fire behind the gears, 32 pictures) and the night hands,
+            added to theme.json (firmware 2.44.1)
 
 Renders go to out/, which git ignores. Needs numpy and Pillow (the PlatformIO Python has both).
 """
@@ -84,6 +86,7 @@ STEPS = {
     'globe': lambda: run('globe.py', os.path.join(REPO, 'assets', 'earth', 'day.jpg'), os.path.join(OUT, 'rest', 'globe.jpg')),
     'fonts': fonts,
     'build': lambda: run('build_theme.py'),
+    'night': lambda: run('night.py'),
 }
 
 if __name__ == '__main__':

@@ -23,7 +23,7 @@ THEMES = [   # folder, title, line
     ('techtobi-petrol', 'Tagesring Petrol', 'The same watch in deep petrol'),
     ('techtobi-weinrot', 'Tagesring Weinrot', 'The same watch in wine red'),
     ('advent', 'Adventsring', 'Fir green and snow; aircraft fly as reindeer and sleighs; Christmas Eve at night'),
-    ('rustyiron', 'RustyIron', 'Rusty works clock on tread plate; vintage aircraft on an old chart'),
+    ('rustyiron', 'RustyIron', 'Rusty works clock on tread plate; vintage aircraft on an old chart; a fire behind the gears at night'),
     ('funk-hell', 'Apfelfunk', 'Frosted glass over soft red light, in the style of iOS; silver glass under a night sky from sunset'),
     ('sauerland', 'Sauerland', 'Slate, Fachwerk and the thousand hills; a night dial from sunset'),
     ('lueneburg', 'Lüneburg', 'Gothic brick, salt and the Stintmarkt by the Ilmenau; a night dial from sunset'),

@@ -55,7 +55,7 @@ them can be taken or left on its own.
 
 - [At a glance](#at-a-glance)
 - [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice
-- [Themes](#-themes): ten to choose from, eight with a night dial
+- [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
 - [Settings on the Orb](#-settings-on-the-orb) and [getting around](#getting-around)
@@ -85,7 +85,8 @@ Analogue hands over the theme's own dial: a 24-hour day ring with sunrise and su
 and date window, hand shadows, a balance wheel or gear train that moves, and a chime on the hour
 if you want one. **Themes with a night dial** change to their night picture at sunset and back
 at sunrise (2.42), taken from the forecast for your location: lit windows, stars, a blinking
-light, the northern sky behind the Tagesring's hands, Santa's sleigh over a snowed-in village. The seconds can be a hand or a glint running round the ring.
+light, the northern sky behind the Tagesring's hands, Santa's sleigh over a snowed-in village, a fire
+behind RustyIron's gears. The seconds can be a hand or a glint running round the ring.
 
 <p align="center"><img src="docs/img/night-dials.jpg" width="900" alt="Day and night dials of six themes: Tagesring (by night the northern sky with the Pole Star at the centre and green lume on indices and hands), Adventsring (by night Santa's sleigh with Rudolph across the stars over a snowed-in village), Apfelfunk (by night silver glass in front of a deep blue night sky), Sauerland (hills and the Astenturm at dawn, then stars, lit windows and the tower light), Lüneburg (brick gables and the Old Crane mirrored in the Ilmenau, then lamps and windows on the water) and Rheintal (the Drachenfels and the Siebengebirge across the Rhine, then the floodlit Drachenburg and lights on the river)"></p>
 
@@ -194,7 +195,7 @@ menus, the Forecast, the globe, the fonts and colours. Ten are made for this for
 folder under [`themes/`](themes/) and each drawn by a script in [`tools/`](tools/), so any of
 them can be rebuilt or changed.
 
-<p align="center"><img src="docs/img/themes-overview.jpg" width="900" alt="Overview of the ten themes, three screens each (clock, flight radar, splash) and a fourth, the clock at night, for the eight themes with a night dial: Tagesring in orange, blue, petrol and wine red, at night the northern sky with green lume; the green Adventsring with reindeer on the radar, at night Santa's sleigh over a snowed-in village; RustyIron with a rusty clock on tread plate; Apfelfunk with frosted glass over red light, at night silver glass before a night sky; Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau and Rheintal with the Drachenfels across the Rhine, each at night under stars with lit windows"></p>
+<p align="center"><img src="docs/img/themes-overview.jpg" width="900" alt="Overview of the ten themes, three screens each (clock, flight radar, splash) and a fourth, the clock at night, for the nine themes with a night dial: Tagesring in orange, blue, petrol and wine red, at night the northern sky with green lume; the green Adventsring with reindeer on the radar, at night Santa's sleigh over a snowed-in village; RustyIron with a rusty clock on tread plate, at night a fire burning behind the gears and the bezel glowing; Apfelfunk with frosted glass over red light, at night silver glass before a night sky; Sauerland with slate and hills, Lüneburg with brick gables over the Ilmenau and Rheintal with the Drachenfels across the Rhine, each at night under stars with lit windows"></p>
 <p align="center"><sub>Rendered from each theme's own art and style files by <code>tools/theme_overview.py</code>; the bezel, the time and the aircraft positions are staged.</sub></p>
 
 | Theme | What it looks like | Night dial |
@@ -202,7 +203,7 @@ them can be rebuilt or changed.
 | **Tagesring** ([`techtobi`](themes/techtobi/)) | The chronometer: brass and orange, a 24-hour day ring, a swinging balance wheel at 9, an Iron Orbit start screen | 🌙 the northern sky, the Pole Star at the centre, lume |
 | **Tagesring Blau / Petrol / Weinrot** | The same watch in midnight blue, deep petrol and wine red with gold | 🌙 the same sky |
 | **Adventsring** ([`advent`](themes/advent/)) | Fir green and snow, a gold star, holly; aircraft fly as reindeer, Santa's sleigh and Rudolph | 🌙 Christmas Eve: the sleigh over a snowed-in village |
-| **RustyIron** ([`rustyiron`](themes/rustyiron/)) | A rusty works clock on tread plate with a turning gear train, vintage aircraft on an old chart, an antique globe | |
+| **RustyIron** ([`rustyiron`](themes/rustyiron/)) | A rusty works clock on tread plate with a turning gear train, vintage aircraft on an old chart, an antique globe | 🌙 a fire behind the gears, a glowing bezel, the seconds dial lit from behind (2.44.1) |
 | **Apfelfunk** ([`funk-hell`](themes/funk-hell/)) | Frosted glass over soft red light in the style of iOS (until 2.44 Funk Hell and Funk Dunkel) | 🌙 silver glass before a night sky, on every screen |
 | **Sauerland** ([`sauerland`](themes/sauerland/)) | The hills at dawn in a ring of fish-scale slate, the Astenturm, Fachwerk and heather; dark hiking maps | 🌙 tower light blinks |
 | **Lüneburg** ([`lueneburg`](themes/lueneburg/)) | The Stintmarkt's brick gables and the Old Crane mirrored in the Ilmenau, a ring of Gothic brick with salt crystals | 🌙 |
@@ -371,6 +372,8 @@ script like the ones in [`tools/`](tools/). What this fork adds to Zion's theme 
   alone. Keep names within 23 characters to stay in the flash cache. From 2.44 the Flight
   Tracker and Settings take night pictures too, and `"dayRingNightOpa"` (0-255) in
   `clock_style.json` dims the day ring at night so it does not outshine a night dial.
+  `theme.json` may list up to 128 files from 2.44.1 (64 before); over the limit the list is
+  dropped and no night picture is ever shown.
 - `livecam_plate.png` + `livecam_style.json` (`frameR`): the Livestream inside the theme's frame.
 - `<asset>_de.png`: a German version of any picture, chosen by Settings → Language.
 - `radar_blip_light/small/large/heavy/heli.png` with `"blipClassImages": true`: a picture per

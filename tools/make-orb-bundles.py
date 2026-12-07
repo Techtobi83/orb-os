@@ -37,7 +37,7 @@ DE = {
     'techtobi-petrol': 'Dieselbe Uhr in tiefem Petrol',
     'techtobi-weinrot': 'Dieselbe Uhr in Weinrot',
     'advent': 'Tannengrün und Schnee, Flugzeuge fliegen als Rentiere und Schlitten; nachts Heiligabend mit dem Schlitten über dem Dorf',
-    'rustyiron': 'Rostige Werksuhr auf Riffelblech, alte Flugzeuge auf alter Karte',
+    'rustyiron': 'Rostige Werksuhr auf Riffelblech, alte Flugzeuge auf alter Karte; nachts brennt ein Feuer hinter den Zahnrädern',
     'funk-hell': 'Mattglas über weichem rotem Licht, im Stil von iOS; ab Sonnenuntergang Silberglas vor dem Nachthimmel',
     'sauerland': 'Schiefer, Fachwerk und die tausend Berge; ab Sonnenuntergang ein Nachtzifferblatt',
     'lueneburg': 'Backsteingotik, Salz und der Stintmarkt an der Ilmenau; ab Sonnenuntergang ein Nachtzifferblatt',
