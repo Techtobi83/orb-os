@@ -4624,16 +4624,21 @@ void setup() {
     // so the radar keeps animating while you configure WiFi from your phone.
     g_wm.setConfigPortalBlocking(false);
     g_wm.setTitle("The Orb OS");
-    // light phosphor-green theme for the captive portal (small CSS, injected into <head>)
+    // The captive portal wears the web interface's light look (WEB_CSS's colours), so the
+    // first page a new owner sees matches theorb.local. Injected after WiFiManager's own
+    // stylesheet, so these rules win; its signal icons stay as they are.
     g_wm.setCustomHeadElement(
         "<style>"
-        "body{background:#06100a;color:#cdd6d1;font-family:system-ui,sans-serif}"
-        "h1,h2,h3{color:#1dff86}"
-        "button,input[type=submit],.btn{background:#1dff86!important;color:#04140b!important;"
-        "border:0!important;border-radius:8px!important;font-weight:700}"
-        "input,select{background:#0c1a12!important;color:#eafff3!important;"
-        "border:1px solid #2a4a39!important;border-radius:8px!important}"
-        "a{color:#1dff86}.q{filter:hue-rotate(90deg)}"
+        "body{background:#f5f5f4;color:#2a2622;font-family:system-ui,-apple-system,sans-serif;line-height:1.5}"
+        "h1,h2,h3{color:#2a2622;font-family:system-ui,-apple-system,sans-serif;letter-spacing:-.01em}"
+        "button,input[type=submit],input[type=button],.btn{background:#a65e3f!important;color:#fff!important;"
+        "border:0!important;border-radius:9px!important;font-weight:600;font-family:system-ui,sans-serif}"
+        "button.D{background:#b0452e!important}"
+        "input,select{background:#fff!important;color:#2a2622!important;"
+        "border:1px solid #d0d0cf!important;border-radius:9px!important}"
+        "input[type=radio],input[type=checkbox]{accent-color:#a65e3f}"
+        "a{color:#a65e3f}a:hover{color:#a65e3f}label{color:#7a7570}"
+        ".msg{background:#fff;border-color:#e0e0df;border-radius:9px}.msg.P{border-left-color:#a65e3f}.msg.P h4{color:#a65e3f}"
         "</style>");
     // After the portal saves new credentials, reboot for a clean start: WiFiManager's
     // own port-80 server (and mDNS) don't cleanly hand over to our web server / STA
