@@ -2661,6 +2661,7 @@ static const char ROOT_HEAD[] PROGMEM =
     "a.b{display:block;padding:12px 14px;border:1px solid #e0e0df;border-radius:10px;color:#2a2622;text-decoration:none;margin-top:8px;font-weight:500}"
     "a.b span{float:right;color:#7a7570;font-weight:400}a.b span.off{color:#b0452e}"
     "a.b:hover{border-color:#a65e3f;color:#a65e3f}small{color:#7a7570;display:block;margin-top:14px;line-height:1.5}"
+    "ul.h{margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.5}ul.h li{margin:7px 0}"
     "</style></head><body>";
 
 // The look of every settings page (2.45.0): the start page's, light. The pages were dark
@@ -2758,6 +2759,25 @@ static void handleRoot() {
 #if ORB_OTA_ENABLED
     root_link("/update", de ? "Firmware &uuml;ber WLAN aufspielen" : "Update the firmware over WiFi");
 #endif
+    // How to work the Orb, in a few lines (2.45.0): the gestures are not obvious from the
+    // device, and this is the page an owner opens first.
+    g_web.sendContent(de
+        ? "</div><h2>Bedienung</h2><div class=card><ul class=h>"
+          "<li><b>Wischen</b> nach links oder rechts auf dem Glas: zur n&auml;chsten App.</li>"
+          "<li><b>App-Men&uuml;:</b> den Knopf kurz hin und her drehen, oder auf der oberen H&auml;lfte des Glases "
+          "nach unten ziehen. Drehen w&auml;hlt die App, Dr&uuml;cken &ouml;ffnet sie, nach ein paar Sekunden &ouml;ffnet sie sich von selbst.</li>"
+          "<li><b>Einstellungen</b> stehen am Ende des App-Men&uuml;s. Drehen w&auml;hlt, Dr&uuml;cken &ouml;ffnet, "
+          "&bdquo;Zur&uuml;ck&ldquo; verl&auml;sst sie.</li>"
+          "<li><b>In einer App</b> macht der Knopf, was sie anbietet: die Erde drehen, Satelliten oder MeshCore-Nachbarn durchbl&auml;ttern.</li>"
+          "<li><b>Antippen:</b> ein Flugzeug zeigt seine Karte, leerer Himmel schlie&szlig;t sie. Den Podcast-Hinweis schlie&szlig;t "
+          "OK oder ein Druck auf den Knopf.</li></ul>"
+        : "</div><h2>How to use it</h2><div class=card><ul class=h>"
+          "<li><b>Swipe</b> left or right on the glass: the next app.</li>"
+          "<li><b>App menu:</b> turn the knob briefly back and forth, or pull down on the upper half of the glass. "
+          "Turn to choose an app, push to open it; after a few seconds it opens by itself.</li>"
+          "<li><b>Settings</b> are at the end of the app menu. Turn to choose, push to open, &ldquo;Back&rdquo; to leave.</li>"
+          "<li><b>Inside an app</b> the knob does what the app offers: spin the Earth, step through the satellites or MeshCore neighbours.</li>"
+          "<li><b>Tap</b> an aircraft for its card, empty sky to close it. The podcast notice closes with OK or a push of the knob.</li></ul>");
     g_web.sendContent(de ? "</div><small>Alles andere stellst du am Orb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
                            "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
                            "das Theme.</small></body></html>"
