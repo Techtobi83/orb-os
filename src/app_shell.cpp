@@ -30,7 +30,8 @@ namespace {
         bool          capture;
         app_action_t  onEnter;
         app_action_t  onExit;
-        bool          hidden;    // registered but skipped when cycling the menu
+        bool          hidden;    // registered but skipped when cycling the menu (the theme's say)
+        bool          off;       // switched off by the owner, Settings > Apps (2.45.0)
     };
 
     // Sized from the slot table, never by hand. It was a bare 8, and the ninth app (MeshCore,
@@ -255,7 +256,7 @@ namespace {
     int next_visible(int from, int dir) {
         for (int step = 1; step <= s_count; ++step) {
             const int idx = ((from + dir * step) % s_count + s_count) % s_count;
-            if (!s_apps[idx].hidden) return idx;
+            if (!s_apps[idx].hidden && !s_apps[idx].off) return idx;
         }
         return from;
     }
@@ -308,6 +309,7 @@ void app_shell::add(lv_obj_t *screen, const char *name,
         s_apps[s_count].onEnter = onEnter;
         s_apps[s_count].onExit  = onExit;
         s_apps[s_count].hidden  = hidden;
+        s_apps[s_count].off     = false;
         s_count++;
     } else if (screen) {
         Serial.printf("[shell] NO ROOM FOR APP \"%s\": the table holds %d (MAX_APPS)\n", name ? name : "?", MAX_APPS);
@@ -426,7 +428,7 @@ void app_shell::begin() {
 
     lv_timer_create(browse_tick, 200, nullptr);   // watches for the 3s browse settle
 
-    if (s_count) load(0, false, true);
+    if (s_count) load(home(), false, true);
 }
 
 // First turn opens the switcher on the current app; further turns cycle apps.
@@ -516,5 +518,21 @@ int         app_shell::count() { return s_count; }
 int         app_shell::index() { return s_cur; }
 const char *app_shell::name()  { return s_count ? s_apps[s_cur].name : ""; }
 const char *app_shell::nameAt(int idx)  { return (idx >= 0 && idx < s_count) ? s_apps[idx].name : ""; }
-bool        app_shell::hiddenAt(int idx){ return (idx >= 0 && idx < s_count) ? s_apps[idx].hidden : true; }
+bool        app_shell::hiddenAt(int idx){ return (idx >= 0 && idx < s_count) ? (s_apps[idx].hidden || s_apps[idx].off) : true; }
 void        app_shell::setHidden(int idx, bool hidden) { if (idx >= 0 && idx < s_count) s_apps[idx].hidden = hidden; }
+
+bool app_shell::offAt(int idx) { return (idx >= 0 && idx < s_count) ? s_apps[idx].off : true; }
+
+int app_shell::home() {
+    for (int i = 0; i < s_count; ++i)
+        if (i != APP_SETTINGS && !s_apps[i].hidden && !s_apps[i].off) return i;
+    return APP_SETTINGS;
+}
+
+void app_shell::setOff(int idx, bool off) {
+    if (idx < 0 || idx >= s_count || idx == APP_SETTINGS) return;   // Settings is never switched off
+    s_apps[idx].off = off;
+    // Switched off while on screen (from the web page or over USB): leave it now, rather
+    // than keep showing an app the menu no longer offers.
+    if (off && s_entered && idx == s_cur) load(home(), false, true);
+}

@@ -204,6 +204,11 @@ void host_update_check_now() {}
 void host_mesh_set_shown(bool) {}
 void host_sats_set_shown(bool) {}
 void host_livestream_set_shown(bool) {}
+int  host_app_count() { return 0; }
+int  host_app_slot(int) { return -1; }
+bool host_app_listed(int) { return false; }
+bool host_app_on(int) { return true; }
+bool host_app_set_on(int, bool) { return true; }
 int host_get_night_mode() { return 0; }
 void host_set_night_mode(int) {}
 int host_get_night_from() { return 22; }

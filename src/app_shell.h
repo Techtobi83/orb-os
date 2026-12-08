@@ -143,4 +143,13 @@ namespace app_shell {
     // Hide or show an app while running (Settings > Livestream > Show app). It stays
     // registered, so no index moves; the menu, the swipe and Auto page simply pass it by.
     void        setHidden(int idx, bool hidden);
+    // The owner's switch, Settings > Apps and theorb.local (2.45.0). Separate from
+    // setHidden(), which is the theme's say: an app is skipped when either is set, and
+    // switching it back on cannot show an app the theme leaves out. Switching off the app
+    // on screen moves to home() at once.
+    void        setOff(int idx, bool off);
+    bool        offAt(int idx);
+    // Where the Orb starts: the first app neither hidden nor off, in menu order. The clock
+    // as long as it is on; Settings only if nothing else is left.
+    int         home();
 }

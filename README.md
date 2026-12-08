@@ -167,14 +167,14 @@ to step from neighbour to neighbour. The figures come from
 repeaters on their own, so yours needs no registration. Requests run every 12 hours, at most
 5 a day, and only while the page is open.
 
-**Off on a new Orb.** Switch it on under Settings → MeshCore → Show app and choose your node at
-`http://theorb.local/meshcore` (pasting the CoreScope link to it works too).
+**Off on a new Orb.** Switch it on under Settings → Apps (or on its page at
+`http://theorb.local/meshcore`) and choose your node there (pasting the CoreScope link to it works too).
 
 ### 📹 Livestream
 
 A network camera full screen, from a plain-HTTP MJPEG stream or JPEG snapshot URL (for example
 go2rtc's `/api/stream.mjpeg?src=NAME`), inside the theme's frame. **Off on a new Orb:** switch it
-on under Settings → Livestream → Show app and set the address at `http://theorb.local/livestream`.
+on under Settings → Apps and set the address at `http://theorb.local/livestream`, which has the switch too.
 See [Livestream in detail](#livestream-in-detail) for what streams work.
 
 ### 🎙 Podcast notice
@@ -258,8 +258,8 @@ flash; after that switching is instant for as long as it stays there.
 5. **Themes.** Back on the install page, **Designs aufspielen**: tick the themes you like and click
    **Aufspielen**, then choose one to wear. (Or later over WiFi, see [Themes](#-themes).)
 6. **Optional apps.** Livestream and MeshCore start switched off, because they need your camera
-   address or repeater first. Set those on the [web interface](#-the-web-interface) and switch the
-   apps on under Settings → Livestream / MeshCore → Show app.
+   address or repeater first. Set those on the [web interface](#-the-web-interface), where each
+   app's page has its on/off switch (or Settings → Apps on the Orb).
 
 That is it. Everything else, from night mode to the flight tracker's range, can be changed later
 on the Orb or in the browser.
@@ -304,21 +304,24 @@ Good to know:
 
 Open **`http://theorb.local`** in any browser on the same WiFi (if that name does not open, for
 example on some Android phones, use the Orb's IP address from your router's device list). Most of
-what is fiddly with a knob is a form here, and changes apply at once.
+what is fiddly with a knob is a form here, and changes apply at once. The pages follow the Orb's
+language (2.45), and the start page is ordered in three groups: **Apps**, **Design** and **The Orb**.
 
 <p align="center"><img src="docs/img/web-ui.jpg" width="760" alt="Three pages of the Orb's web interface: the start page with firmware, theme, address and update status and links to every page; the night mode page with mode, night from and night until; and the flight tracker page with a map to place the centre point, range, time zone, brightness, screen dimming, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trails, maximum aircraft, large text, rotation and units"></p>
 <p align="center"><sub>Example values; the location is Königswinter.</sub></p>
 
 | Page | What you set there |
 |---|---|
-| **`/`** start page | Firmware, theme being worn, address, whether an update is out; links to everything below |
+| **`/`** start page | Firmware, theme being worn, address, whether an update is out; every app with on/off, the Theme manager, and the Orb's own pages |
+| **`/app?s=…`** | An app's page: its on/off switch and what it does (Clock, Flight radar with a link to its settings, Weather radar, Forecast, Earth, Satellite manager) |
 | **`/legacy`** flight tracker and device | **Your location** (tap the map or drag the pin), range, time zone, brightness, when the screen dims, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trail length, most aircraft on screen, large text, screen rotation, units, volume, alerts (new aircraft, emergencies, proximity) with a test ping, and WiFi reset |
-| **`/install`** | Install a theme from an `.orb` file, wear or delete themes on the card |
+| **`/install`** Theme manager | Install a theme from an `.orb` file, wear or delete themes on the card |
+| **`/language`** | English or Deutsch, for the Orb and these pages (restarts the Orb) |
 | **`/night`** | Night mode: off, by the clock, or always, and the hours (2.43) |
 | **`/network`** | See the current WiFi, search for networks and move the Orb to another one. It tries the new one for up to 20 s and saves it only if it connected, otherwise it goes back by itself and says why |
-| **`/livestream`** | The camera address for the Livestream app |
-| **`/meshcore`** | Which MeshCore repeater the MeshCore app shows |
-| **`/podcast`** | The podcast feed for the new-episode notice, with a test button |
+| **`/livestream`** | The Livestream app: on/off and the camera address |
+| **`/meshcore`** | The MeshCore app: on/off and which repeater it shows |
+| **`/podcast`** Podcast info | The new-episode notice: on/off, the podcast feed, and a test button |
 | **`/updatecheck`** | Ask GitHub now whether there is a newer firmware, with the way to install it |
 | **`/health`** | A readout of memory, WiFi and uptime, for when something seems wrong |
 
@@ -328,14 +331,14 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 
 | Entry | What is in it |
 |---|---|
+| **Apps** | Every app on or off (2.45). An app that is off is not in the menu and rests: no downloads in the background, and with the Flight Tracker off no special alert. The Orb starts on the first app that is on, so with the Clock off it starts on the next one. One app always stays on |
 | **Display** | Screen timeout, Auto page (move to the next app after a quiet time), **Night mode** (off, by the clock, on) with **Night from / Night until** (push, turn to the hour, push), Brightness |
 | **Location** | Current location (from your internet address), Search city (type with the knob), Recent cities |
 | **Sound** | Radar sounds, Special alert, hourly chime and which one, Volume |
 | **Units** | Auto, metric or imperial for the weather apps |
 | **Range** | The flight tracker's range |
-| **Livestream** | The camera URL (typed with the knob) and Show app |
-| **Satellites** | Show app (hiding it also stops the orbit download) |
-| **MeshCore** | Show app, and where the node is set |
+| **Livestream** | The camera URL (typed with the knob) |
+| **MeshCore** | Where the node is set |
 | **Podcast notice** | On or off; the feed is set in the browser |
 | **WiFi** | Scan and join a network; remembers the last three and moves to the strongest in range |
 | **Theme** | The themes on the card |

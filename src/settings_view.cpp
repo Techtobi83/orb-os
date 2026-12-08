@@ -95,6 +95,12 @@ extern void host_podcast_set_enabled(bool on);
 extern void host_update_lines(char *state, size_t n, char *how, size_t m);   // Settings > Check for update
 extern void host_update_check_now();
 extern void host_mesh_set_shown(bool on);
+// Settings > Apps (main.cpp): every app on or off, through one switch.
+extern int  host_app_count();
+extern int  host_app_slot(int i);
+extern bool host_app_listed(int slot);
+extern bool host_app_on(int slot);
+extern bool host_app_set_on(int slot, bool on);   // false: it would leave no app on
 
 namespace {
     // MODE_LOCATION is a 4-item menu (current / search / recent / back); MODE_RECENT is
@@ -102,7 +108,7 @@ namespace {
     enum Mode { MODE_MENU, MODE_DISPLAY, MODE_BRIGHT, MODE_LOCATION, MODE_RECENT, MODE_SEARCH, MODE_SOUND, MODE_VOLUME, MODE_ABOUT,
                 MODE_WIFI_LIST, MODE_WIFI_PASSWORD, MODE_WIFI_STATUS, MODE_RESET_CONFIRM, MODE_UNITS, MODE_CHIME_SELECT,
                 MODE_THEME_SELECT, MODE_THEME_NOTICE, MODE_DESIGN_SELECT, MODE_DESIGN_NOTICE, MODE_RANGE,
-                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_SATS, MODE_MESH, MODE_PODCAST, MODE_UPDATE };
+                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_APPS, MODE_MESH, MODE_PODCAST, MODE_UPDATE };
 
     // --- main settings menu ---
     // ITEM_RANGE was added when touch (and with it the on-screen zoom button) was
@@ -110,19 +116,22 @@ namespace {
     // "default selection", so an older theme may now open Settings on a neighbouring
     // item. Cosmetic only, and DEFAULT_SEL below still clamps anything out of range.
     // ITEM_STREAM (the Livestream app's camera URL) was inserted after Range the same way,
-    // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch) after Livestream, and ITEM_MESH after that,
+    // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch, now ITEM_APPS) after Livestream, and ITEM_MESH after that,
     // and ITEM_PODCAST (where the podcast notice is set, which is in a browser) after MeshCore.
     // ITEM_UPDATE (2.38.0, is there a newer firmware) before About.
-    enum { ITEM_DISPLAY = 0, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_SATS, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Location", "Sound", "Units", "Range", "Livestream", "Satellites", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "Satelliten", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
+    // ITEM_APPS (2.45.0, every app on or off) took the Satellites row's place in the count and
+    // moved up after Display, so a theme's default selection past Display moves by at most one.
+    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
-    // Settings > Livestream: the URL, whether the app shows in the menu, Back.
-    enum { STR_URL = 0, STR_SHOW, STR_BACK, STR_COUNT };
-    enum { SAT_SHOW = 0, SAT_BACK, SAT_COUNT };      // Settings > Satellites
-    enum { MSH_SHOW = 0, MSH_BACK, MSH_COUNT };      // Settings > MeshCore
+    // Settings > Livestream: the URL and Back. Whether the app is on is Settings > Apps.
+    enum { STR_URL = 0, STR_BACK, STR_COUNT };
+    // Settings > Apps: one row per app this build carries and the theme shows, then Back.
+    constexpr int APPS_ROWS_MAX = app_shell::APP_COUNT + 1;
+    enum { MSH_BACK = 0, MSH_COUNT };                // Settings > MeshCore: where the node is set
     enum { PCN_SHOW = 0, PCN_BACK, PCN_COUNT };      // Settings > Podcast notice: on/off, and where it is set
     enum { UPD_CHECK = 0, UPD_BACK, UPD_COUNT };     // Settings > Check for update: ask now, and where to install
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
@@ -420,10 +429,13 @@ namespace {
     lv_obj_t *s_strHl     = nullptr;
     lv_obj_t *s_strItems[STR_COUNT] = { nullptr };
     int       s_strSel    = 0;
-    lv_obj_t *s_satPage   = nullptr;         // Settings > Satellites
+    lv_obj_t *s_satPage   = nullptr;         // Settings > Apps (was Settings > Satellites)
     lv_obj_t *s_satHl     = nullptr;
-    lv_obj_t *s_satItems[SAT_COUNT] = { nullptr };
+    lv_obj_t *s_satItems[APPS_ROWS_MAX] = { nullptr };
+    lv_obj_t *s_satNote   = nullptr;         // "at least one app stays on"
     int       s_satSel    = 0;
+    int       s_appSlots[APPS_ROWS_MAX];
+    int       s_appRows   = 0;               // apps listed; Back is row s_appRows
     lv_obj_t *s_mshPage   = nullptr;         // Settings > MeshCore
     lv_obj_t *s_mshHl     = nullptr;
     lv_obj_t *s_mshItems[MSH_COUNT] = { nullptr };
@@ -904,22 +916,28 @@ namespace {
     }
 
     void refresh_stream_menu() {
-        char b[40];
         lv_label_set_text(s_strItems[STR_URL], tr("Stream URL", "Stream-URL"));
-        snprintf(b, sizeof(b), tr("Show app   %s", "App anzeigen   %s"),
-                 host_livestream_shown() ? tr("ON", "AN") : tr("OFF", "AUS"));
-        lv_label_set_text(s_strItems[STR_SHOW], b);
         lv_label_set_text(s_strItems[STR_BACK], tr("Back", "Zurück"));
         wheel_layout(s_strItems, STR_COUNT, s_strSel, s_strHl);
     }
 
-    void refresh_sats_menu() {
-        char b[40];
-        snprintf(b, sizeof(b), tr("Show app   %s", "App anzeigen   %s"),
-                 host_sats_shown() ? tr("ON", "AN") : tr("OFF", "AUS"));
-        lv_label_set_text(s_satItems[SAT_SHOW], b);
-        lv_label_set_text(s_satItems[SAT_BACK], tr("Back", "Zurück"));
-        wheel_layout(s_satItems, SAT_COUNT, s_satSel, s_satHl);
+    void refresh_apps_menu() {
+        s_appRows = 0;
+        for (int i = 0; i < host_app_count() && s_appRows < APPS_ROWS_MAX - 1; ++i) {
+            const int slot = host_app_slot(i);
+            if (host_app_listed(slot)) s_appSlots[s_appRows++] = slot;
+        }
+        char b[48];
+        for (int r = 0; r < s_appRows; ++r) {
+            snprintf(b, sizeof(b), "%s   %s", app_shell::nameAt(s_appSlots[r]),
+                     host_app_on(s_appSlots[r]) ? tr("ON", "AN") : tr("OFF", "AUS"));
+            lv_label_set_text(s_satItems[r], b);
+        }
+        lv_label_set_text(s_satItems[s_appRows], tr("Back", "Zurück"));
+        for (int r = s_appRows + 1; r < APPS_ROWS_MAX; ++r) lv_label_set_text(s_satItems[r], "");
+        if (s_satSel > s_appRows) s_satSel = s_appRows;
+        lv_obj_set_style_text_color(s_satNote, lv_color_hex(chrome().itemColor), 0);
+        wheel_layout(s_satItems, s_appRows + 1, s_satSel, s_satHl);
     }
 
     void refresh_mesh_menu() {
@@ -929,10 +947,6 @@ namespace {
         const lv_color_t c = lv_color_hex(chrome().itemColor);
         lv_obj_set_style_text_color(s_mshState, c, 0);
         lv_obj_set_style_text_color(s_mshHow, c, 0);
-        char b[40];
-        snprintf(b, sizeof(b), tr("Show app   %s", "App anzeigen   %s"),
-                 host_mesh_shown() ? tr("ON", "AN") : tr("OFF", "AUS"));
-        lv_label_set_text(s_mshItems[MSH_SHOW], b);
         lv_label_set_text(s_mshItems[MSH_BACK], tr("Back", "Zurück"));
         wheel_layout(s_mshItems, MSH_COUNT, s_mshSel, s_mshHl);
     }
@@ -1210,7 +1224,7 @@ namespace {
         else if (m == MODE_UNITS)    { lv_obj_clear_flag(s_unitsPage, LV_OBJ_FLAG_HIDDEN); refresh_units(); }
         else if (m == MODE_LANGUAGE) { lv_obj_clear_flag(s_langPage, LV_OBJ_FLAG_HIDDEN); refresh_language(); }
         else if (m == MODE_STREAM)   { lv_obj_clear_flag(s_strPage, LV_OBJ_FLAG_HIDDEN); refresh_stream_menu(); }
-        else if (m == MODE_SATS)     { lv_obj_clear_flag(s_satPage, LV_OBJ_FLAG_HIDDEN); refresh_sats_menu(); }
+        else if (m == MODE_APPS)     { lv_obj_clear_flag(s_satPage, LV_OBJ_FLAG_HIDDEN); lv_label_set_text(s_satNote, ""); refresh_apps_menu(); }
         else if (m == MODE_MESH)     { lv_obj_clear_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN); refresh_mesh_menu(); }
         else if (m == MODE_PODCAST)  { lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN); refresh_podcast_menu(); }
         else if (m == MODE_UPDATE)   { lv_obj_clear_flag(s_updPage, LV_OBJ_FLAG_HIDDEN); refresh_update_menu(); }
@@ -1550,11 +1564,12 @@ void settingsview::onTurn(int delta) {
         if (s_strSel < 0) s_strSel = 0;
         if (s_strSel >= STR_COUNT) s_strSel = STR_COUNT - 1;
         refresh_stream_menu();
-    } else if (s_mode == MODE_SATS) {
+    } else if (s_mode == MODE_APPS) {
         s_satSel += step;
         if (s_satSel < 0) s_satSel = 0;
-        if (s_satSel >= SAT_COUNT) s_satSel = SAT_COUNT - 1;
-        refresh_sats_menu();
+        if (s_satSel > s_appRows) s_satSel = s_appRows;
+        lv_label_set_text(s_satNote, "");
+        refresh_apps_menu();
     } else if (s_mode == MODE_UPDATE) {
         s_updSel += step;
         if (s_updSel < 0) s_updSel = 0;
@@ -1718,7 +1733,7 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_LANGUAGE) { s_langSel = lang::get(); show_page(MODE_LANGUAGE); }
         else if (s_sel == ITEM_RANGE) { s_rangeSel = 0; show_page(MODE_RANGE); }
         else if (s_sel == ITEM_STREAM) { s_strSel = 0; show_page(MODE_STREAM); }
-        else if (s_sel == ITEM_SATS) { s_satSel = 0; show_page(MODE_SATS); }
+        else if (s_sel == ITEM_APPS) { s_satSel = 0; show_page(MODE_APPS); }
         else if (s_sel == ITEM_MESH) { s_mshSel = 0; show_page(MODE_MESH); }
         else if (s_sel == ITEM_PODCAST) { s_pcnSel = 0; show_page(MODE_PODCAST); }
         else if (s_sel == ITEM_UPDATE)  { s_updSel = 0; show_page(MODE_UPDATE); }
@@ -1817,20 +1832,19 @@ void settingsview::onPress() {
             if (!s_url[0]) strcpy(s_url, "http://");
             s_wkbIdx = 0;
             show_page(MODE_STREAM_URL);
-        } else if (s_strSel == STR_SHOW) {
-            host_livestream_set_shown(!host_livestream_shown());
-            refresh_stream_menu();
         } else {                                        // Back -> exit Settings to the app switcher
             app_shell::setCaptured(false);
             app_shell::openSwitcher();
         }
-    } else if (s_mode == MODE_SATS) {
-        if (s_satSel == SAT_SHOW) {
-            host_sats_set_shown(!host_sats_shown());
-            refresh_sats_menu();
-        } else {                                        // Back -> exit Settings to the app switcher
-            app_shell::setCaptured(false);
-            app_shell::openSwitcher();
+    } else if (s_mode == MODE_APPS) {
+        if (s_satSel < s_appRows) {
+            const int slot = s_appSlots[s_satSel];
+            const bool ok = host_app_set_on(slot, !host_app_on(slot));
+            lv_label_set_text(s_satNote, ok ? "" : tr("At least one app stays on", "Mindestens eine App bleibt an"));
+            refresh_apps_menu();
+        } else {                                        // Back -> to the list, on this row
+            s_sel = ITEM_APPS;
+            show_page(MODE_MENU);
         }
     } else if (s_mode == MODE_UPDATE) {
         if (s_updSel == UPD_CHECK) {
@@ -1849,13 +1863,8 @@ void settingsview::onPress() {
             app_shell::openSwitcher();
         }
     } else if (s_mode == MODE_MESH) {
-        if (s_mshSel == MSH_SHOW) {
-            host_mesh_set_shown(!host_mesh_shown());
-            refresh_mesh_menu();
-        } else {                                        // Back -> exit Settings to the app switcher
-            app_shell::setCaptured(false);
-            app_shell::openSwitcher();
-        }
+        app_shell::setCaptured(false);                  // Back -> exit Settings to the app switcher
+        app_shell::openSwitcher();
     } else if (s_mode == MODE_LANGUAGE) {
         if (s_langSel < LNG_BACK && s_langSel != lang::get()) {
             // In the language being chosen: it is the one the person can read.
@@ -2507,23 +2516,27 @@ void settingsview::init() {
         lv_label_set_text(s_strItems[i], "");
     }
 
-    // --- Satellites page (Show app / Back) ---
+    // --- Apps page: one row per app, ON/OFF, and Back ---
     s_satPage = lv_obj_create(s_screen);
     lv_obj_remove_style_all(s_satPage);
     lv_obj_set_size(s_satPage, SCREEN_W, SCREEN_H); lv_obj_center(s_satPage);
     lv_obj_clear_flag(s_satPage, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *sattitle = lv_label_create(s_satPage);
-    lv_label_set_text(sattitle, tr("Satellites", "Satelliten"));
+    lv_label_set_text(sattitle, "Apps");
     lv_obj_set_style_text_color(sattitle, C_DIM, 0);
     lv_obj_set_style_text_font(sattitle, &font_de_16, 0);
     lv_obj_align(sattitle, LV_ALIGN_CENTER, 0, -122);
     reg_hint(sattitle);
     s_satHl = lv_obj_create(s_satPage);
     style_highlight(s_satHl);
-    for (int i = 0; i < SAT_COUNT; ++i) {
+    for (int i = 0; i < APPS_ROWS_MAX; ++i) {
         s_satItems[i] = lv_label_create(s_satPage);
         lv_label_set_text(s_satItems[i], "");
     }
+    s_satNote = lv_label_create(s_satPage);
+    lv_label_set_text(s_satNote, "");
+    lv_obj_set_style_text_font(s_satNote, &font_de_14, 0);
+    lv_obj_align(s_satNote, LV_ALIGN_CENTER, 0, 124);
 
     // --- MeshCore page (Show app / Back, and where the node is chosen) ---
     s_mshPage = lv_obj_create(s_screen);

@@ -128,6 +128,7 @@ static bool                  g_muted  = false;                       // mute ale
 static int                   g_chimeIdx = 0;                         // selected chime (Settings/NVS)
 static bool                  g_soundRadar = false;                   // on-device: radar pings on/off
 static bool                  g_specialAlert = true;                  // Settings > Sound > Special alert
+static volatile bool          g_flightOn = true;                      // Settings > Apps: no background feed while the Flight Radar is off
 // Night mode (Settings > Display): 0 off, 1 by the clock (from g_nightFrom to g_nightTo, in
 // whole hours, 22-07 unless the owner set other hours, 2.43.0), 2 always. While it is active
 // the panel runs at half the owner's brightness and the speaker is silent.
@@ -519,7 +520,7 @@ static void adsb_task(void*) {
 #else
             const bool camOpen = false;
 #endif
-            const bool bgAlert = !onScreen && g_specialAlert && !camOpen;
+            const bool bgAlert = !onScreen && g_specialAlert && !camOpen && g_flightOn;
             const bool warm = onScreen || bgAlert;
             const uint32_t baseInterval =
                 g_pollOverrideMs ? g_pollOverrideMs
@@ -1159,26 +1160,6 @@ static char g_livestreamUrl[LIVECAM_URL_MAX] = "";
 
 void host_livestream_url_get(char *out, size_t n) { snprintf(out, n, "%s", g_livestreamUrl); }
 
-// Settings > Satellites > Show app. Off takes the Satellites app out of the app menu (and the
-// swipe and the Auto page) and stops its once-a-day download of orbital elements.
-static bool g_satsShown = true;
-static bool g_satsShownLoaded = false;
-bool host_sats_shown() {
-    if (!g_satsShownLoaded) {
-        Preferences p; p.begin("capsuleradar", true); g_satsShown = p.getBool("satShow", true); p.end();
-        g_satsShownLoaded = true;
-    }
-    return g_satsShown;
-}
-void host_sats_set_shown(bool on) {
-    g_satsShown = on; g_satsShownLoaded = true;
-    Preferences p; p.begin("capsuleradar", false); p.putBool("satShow", on); p.end();
-#if SAT_ENABLED
-    satview::setShown(on);
-    app_shell::setHidden(app_shell::APP_SATS, !on);
-#endif
-}
-
 // MeshCore and Livestream are OFF out of the box (owner, 2026-12-06). Each needs something
 // only its owner has, a repeater's key or a camera's URL, and without it it is an empty page
 // in the menu of a new Orb. Off is therefore the default both switches read.
@@ -1210,27 +1191,17 @@ static void seed_page_switches() {
     p.end();
 }
 
-// Settings > MeshCore > Show app, and the node it shows (http://theorb.local/meshcore).
-// The node is 64 hex characters; the page accepts the CoreScope link to it as well.
-static bool g_meshShown = false, g_meshLoaded = false;
+// The node MeshCore shows (http://theorb.local/meshcore). Whether the app is on is the shared
+// switch below (Settings > Apps). The node is 64 hex characters; the page accepts the CoreScope
+// link to it as well.
+static bool g_meshLoaded = false;
 static char g_meshId[80] = "";
 static void mesh_load() {
     if (g_meshLoaded) return;
-    seed_page_switches();
     Preferences p; p.begin("capsuleradar", true);
-    g_meshShown = p.getBool("meshShow", false);
     if (p.isKey("meshId")) p.getString("meshId", g_meshId, sizeof(g_meshId));
     p.end();
     g_meshLoaded = true;
-}
-bool host_mesh_shown() { mesh_load(); return g_meshShown; }
-void host_mesh_set_shown(bool on) {
-    mesh_load(); g_meshShown = on;
-    Preferences p; p.begin("capsuleradar", false); p.putBool("meshShow", on); p.end();
-#if MESH_ENABLED
-    meshview::setShown(on);
-    app_shell::setHidden(app_shell::APP_MESH, !on);
-#endif
 }
 void host_mesh_id_get(char *out, size_t n) { mesh_load(); snprintf(out, n, "%s", g_meshId); }
 // Takes the first run of 64 hex characters in whatever was pasted, so the CoreScope link
@@ -1252,19 +1223,6 @@ void host_mesh_id_set(const char *in) {
     diag::log("meshcore node %s", g_meshId[0] ? "set" : "cleared");
 }
 
-// Settings > Livestream > Show app. Off takes the Livestream out of the app menu (and out of
-// the swipe and Auto page) without forgetting its URL, for an Orb with no camera or one
-// whose camera is only sometimes on. Off on a new Orb; see seed_page_switches().
-static bool g_livestreamShown = false;
-bool host_livestream_shown() { return g_livestreamShown; }
-void host_livestream_set_shown(bool on) {
-    g_livestreamShown = on;
-    Preferences p; p.begin("capsuleradar", false); p.putBool("lsShow", on); p.end();
-#if LIVECAM_ENABLED
-    app_shell::setHidden(app_shell::APP_LIVECAM, !on);
-#endif
-}
-
 void host_livestream_url_set(const char *url) {
     if (!url) url = "";
     while (*url == ' ' || *url == '\t') ++url;                  // a pasted URL often
@@ -1284,14 +1242,127 @@ void host_livestream_url_set(const char *url) {
 
 // Boot: the saved URL, or secrets.h's LIVECAM_URL (usually "") until one has been saved.
 static void load_livestream_url() {
-    seed_page_switches();
     Preferences p;
     p.begin("capsuleradar", true);
-    g_livestreamShown = p.getBool("lsShow", false);
     if (p.isKey("lsUrl")) p.getString("lsUrl", g_livestreamUrl, sizeof(g_livestreamUrl));
     else                  snprintf(g_livestreamUrl, sizeof(g_livestreamUrl), "%s", LIVECAM_URL);
     p.end();
 }
+
+// ---- Settings > Apps (2.45.0) --------------------------------------------------------------
+//
+// One switch per app, and ONE path that sets it: the knob's Settings > Apps, the app pages on
+// theorb.local and the USB link all call host_app_set_on(). Satellites, MeshCore and the
+// Livestream had a switch each before, in three places with three copies of the same steps;
+// their NVS keys are kept, so an update leaves every app as it was.
+//
+// Off means resting, not just out of the menu: the Satellites stop their daily download,
+// MeshCore stops asking CoreScope, the flight feed stops its background poll for the special
+// alert. What the clock itself needs (the forecast, for sunrise and the night pictures) keeps
+// coming whichever apps are on.
+//
+// At least one app stays on. Settings is not in the list: it is always reached from the knob.
+struct AppSwitch { int slot; const char *key; bool defOn; };
+static const AppSwitch APP_SW[] = {
+    { app_shell::APP_CLOCK,    "apClock",  true  },
+    { app_shell::APP_FLIGHT,   "apFlight", true  },
+#if WEATHER_ENABLED
+    { app_shell::APP_WEATHER,  "apRain",   true  },
+#endif
+#if FORECAST_ENABLED
+    { app_shell::APP_FORECAST, "apFcast",  true  },
+#endif
+#if GLOBE_ENABLED
+    { app_shell::APP_GLOBE,    "apGlobe",  true  },
+#endif
+#if SAT_ENABLED
+    { app_shell::APP_SATS,     "satShow",  true  },
+#endif
+#if MESH_ENABLED
+    { app_shell::APP_MESH,     "meshShow", false },   // off on a new Orb: see seed_page_switches()
+#endif
+#if LIVECAM_ENABLED
+    { app_shell::APP_LIVECAM,  "lsShow",   false },
+#endif
+};
+constexpr int APP_SW_N = sizeof(APP_SW) / sizeof(APP_SW[0]);
+static bool g_appOn[APP_SW_N];
+static bool g_appLoaded = false;
+
+
+static int app_sw_index(int slot) {
+    for (int i = 0; i < APP_SW_N; ++i) if (APP_SW[i].slot == slot) return i;
+    return -1;
+}
+static void apps_load() {
+    if (g_appLoaded) return;
+    seed_page_switches();
+    Preferences p; p.begin("capsuleradar", true);
+    for (int i = 0; i < APP_SW_N; ++i) g_appOn[i] = p.getBool(APP_SW[i].key, APP_SW[i].defOn);
+    p.end();
+    g_appLoaded = true;
+    const int f = app_sw_index(app_shell::APP_FLIGHT);
+    g_flightOn = f < 0 || g_appOn[f];
+}
+
+// The list Settings > Apps and theorb.local show, in menu order: every app this build carries
+// and the theme does not leave out.
+int host_app_count() { return APP_SW_N; }
+int host_app_slot(int i) { return (i >= 0 && i < APP_SW_N) ? APP_SW[i].slot : -1; }
+bool host_app_listed(int slot) {
+    if (app_sw_index(slot) < 0) return false;
+    // The theme's own hiding, i.e. hidden without the owner's switch being off.
+    return !(app_shell::hiddenAt(slot) && !app_shell::offAt(slot));
+}
+bool host_app_on(int slot) {
+    apps_load();
+    const int i = app_sw_index(slot);
+    return i < 0 ? true : g_appOn[i];
+}
+// Returns false, and changes nothing, when the switch would leave no app to show.
+bool host_app_set_on(int slot, bool on) {
+    apps_load();
+    const int i = app_sw_index(slot);
+    if (i < 0) return false;
+    if (!on) {
+        bool other = false;
+        for (int k = 0; k < APP_SW_N; ++k)
+            if (k != i && g_appOn[k] && host_app_listed(APP_SW[k].slot)) other = true;
+        if (!other) return false;
+    }
+    g_appOn[i] = on;
+    Preferences p; p.begin("capsuleradar", false); p.putBool(APP_SW[i].key, on); p.end();
+    if (slot == app_shell::APP_FLIGHT) g_flightOn = on;
+#if SAT_ENABLED
+    if (slot == app_shell::APP_SATS) satview::setShown(on);
+#endif
+#if MESH_ENABLED
+    if (slot == app_shell::APP_MESH) meshview::setShown(on);
+#endif
+    app_shell::setOff(slot, !on);
+    diag::log("app %s %s", app_shell::nameAt(slot), on ? "on" : "off");
+    return true;
+}
+// At boot, after every app is registered and before app_shell::begin() picks the first one.
+static void apps_apply_saved() {
+    apps_load();
+    for (int i = 0; i < APP_SW_N; ++i) app_shell::setOff(APP_SW[i].slot, !g_appOn[i]);
+    // A card from an older Orb, or a theme that hides the rest, could leave nothing on.
+    if (app_shell::home() == app_shell::APP_SETTINGS) {
+        for (int i = 0; i < APP_SW_N; ++i)
+            if (host_app_listed(APP_SW[i].slot)) { g_appOn[i] = true; app_shell::setOff(APP_SW[i].slot, false); break; }
+    }
+    const int f = app_sw_index(app_shell::APP_FLIGHT);
+    g_flightOn = f < 0 || g_appOn[f];
+}
+
+// The names the older pages and the knob's Livestream/MeshCore pages still use.
+bool host_sats_shown()                { return host_app_on(app_shell::APP_SATS); }
+void host_sats_set_shown(bool on)     { host_app_set_on(app_shell::APP_SATS, on); }
+bool host_mesh_shown()                { return host_app_on(app_shell::APP_MESH); }
+void host_mesh_set_shown(bool on)     { host_app_set_on(app_shell::APP_MESH, on); }
+bool host_livestream_shown()          { return host_app_on(app_shell::APP_LIVECAM); }
+void host_livestream_set_shown(bool on) { host_app_set_on(app_shell::APP_LIVECAM, on); }
 
 // Persist the visual theme in NVS (called when the user long-presses to switch).
 static void saveTheme(int t) {
@@ -2584,55 +2655,64 @@ static const char ROOT_HEAD[] PROGMEM =
     "<title>The Orb</title><style>"
     "body{background:#f5f5f4;color:#2a2622;font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:28px 20px;max-width:520px}"
     "h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:#7a7570;margin:0 0 22px}"
-    ".card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px 18px;margin-bottom:14px}"
-    "dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}dt{color:#7a7570}dd{margin:0}"
+    "h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a65e3f;margin:24px 0 8px 4px}"
+    ".card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:10px 18px 16px;margin-bottom:14px}"
+    "dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:6px 0 0;font-size:15px}dt{color:#7a7570}dd{margin:0}"
     "a.b{display:block;padding:12px 14px;border:1px solid #e0e0df;border-radius:10px;color:#2a2622;text-decoration:none;margin-top:8px;font-weight:500}"
+    "a.b span{float:right;color:#7a7570;font-weight:400}a.b span.off{color:#b0452e}"
     "a.b:hover{border-color:#a65e3f;color:#a65e3f}small{color:#7a7570;display:block;margin-top:14px;line-height:1.5}"
-    "</style></head><body>"
-    "<h1>The Orb</h1><p class=sub>This Orb, over your WiFi</p>"
-    "<div class=card><dl>";
+    "</style></head><body>";
 
-static const char ROOT_TAIL[] PROGMEM =
-    "</dl></div>"
-    "<div class=card>"
-    "<a class=b href='/install'>Install a theme file</a>"
-    "<a class=b href='/podcast'>Podcast notice</a>"
-    "<a class=b href='/meshcore'>MeshCore node</a>"
-    "<a class=b href='/livestream'>Livestream camera</a>"
-    "<a class=b href='/night'>Night mode</a>"
-    "<a class=b href='/network'>WiFi network</a>"
-    "<a class=b href='/updatecheck'>Check for a firmware update</a>"
-    // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
-    // 404s, so advertising it is a lie. Preserved here because this function moved into a
-    // PROGMEM literal in the same release — string-literal concatenation takes a #if
-    // perfectly well, so the guard survives the move intact.
-#if ORB_OTA_ENABLED
-    "<a class=b href='/update'>Update the firmware over WiFi</a>"
+// One row of the start page: a link, and on the right what it is set to (or nothing).
+static void root_link(const char *href, const char *label, const char *state = nullptr, bool off = false) {
+    char row[240];
+    snprintf(row, sizeof(row), "<a class=b href='%s'>%s%s%s%s</a>", href, label,
+             state ? (off ? "<span class=off>" : "<span>") : "", state ? state : "", state ? "</span>" : "");
+    g_web.sendContent(row, strlen(row));
+}
+
+// The web name of an app: the menu's, except the Satellites, which the page manages.
+static const char *app_web_name(int slot) {
+#if SAT_ENABLED
+    if (slot == app_shell::APP_SATS) return lang::de() ? "Satelliten-Manager" : "Satellite manager";
 #endif
-    "<a class=b href='/health'>Health readout</a>"
-    "</div>"
-    "<small>Everything else is set on the Orb itself, with the knob, under Settings: location, "
-    "units, range, brightness, when the screen dims, sound, WiFi. What the screens look like is "
-    "designed in Orb Studio and installed from there over the cable, or as a file through the "
-    "link above.</small>"
-    "</body></html>";
+    return app_shell::nameAt(slot);
+}
+// Where an app's page is: its own page where it has settings of its own, else /app.
+static void app_web_href(int slot, char *out, size_t n) {
+#if MESH_ENABLED
+    if (slot == app_shell::APP_MESH) { snprintf(out, n, "/meshcore"); return; }
+#endif
+#if LIVECAM_ENABLED
+    if (slot == app_shell::APP_LIVECAM) { snprintf(out, n, "/livestream"); return; }
+#endif
+    snprintf(out, n, "/app?s=%d", slot);
+}
 
+bool host_podcast_enabled();
+void host_podcast_set_enabled(bool on);
+
+// The start page (2.45.0): what this Orb is, then its apps, its design and the Orb itself,
+// in the Orb's language (Settings > Language, or /language here).
 static void handleRoot() {
+    const bool de = lang::de();
     // CONTENT_LENGTH_UNKNOWN puts the reply in chunked transfer encoding, which is what
     // lets the body leave in pieces without knowing the total up front.
     g_web.setContentLength(CONTENT_LENGTH_UNKNOWN);
     g_web.send(200, "text/html", "");
     g_web.sendContent_P(ROOT_HEAD);
-    char row[200];
-    snprintf(row, sizeof(row), "<dt>Firmware</dt><dd>%s</dd><dt>Wearing</dt><dd>%s</dd><dt>Address</dt><dd>%s</dd>",
-             FW_VERSION, theme_style::themeLabel(), WiFi.localIP().toString().c_str());
+    char row[260];
+    snprintf(row, sizeof(row), "<h1>The Orb</h1><p class=sub>%s</p><div class=card><dl>",
+             de ? "Dieser Orb, &uuml;ber dein WLAN" : "This Orb, over your WiFi");
+    g_web.sendContent(row, strlen(row));
     // The (ptr, len) overloads throughout, never the String ones: sendContent(const char *)
     // converts through an Arduino String, which is an internal-heap allocation and exactly
     // what this page is being moved off.
+    snprintf(row, sizeof(row), "<dt>Firmware</dt><dd>%s</dd><dt>%s</dt><dd>%s</dd><dt>%s</dt><dd>%s</dd>",
+             FW_VERSION, de ? "Theme" : "Theme", theme_style::themeLabel(), de ? "Adresse" : "Address", WiFi.localIP().toString().c_str());
     g_web.sendContent(row, strlen(row));
     {   // the update check's answer, with the way to act on it
         update_check::Status u; update_check::status(u);
-        const bool de = lang::de();
         if (u.newer)
             snprintf(row, sizeof(row), "<dt>Update</dt><dd><b>%s %s</b> &middot; <a href='https://%s/'>%s</a></dd>",
                      u.latest, de ? "verf&uuml;gbar" : "available", ORB_UPDATE_PAGE, de ? "am PC installieren" : "install from a PC");
@@ -2641,8 +2721,183 @@ static void handleRoot() {
         else row[0] = 0;
         if (row[0]) g_web.sendContent(row, strlen(row));
     }
-    g_web.sendContent_P(ROOT_TAIL);
+    snprintf(row, sizeof(row), "</dl></div><h2>Apps</h2><div class=card>");
+    g_web.sendContent(row, strlen(row));
+    char href[32];
+    for (int i = 0; i < host_app_count(); ++i) {
+        const int slot = host_app_slot(i);
+        if (!host_app_listed(slot)) continue;
+        const bool on = host_app_on(slot);
+        app_web_href(slot, href, sizeof(href));
+        root_link(href, app_web_name(slot), on ? (de ? "an" : "on") : (de ? "aus" : "off"), !on);
+    }
+    {
+        const bool on = host_podcast_enabled();
+        root_link("/podcast", "Podcast-Info", on ? (de ? "an" : "on") : (de ? "aus" : "off"), !on);
+    }
+    g_web.sendContent("</div><h2>Design</h2><div class=card>");
+    root_link("/install", "Theme-Manager", theme_style::themeLabel());
+    snprintf(row, sizeof(row), "</div><h2>%s</h2><div class=card>", de ? "Der Orb" : "The Orb");
+    g_web.sendContent(row, strlen(row));
+    root_link("/language", de ? "Sprache" : "Language", de ? "Deutsch" : "English");
+    root_link("/night", de ? "Nachtmodus" : "Night mode");
+    root_link("/network", de ? "WLAN" : "WiFi network");
+    root_link("/updatecheck", de ? "Firmware-Update" : "Firmware update");
+    // Upstream 2.16.64 guarded this link: with no OTA partition the page it points at
+    // 404s, so advertising it is a lie.
+#if ORB_OTA_ENABLED
+    root_link("/update", de ? "Firmware &uuml;ber WLAN aufspielen" : "Update the firmware over WiFi");
+#endif
+    root_link("/health", de ? "Zustand" : "Health readout");
+    g_web.sendContent(de ? "</div><small>Alles andere stellst du am Orb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
+                           "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
+                           "das Theme.</small></body></html>"
+                         : "</div><small>Everything else is set on the Orb itself, with the knob, under Settings: location, "
+                           "units, range, brightness, when the screen dims, sound. What the screens look like is up to the "
+                           "theme.</small></body></html>");
     g_web.sendContent("", 0);    // the zero-length chunk that ends a chunked body
+}
+
+// An app's on/off switch at the top of its page (2.45.0). It posts to /appset, which goes
+// through host_app_set_on(), the same path as Settings > Apps on the knob. slot -1 is the
+// podcast notice, which is no app in the menu but is switched the same way.
+static void app_switch_html(String &h, int slot, const char *back) {
+    const bool de = lang::de();
+    const bool on = slot < 0 ? host_podcast_enabled() : host_app_on(slot);
+    h += "<style>.sw{display:flex;align-items:center;gap:.8em;margin:1em 0 1.4em;font-weight:600}"
+         ".sw input{appearance:none;-webkit-appearance:none;width:3.2em;height:1.8em;border-radius:1em;background:#555;position:relative;cursor:pointer;margin:0;transition:background .2s}"
+         ".sw input:checked{background:#d9822b}.sw input::after{content:'';position:absolute;top:.2em;left:.2em;width:1.4em;height:1.4em;border-radius:50%;background:#fff;transition:left .2s}"
+         ".sw input:checked::after{left:1.6em}a.bk{color:#999;text-decoration:none;font-size:.9em}p.w{color:#e88}</style>";
+    h += "<a class=bk href='/'>&lsaquo; ";
+    h += de ? "&Uuml;bersicht" : "Overview";
+    h += "</a><form method=post action=/appset class=sw><input type=hidden name=s value='";
+    h += String(slot);
+    h += "'><input type=hidden name=b value='";
+    h += back;
+    h += "'><input type=hidden name=on value='";
+    h += on ? "0" : "1";
+    h += "'><input type=checkbox onchange='this.form.submit()'";
+    if (on) h += " checked";
+    h += "><span>";
+    if (slot < 0) h += on ? (de ? "Hinweis an" : "Notice on") : (de ? "Hinweis aus" : "Notice off");
+    else          h += on ? (de ? "App an: im Men&uuml; des Orbs" : "App on: in the Orb's menu")
+                          : (de ? "App aus: nicht im Men&uuml;, ruht" : "App off: not in the menu, resting");
+    h += "</span></form>";
+    if (g_web.hasArg("last"))
+        h += de ? "<p class=w>Mindestens eine App bleibt an.</p>" : "<p class=w>At least one app stays on.</p>";
+}
+
+// POST /appset: s = slot (-1 the podcast notice), on = 1/0, b = the page to go back to.
+static void handleAppSet() {
+    const int slot = g_web.arg("s").toInt();
+    const bool on = g_web.arg("on") == "1";
+    bool ok = true;
+    if (slot < 0) host_podcast_set_enabled(on);
+    else ok = host_app_set_on(slot, on);
+    String b = g_web.arg("b");
+    if (!b.startsWith("/") || b.startsWith("//")) b = "/";     // only pages of this Orb
+    if (!ok) b += (b.indexOf('?') >= 0) ? "&last=1" : "?last=1";
+    g_web.sendHeader("Location", b);
+    g_web.send(303);
+}
+
+// GET /app?s=N: the page of an app without settings of its own: its switch and what it does.
+static void handleAppPage() {
+    const bool de = lang::de();
+    const int slot = g_web.arg("s").toInt();
+    if (!host_app_listed(slot)) { g_web.sendHeader("Location", "/"); g_web.send(303); return; }
+    String h;
+    h.reserve(2400);
+    h += "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>";
+    h += app_web_name(slot);
+    h += "</title><style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
+         "small{color:#999}a{color:#9cf}</style></head><body>";
+    char back[24]; snprintf(back, sizeof(back), "/app?s=%d", slot);
+    app_switch_html(h, slot, back);
+    h += "<h2>"; h += app_web_name(slot); h += "</h2><p>";
+    const char *en = "", *dt = "";
+    if (slot == app_shell::APP_CLOCK) {
+        dt = "Die analoge Uhr. Wie das Zifferblatt aussieht, bestimmt das Theme (<a href='/install'>Theme-Manager</a>). "
+             "Ist die Uhr aus, startet der Orb mit der ersten App, die an ist.";
+        en = "The analogue clock. What the dial looks like is up to the theme (<a href='/install'>Theme manager</a>). "
+             "With the clock off, the Orb starts on the first app that is on.";
+    } else if (slot == app_shell::APP_FLIGHT) {
+        dt = "Flugzeuge in der N&auml;he, live. Ist das Flugradar aus, fragt der Orb keine Flugdaten ab, auch nicht im Hintergrund, "
+             "und die Sonder-Warnung (Notfall, seltene Typen, Rettungshubschrauber) schweigt.</p><p>"
+             "<a href='/legacy'>Flugradar-Einstellungen</a>: Mittelpunkt, Reichweite, Flugh&auml;fen, Spuren, Filter.";
+        en = "Aircraft nearby, live. With the flight radar off the Orb asks for no flight data, not even in the background, "
+             "and the special alert (emergencies, rare types, rescue helicopters) stays silent.</p><p>"
+             "<a href='/legacy'>Flight radar settings</a>: centre, range, airports, trails, filters.";
+    }
+#if WEATHER_ENABLED
+    else if (slot == app_shell::APP_WEATHER) {
+        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der Orb nur, solange die App offen ist.";
+        en = "The last hour's rain around your location, 40 km. The Orb loads the pictures only while the app is open.";
+    }
+#endif
+#if FORECAST_ENABLED
+    else if (slot == app_shell::APP_FORECAST) {
+        dt = "Die Vorhersage als 24-Stunden-Zifferblatt. Die Wetterdaten holt der Orb auch, wenn diese App aus ist: "
+             "die Uhr braucht sie f&uuml;r Sonnenauf- und -untergang und die Nacht-Zifferbl&auml;tter.";
+        en = "The forecast as a 24-hour dial. The Orb fetches the weather even with this app off: "
+             "the clock needs it for sunrise, sunset and the night dials.";
+    }
+#endif
+#if GLOBE_ENABLED
+    else if (slot == app_shell::APP_GLOBE) {
+        dt = "Die Erde aus dem All &uuml;ber deinem Zuhause, mit Tag, Nacht und D&auml;mmerung. Den Knopf drehen dreht den Globus.";
+        en = "The Earth from space over your home, with day, night and twilight. Turning the knob spins the globe.";
+    }
+#endif
+#if SAT_ENABLED
+    else if (slot == app_shell::APP_SATS) {
+        dt = "ISS, Tiangong, Hubble und James Webb &uuml;ber dem Globus, mit dem n&auml;chsten &Uuml;berflug &uuml;ber dein Zuhause. "
+             "Die Bahndaten holt der Orb einmal am Tag von CelesTrak, nur solange die App an ist.";
+        en = "The ISS, Tiangong, Hubble and James Webb over the globe, with the next pass over your home. "
+             "The Orb fetches the orbits from CelesTrak once a day, only while the app is on.";
+    }
+#endif
+    h += de ? dt : en;
+    h += "</p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// GET/POST /language: English or German, for the Orb and these pages. Restarts the Orb,
+// as Settings > Language does.
+static void handleLanguage() {
+    if (g_web.hasArg("l")) {
+        const int l = g_web.arg("l") == "de" ? lang::DE : lang::EN;
+        if (l != lang::get()) {
+            g_web.send(200, "text/html", l == lang::DE
+                ? "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#111;color:#eee;padding:2em'>Der Orb startet jetzt auf Deutsch neu &hellip;"
+                : "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#111;color:#eee;padding:2em'>The Orb is restarting in English &hellip;");
+            delay(300);
+            lang::set(l);       // restarts
+            return;
+        }
+        g_web.sendHeader("Location", "/"); g_web.send(303); return;
+    }
+    const bool de = lang::de();
+    String h;
+    h.reserve(1200);
+    h += "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>";
+    h += de ? "Sprache" : "Language";
+    h += "</title><style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
+         "button{font-size:1.05em;padding:.7em 1.6em;margin:0 .6em .6em 0;border-radius:.6em;border:1px solid #555;background:#222;color:#eee;cursor:pointer}"
+         "button.cur{border-color:#d9822b;color:#d9822b}a.bk{color:#999;text-decoration:none;font-size:.9em}small{color:#999}</style></head><body>"
+         "<a class=bk href='/'>&lsaquo; ";
+    h += de ? "&Uuml;bersicht" : "Overview";
+    h += "</a><h2>";
+    h += de ? "Sprache" : "Language";
+    h += "</h2><form method=post action=/language><button name=l value=en";
+    if (!de) h += " class=cur";
+    h += ">English</button><button name=l value=de";
+    if (de) h += " class=cur";
+    h += ">Deutsch</button></form><p><small>";
+    h += de ? "F&uuml;r den Orb und diese Seiten. Ein Wechsel startet den Orb neu. Am Orb: Einstellungen &gt; Sprache."
+            : "For the Orb and these pages. A change restarts the Orb. On the Orb: Settings &gt; Language.";
+    h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
 }
 
 // /updatecheck: asks GitHub at once and shows the answer. The page reloads itself while the
@@ -3074,15 +3329,25 @@ static void handleLivestream() {
          "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
          "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
          "button{font-size:1em;padding:.5em 1.5em}p.s{color:#8c8}small{color:#999}"
-         "</style></head><body><h2>Livestream</h2>";
-    if (saved) h += "<p class=s>Saved. The Orb uses it now.</p>";
-    h += "<form method=post action=/livestream><label>Camera URL<input name=url value=\"";
+         "</style></head><body>";
+    const bool de = lang::de();
+#if LIVECAM_ENABLED
+    app_switch_html(h, app_shell::APP_LIVECAM, "/livestream");
+#endif
+    h += "<h2>Livestream</h2>";
+    if (saved) h += de ? "<p class=s>Gespeichert. Der Orb nutzt sie jetzt.</p>" : "<p class=s>Saved. The Orb uses it now.</p>";
+    h += "<form method=post action=/livestream><label>";
+    h += de ? "Kamera-Adresse" : "Camera URL";
+    h += "<input name=url value=\"";
     html_escape_into(h, g_livestreamUrl);
-    h += "\" placeholder='http://192.168.1.10:1984/api/stream.mjpeg?src=camera'></label>"
-         "<button type=submit>Save</button></form>"
-         "<p><small>A plain http:// MJPEG stream or JPEG snapshot URL, e.g. go2rtc's "
-         "/api/stream.mjpeg?src=NAME. Keep frames small (about 466x262, a few KB each). "
-         "Leave it empty to clear it.</small></p></body></html>";
+    h += "\" placeholder='http://192.168.1.10:1984/api/stream.mjpeg?src=camera'></label><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><p><small>";
+    h += de ? "Eine einfache http://-Adresse eines MJPEG-Streams oder JPEG-Schnappschusses, z. B. go2rtc mit "
+              "/api/stream.mjpeg?src=NAME. Kleine Bilder (etwa 466x262, wenige KB). Leer lassen l&ouml;scht sie."
+            : "A plain http:// MJPEG stream or JPEG snapshot URL, e.g. go2rtc's "
+              "/api/stream.mjpeg?src=NAME. Keep frames small (about 466x262, a few KB each). Leave it empty to clear it.";
+    h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
 
@@ -3331,7 +3596,11 @@ static void handleMeshcore() {
          "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
          "button{font-size:1em;padding:.5em 1.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
          "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
-         "</style></head><body><h2>MeshCore</h2>";
+         "</style></head><body>";
+#if MESH_ENABLED
+    app_switch_html(h, app_shell::APP_MESH, "/meshcore");
+#endif
+    h += "<h2>MeshCore</h2>";
     if (saved) h += id[0] ? (de ? "<p class=s>Gespeichert. Der Orb holt die Daten dieses Knotens jetzt.</p>"
                                 : "<p class=s>Saved. The Orb fetches this node now.</p>")
                           : (de ? "<p class=e>Darin war kein Knoten-Schl&uuml;ssel; der Knoten ist gel&ouml;scht.</p>"
@@ -3348,11 +3617,6 @@ static void handleMeshcore() {
     h += "</dt><dd>";
     if (id[0]) { char shortId[16]; snprintf(shortId, sizeof(shortId), "%.8s...", id); h += shortId; }
     else h += de ? "noch keiner" : "none yet";
-    h += "</dd><dt>";
-    h += de ? "App am Orb" : "App on the Orb";
-    h += "</dt><dd>";
-    h += host_mesh_shown() ? (de ? "an (Einstellungen &gt; MeshCore)" : "on (Settings &gt; MeshCore)")
-                           : (de ? "AUS (einschalten am Orb: Einstellungen &gt; MeshCore)" : "OFF (switch on at the Orb: Settings &gt; MeshCore)");
     h += "</dd></dl>";
     h += de ? "<p><small>So geht's: Deinen Repeater auf <a style=color:#9cf href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a> "
               "suchen und &ouml;ffnen, die Adresse aus der Adresszeile des Browsers kopieren und hier einf&uuml;gen. "
@@ -3383,9 +3647,9 @@ static void handlePodcast() {
          "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
          "button{font-size:1em;padding:.5em 1.5em;margin-right:.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
          "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
-         "</style></head><body><h2>";
-    h += de ? "Podcast-Hinweis" : "Podcast notice";
-    h += "</h2>";
+         "</style></head><body>";
+    app_switch_html(h, -1, "/podcast");
+    h += "<h2>Podcast-Info</h2>";
     if (saved) h += feed[0] ? (de ? "<p class=s>Gespeichert. Der Orb liest den Feed jetzt.</p>" : "<p class=s>Saved. The Orb reads the feed now.</p>")
                             : (de ? "<p class=e>Kein Feed (die Adresse muss mit http:// oder https:// beginnen). Der Hinweis ist aus.</p>"
                                   : "<p class=e>No feed (the address must start with http:// or https://). The notice is off.</p>");
@@ -3416,9 +3680,6 @@ static void handlePodcast() {
         else snprintf(ago, sizeof(ago), de ? "vor %lu min, %s" : "%lu min ago, %s", (unsigned long)(st.lastCheckS / 60),
                       st.lastOk ? "OK" : (de ? "fehlgeschlagen" : "failed"));
         row(de ? "Zuletzt gelesen" : "Last read", ago);
-        row(de ? "Hinweis am Orb" : "Notice on the Orb",
-            st.enabled ? (de ? "an (Einstellungen > Podcast-Hinweis)" : "on (Settings > Podcast notice)")
-                       : (de ? "AUS (einschalten am Orb: Einstellungen > Podcast-Hinweis)" : "OFF (switch on at the Orb: Settings > Podcast notice)"));
         h += "</dl>";
         if (st.haveEpisode) {
             h += "<form method=post action=/podcast><input type=hidden name=again value=1><button type=submit>";
@@ -3730,7 +3991,7 @@ label.btn{display:inline-block}input[type=file]{display:none}
 <h1>My Orb</h1>
 <p id=sub>Loading…</p>
 
-<h2>Install a theme</h2>
+<h2>Theme manager</h2>
 <p>Download a theme from Orb Studio, then choose the file here.</p>
 <label class=btn>Choose a .orb file<input type=file accept=".orb" id=f></label>
 <div id=log></div>
@@ -4184,7 +4445,7 @@ void setup() {
                        host_location_name(name, sizeof(name));
                        satview::onEnter(g_settings.homeLat, g_settings.homeLon, name);
                    },
-                   satview::onExit, !host_sats_shown());   // turning steps through the satellites
+                   satview::onExit, false);   // turning steps through the satellites
 #endif
     podcast::begin();               // after the card is mounted: its picture lives there
 #if MESH_ENABLED
@@ -4196,7 +4457,7 @@ void setup() {
     }
     psram_mark("after meshview");
     app_shell::add(meshview::screen(), MESH_NAME, nullptr, meshview::onTurn, false,
-                   meshview::onEnter, meshview::onExit, !host_mesh_shown());   // turning steps from neighbour to neighbour
+                   meshview::onEnter, meshview::onExit, false);   // turning steps from neighbour to neighbour
 #endif
 #if !APPS_LAUNCH_ONE
     spycamview::init();
@@ -4225,7 +4486,7 @@ void setup() {
     livecamview::init(g_livestreamUrl);
     psram_mark("after livecamview");
     app_shell::add(livecamview::screen(), LIVECAM_NAME, nullptr, nullptr, false,
-                   livecamview::onEnter, livecamview::onExit, !g_livestreamShown);  // onEnter opens the stream, onExit closes it
+                   livecamview::onEnter, livecamview::onExit, false);  // onEnter opens the stream, onExit closes it
 #endif
     {
         OrbLvPsramScope psram;   // 48 KB of internal RAM otherwise, for a page rarely open (lv_psram_alloc.h)
@@ -4270,7 +4531,8 @@ void setup() {
                        "sets \"weather\": false, so the knob menu skips it.");
 #endif
     app_shell::verifySlots(settingsview::screen());
-    app_shell::begin();                // start on the clock (index 0 — see comment above)
+    apps_apply_saved();                // Settings > Apps, before begin() picks where to start
+    app_shell::begin();                // start on home(): the clock, unless it is switched off
     psram_mark("after app_shell::begin");
 
     // Fresh out of the box, or right after Settings > Reset: skip the clock and walk
@@ -4665,6 +4927,9 @@ void setup() {
         g_web.send(200, "text/plain", "ok");
     });
     g_web.on("/", handleRoot);
+    g_web.on("/app", handleAppPage);              // an app's switch and what it does (2.45.0)
+    g_web.on("/appset", HTTP_POST, handleAppSet); // every app switch on these pages goes through here
+    g_web.on("/language", handleLanguage);        // English or German (restarts)
     g_web.on("/legacy", handleLegacyConfig);   // the old configuration form, unadvertised
     g_web.on("/save", HTTP_POST, handleSave);
     g_web.on("/wifi", HTTP_POST, handleWifi);
