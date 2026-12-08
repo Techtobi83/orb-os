@@ -2663,6 +2663,17 @@ static const char ROOT_HEAD[] PROGMEM =
     "a.b:hover{border-color:#a65e3f;color:#a65e3f}small{color:#7a7570;display:block;margin-top:14px;line-height:1.5}"
     "</style></head><body>";
 
+// The look of every settings page (2.45.0): the start page's, light. The pages were dark
+// before, each with its own copy of the same few rules.
+#define WEB_CSS \
+    "body{font-family:system-ui,-apple-system,sans-serif;background:#f5f5f4;color:#2a2622;max-width:520px;margin:0 auto;padding:28px 20px;line-height:1.5}" \
+    "h2{font-size:24px;letter-spacing:-.01em;margin:.3em 0 .6em}" \
+    "input{width:100%;box-sizing:border-box;font-size:16px;padding:9px 10px;margin:.5em 0;background:#fff;color:#2a2622;border:1px solid #d0d0cf;border-radius:9px}" \
+    "button{font:600 15px system-ui;padding:9px 16px;border-radius:9px;border:1px solid #a65e3f;background:#a65e3f;color:#fff;cursor:pointer;margin:.3em .5em .3em 0}" \
+    "button.alt{background:#fff;color:#a65e3f}" \
+    "p.s{color:#2f7d4f}p.e,p.w{color:#b0452e}small{color:#7a7570}a{color:#a65e3f}label{color:#7a7570}" \
+    "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#7a7570}dd{margin:0;color:#2a2622}"
+
 // One row of the start page: a link, and on the right what it is set to (or nothing).
 static void root_link(const char *href, const char *label, const char *state = nullptr, bool off = false) {
     char row[240];
@@ -2735,10 +2746,9 @@ static void handleRoot() {
         const bool on = host_podcast_enabled();
         root_link("/podcast", "Podcast-Info", on ? (de ? "an" : "on") : (de ? "aus" : "off"), !on);
     }
-    g_web.sendContent("</div><h2>Design</h2><div class=card>");
-    root_link("/install", "Theme-Manager", theme_style::themeLabel());
     snprintf(row, sizeof(row), "</div><h2>%s</h2><div class=card>", de ? "Der Orb" : "The Orb");
     g_web.sendContent(row, strlen(row));
+    root_link("/install", "Theme-Manager", theme_style::themeLabel());
     root_link("/language", de ? "Sprache" : "Language", de ? "Deutsch" : "English");
     root_link("/night", de ? "Nachtmodus" : "Night mode");
     root_link("/network", de ? "WLAN" : "WiFi network");
@@ -2748,7 +2758,6 @@ static void handleRoot() {
 #if ORB_OTA_ENABLED
     root_link("/update", de ? "Firmware &uuml;ber WLAN aufspielen" : "Update the firmware over WiFi");
 #endif
-    root_link("/health", de ? "Zustand" : "Health readout");
     g_web.sendContent(de ? "</div><small>Alles andere stellst du am Orb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
                            "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
                            "das Theme.</small></body></html>"
@@ -2765,9 +2774,9 @@ static void app_switch_html(String &h, int slot, const char *back) {
     const bool de = lang::de();
     const bool on = slot < 0 ? host_podcast_enabled() : host_app_on(slot);
     h += "<style>.sw{display:flex;align-items:center;gap:.8em;margin:1em 0 1.4em;font-weight:600}"
-         ".sw input{appearance:none;-webkit-appearance:none;width:3.2em;height:1.8em;border-radius:1em;background:#555;position:relative;cursor:pointer;margin:0;transition:background .2s}"
-         ".sw input:checked{background:#d9822b}.sw input::after{content:'';position:absolute;top:.2em;left:.2em;width:1.4em;height:1.4em;border-radius:50%;background:#fff;transition:left .2s}"
-         ".sw input:checked::after{left:1.6em}a.bk{color:#999;text-decoration:none;font-size:.9em}p.w{color:#e88}</style>";
+         ".sw input{appearance:none;-webkit-appearance:none;width:3.2em;height:1.8em;border-radius:1em;background:#cfccc8;position:relative;cursor:pointer;margin:0;transition:background .2s}"
+         ".sw input:checked{background:#a65e3f}.sw input::after{content:'';position:absolute;top:.2em;left:.2em;width:1.4em;height:1.4em;border-radius:50%;background:#fff;transition:left .2s}"
+         ".sw input:checked::after{left:1.6em}a.bk{color:#7a7570;text-decoration:none;font-size:.9em}</style>";
     h += "<a class=bk href='/'>&lsaquo; ";
     h += de ? "&Uuml;bersicht" : "Overview";
     h += "</a><form method=post action=/appset class=sw><input type=hidden name=s value='";
@@ -2810,8 +2819,7 @@ static void handleAppPage() {
     h.reserve(2400);
     h += "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>";
     h += app_web_name(slot);
-    h += "</title><style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
-         "small{color:#999}a{color:#9cf}</style></head><body>";
+    h += "</title><style>" WEB_CSS "</style></head><body>";
     char back[24]; snprintf(back, sizeof(back), "/app?s=%d", slot);
     app_switch_html(h, slot, back);
     h += "<h2>"; h += app_web_name(slot); h += "</h2><p>";
@@ -2869,8 +2877,8 @@ static void handleLanguage() {
         const int l = g_web.arg("l") == "de" ? lang::DE : lang::EN;
         if (l != lang::get()) {
             g_web.send(200, "text/html", l == lang::DE
-                ? "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#111;color:#eee;padding:2em'>Der Orb startet jetzt auf Deutsch neu &hellip;"
-                : "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#111;color:#eee;padding:2em'>The Orb is restarting in English &hellip;");
+                ? "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>Der Orb startet jetzt auf Deutsch neu &hellip;"
+                : "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>The Orb is restarting in English &hellip;");
             delay(300);
             lang::set(l);       // restarts
             return;
@@ -2882,17 +2890,15 @@ static void handleLanguage() {
     h.reserve(1200);
     h += "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>";
     h += de ? "Sprache" : "Language";
-    h += "</title><style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
-         "button{font-size:1.05em;padding:.7em 1.6em;margin:0 .6em .6em 0;border-radius:.6em;border:1px solid #555;background:#222;color:#eee;cursor:pointer}"
-         "button.cur{border-color:#d9822b;color:#d9822b}a.bk{color:#999;text-decoration:none;font-size:.9em}small{color:#999}</style></head><body>"
+    h += "</title><style>" WEB_CSS "a.bk{color:#7a7570;text-decoration:none;font-size:.9em}</style></head><body>"
          "<a class=bk href='/'>&lsaquo; ";
     h += de ? "&Uuml;bersicht" : "Overview";
     h += "</a><h2>";
     h += de ? "Sprache" : "Language";
     h += "</h2><form method=post action=/language><button name=l value=en";
-    if (!de) h += " class=cur";
+    if (de) h += " class=alt";
     h += ">English</button><button name=l value=de";
-    if (de) h += " class=cur";
+    if (!de) h += " class=alt";
     h += ">Deutsch</button></form><p><small>";
     h += de ? "F&uuml;r den Orb und diese Seiten. Ein Wechsel startet den Orb neu. Am Orb: Einstellungen &gt; Sprache."
             : "For the Orb and these pages. A change restarts the Orb. On the Orb: Settings &gt; Language.";
@@ -3067,27 +3073,27 @@ static void handleLegacyConfig() {
         "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
         "<style>"
         "*{box-sizing:border-box}"
-        "body{background:radial-gradient(circle at 50%% -10%%,#0a1f15,#04100a 70%%);color:#cdd6d1;"
+        "body{background:#f5f5f4;color:#2a2622;"
         "font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:20px;max-width:480px;min-height:100vh}"
         ".hd{display:flex;align-items:center;gap:12px;margin-bottom:16px}"
-        ".dot{width:44px;height:44px;border-radius:50%%;border:2px solid #1dff86;position:relative;"
-        "overflow:hidden;flex:0 0 auto;box-shadow:0 0 16px rgba(29,255,134,.4)}"
+        ".dot{width:44px;height:44px;border-radius:50%%;border:2px solid #a65e3f;position:relative;"
+        "overflow:hidden;flex:0 0 auto;box-shadow:0 0 16px rgba(166,94,63,.3)}"
         ".dot::before{content:'';position:absolute;inset:0;animation:sw 3s linear infinite;"
-        "background:conic-gradient(from 0deg,rgba(29,255,134,.65),transparent 55%%)}"
+        "background:conic-gradient(from 0deg,rgba(166,94,63,.55),transparent 55%%)}"
         "@keyframes sw{to{transform:rotate(360deg)}}"
-        "h1{color:#1dff86;font-size:20px;margin:0}.sub{color:#6f8c7d;font-size:12px;margin:2px 0 0}"
-        ".t{color:#1dff86;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px;opacity:.85}"
-        "label{display:block;margin:12px 0 4px;color:#9affc8;font-size:13px}"
-        "input,select{width:100%%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #2a4a39;"
-        "background:#0c1a12;color:#eafff3;font-size:16px}"
-        "input:focus,select:focus{outline:none;border-color:#1dff86;box-shadow:0 0 0 2px rgba(29,255,134,.18)}"
-        "button{margin-top:16px;width:100%%;padding:12px;border:0;border-radius:8px;background:#1dff86;"
-        "color:#04140b;font-weight:700;font-size:16px}button:active{opacity:.85}"
-        ".w{background:#ffb23c}.card{background:rgba(10,20,14,.85);border:1px solid #1f3a2b;border-radius:14px;padding:16px;margin-bottom:14px}"
-        ".ft{color:#5f7a6c;font-size:12px;text-align:center;margin-top:6px}.ft code{color:#9affc8}"
+        "h1{color:#a65e3f;font-size:20px;margin:0}.sub{color:#7a7570;font-size:12px;margin:2px 0 0}"
+        ".t{color:#a65e3f;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px;opacity:.85}"
+        "label{display:block;margin:12px 0 4px;color:#7a7570;font-size:13px}"
+        "input,select{width:100%%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #d0d0cf;"
+        "background:#fff;color:#2a2622;font-size:16px}"
+        "input:focus,select:focus{outline:none;border-color:#a65e3f;box-shadow:0 0 0 2px rgba(166,94,63,.18)}"
+        "button{margin-top:16px;width:100%%;padding:12px;border:0;border-radius:8px;background:#a65e3f;"
+        "color:#fff;font-weight:700;font-size:16px}button:active{opacity:.85}"
+        ".w{background:#b0452e}.card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px;margin-bottom:14px}"
+        ".ft{color:#7a7570;font-size:12px;text-align:center;margin-top:6px}.ft code{color:#7a7570}"
         ".ck{width:auto;display:inline;margin-right:8px;vertical-align:middle}"
-        ".sec{background:#0c1a12!important;color:#1dff86!important;border:1px solid #2a4a39!important}"
-        "#map{height:220px;border-radius:10px;margin:6px 0 8px;border:1px solid #2a4a39;z-index:0}"
+        ".sec{background:#fff!important;color:#a65e3f!important;border:1px solid #d0d0cf!important}"
+        "#map{height:220px;border-radius:10px;margin:6px 0 8px;border:1px solid #d0d0cf;z-index:0}"
         "</style></head><body>"
         "<div class=hd><div class=dot></div><div><h1>The Orb OS</h1><p class=sub>Live ADS-B radar &middot; configuration</p></div></div>"
         "<div class=card><div class=t>Location &amp; range</div><form method=POST action=/save>"
@@ -3126,12 +3132,12 @@ static void handleLegacyConfig() {
         "<label>Proximity alert</label><select onchange='px(this.value)'>%s</select>"
         "<button type=button class=sec onclick='t()'>Test ping</button></div>"
         "<div class=card><div class=t>Network</div>"
-        "<p style='color:#9affc8;font-size:13px;margin:0 0 4px'>Forget the saved WiFi and reopen the setup portal.</p>"
+        "<p style='color:#7a7570;font-size:13px;margin:0 0 4px'>Forget the saved WiFi and reopen the setup portal.</p>"
         "<form method=POST action=/wifi><button class=w>Reset WiFi</button></form></div>"
         // The "Firmware update" link only exists when there is an OTA partition to write
         // into; otherwise it would advertise a page that 404s.
 #if ORB_OTA_ENABLED
-        "<p class=ft>Reach me at <code>" ORB_MDNS_ADDR "</code> &middot; <a href=/update style='color:#9affc8'>Firmware update</a> &middot; v" FW_VERSION "</p>"
+        "<p class=ft>Reach me at <code>" ORB_MDNS_ADDR "</code> &middot; <a href=/update style='color:#7a7570'>Firmware update</a> &middot; v" FW_VERSION "</p>"
 #else
         "<p class=ft>Reach me at <code>" ORB_MDNS_ADDR "</code> &middot; Update over USB &middot; v" FW_VERSION "</p>"
 #endif
@@ -3228,15 +3234,15 @@ static void handleSave() {
     // page had to say "Saved" and then take it back in the next paragraph. Location is the
     // owner's now, no installed design can outrank it, and "Saved" is simply true.
     g_web.send(200, "text/html",
-               "<meta http-equiv=refresh content='6;url=/'><body style='background:#06100a;"
-               "color:#1dff86;font-family:sans-serif;padding:24px'>Saved. Restarting&hellip;</body>");
+               "<meta http-equiv=refresh content='6;url=/'><body style='background:#f5f5f4;"
+               "color:#a65e3f;font-family:sans-serif;padding:24px'>Saved. Restarting&hellip;</body>");
     delay(400);
     ESP.restart();
 }
 
 static void handleWifi() {
     g_web.send(200, "text/html",
-        "<body style='background:#06100a;color:#ffb23c;font-family:sans-serif;padding:24px'>"
+        "<body style='background:#f5f5f4;color:#b0452e;font-family:sans-serif;padding:24px'>"
         "WiFi reset. Connect to the <b>The Orb Setup</b> network to reconfigure.</body>");
     delay(400);                     // let the response reach the browser
     // The driver stores the saved AP in its own NVS namespace ("nvs.net80211"). On Arduino
@@ -3325,11 +3331,7 @@ static void handleLivestream() {
     h.reserve(1400);
     h += "<!doctype html><html><head><meta charset=utf-8>"
          "<meta name=viewport content='width=device-width,initial-scale=1'>"
-         "<title>Livestream</title><style>"
-         "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
-         "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
-         "button{font-size:1em;padding:.5em 1.5em}p.s{color:#8c8}small{color:#999}"
-         "</style></head><body>";
+         "<title>Livestream</title><style>" WEB_CSS "</style></head><body>";
     const bool de = lang::de();
 #if LIVECAM_ENABLED
     app_switch_html(h, app_shell::APP_LIVECAM, "/livestream");
@@ -3591,12 +3593,7 @@ static void handleMeshcore() {
     h.reserve(2400);
     h += "<!doctype html><html><head><meta charset=utf-8>"
          "<meta name=viewport content='width=device-width,initial-scale=1'>"
-         "<title>MeshCore</title><style>"
-         "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
-         "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
-         "button{font-size:1em;padding:.5em 1.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
-         "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
-         "</style></head><body>";
+         "<title>MeshCore</title><style>" WEB_CSS "</style></head><body>";
 #if MESH_ENABLED
     app_switch_html(h, app_shell::APP_MESH, "/meshcore");
 #endif
@@ -3618,11 +3615,11 @@ static void handleMeshcore() {
     if (id[0]) { char shortId[16]; snprintf(shortId, sizeof(shortId), "%.8s...", id); h += shortId; }
     else h += de ? "noch keiner" : "none yet";
     h += "</dd></dl>";
-    h += de ? "<p><small>So geht's: Deinen Repeater auf <a style=color:#9cf href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a> "
+    h += de ? "<p><small>So geht's: Deinen Repeater auf <a href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a> "
               "suchen und &ouml;ffnen, die Adresse aus der Adresszeile des Browsers kopieren und hier einf&uuml;gen. "
               "Der Orb zeigt dann diesen Repeater in der Mitte und seine Nachbarn drumherum, und fragt alle 4 Stunden nach, "
               "nur solange die Seite offen ist. Leer lassen l&ouml;scht den Knoten.</small></p>"
-            : "<p><small>How: find your repeater on <a style=color:#9cf href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a>, "
+            : "<p><small>How: find your repeater on <a href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a>, "
               "open it, copy the address from the browser's address bar and paste it here. The Orb then shows that repeater at the centre "
               "with its neighbours around it, and asks every 4 hours, only while the page is open. Leave it empty to clear the node.</small></p>";
     h += "</body></html>";
@@ -3642,12 +3639,7 @@ static void handlePodcast() {
     h.reserve(2600);
     h += "<!doctype html><html><head><meta charset=utf-8>"
          "<meta name=viewport content='width=device-width,initial-scale=1'>"
-         "<title>Podcast</title><style>"
-         "body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:34em;margin:2em auto;padding:0 1em}"
-         "input{width:100%;box-sizing:border-box;font-size:1em;padding:.5em;margin:.5em 0;background:#222;color:#eee;border:1px solid #555}"
-         "button{font-size:1em;padding:.5em 1.5em;margin-right:.5em}p.s{color:#8c8}p.e{color:#e88}small{color:#999}"
-         "dl{display:grid;grid-template-columns:max-content 1fr;gap:.3em 1em}dt{color:#999}dd{margin:0}"
-         "</style></head><body>";
+         "<title>Podcast</title><style>" WEB_CSS "</style></head><body>";
     app_switch_html(h, -1, "/podcast");
     h += "<h2>Podcast-Info</h2>";
     if (saved) h += feed[0] ? (de ? "<p class=s>Gespeichert. Der Orb liest den Feed jetzt.</p>" : "<p class=s>Saved. The Orb reads the feed now.</p>")
@@ -3682,7 +3674,7 @@ static void handlePodcast() {
         row(de ? "Zuletzt gelesen" : "Last read", ago);
         h += "</dl>";
         if (st.haveEpisode) {
-            h += "<form method=post action=/podcast><input type=hidden name=again value=1><button type=submit>";
+            h += "<form method=post action=/podcast><input type=hidden name=again value=1><button type=submit class=alt>";
             h += de ? "Neueste Folge noch einmal zeigen" : "Show the newest episode again";
             h += "</button></form>";
         }
@@ -3971,23 +3963,24 @@ static bool sd_put_path_ok(const String &p) {
 // (see orb-bundle.ts) and the page POSTs its contents one at a time to /sdput, which already
 // streams to the card. So a device with 320 KB of RAM never parses an archive, never holds a
 // theme in memory, and this whole feature costs one static page and no new upload code.
-static const char INSTALL_PAGE[] PROGMEM = R"HTML(<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+static const char INSTALL_PAGE[] PROGMEM = R"HTML(<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>My Orb</title><style>
 *{box-sizing:border-box}
-body{font:16px system-ui;margin:0;padding:22px 18px 60px;background:#101418;color:#e8edf2}
-h1{font-size:20px;margin:0 0 2px}h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6a7480;margin:26px 0 10px}
-p{color:#98a2ad;margin:4px 0 16px;line-height:1.5}
-.row{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #29323b;border-radius:12px;margin-bottom:8px;background:#161c22}
-.row.on{border-color:#3c6338;background:#16211a}
+body{font:16px system-ui;margin:0 auto;max-width:520px;padding:28px 20px 60px;background:#f5f5f4;color:#2a2622}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#a65e3f;margin:26px 0 10px}
+p{color:#7a7570;margin:4px 0 16px;line-height:1.5}
+.row{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #e0e0df;border-radius:12px;margin-bottom:8px;background:#fff}
+.row.on{border-color:#a65e3f;background:#fbf3ee}
 .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#22303a;color:#8fb98a;white-space:nowrap}
-button,label.btn{font:14px system-ui;padding:7px 12px;border:1px solid #3a444f;border-radius:9px;background:none;color:#c7ced6;cursor:pointer}
-button:hover,label.btn:hover{border-color:#e05a3a;color:#fff}
+.tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#f3e6df;color:#a65e3f;white-space:nowrap}
+button,label.btn{font:14px system-ui;padding:7px 12px;border:1px solid #d0d0cf;border-radius:9px;background:#fff;color:#2a2622;cursor:pointer}
+button:hover,label.btn:hover{border-color:#a65e3f;color:#a65e3f}
 button:disabled{opacity:.4;cursor:default}
 label.btn{display:inline-block}input[type=file]{display:none}
-#log{margin-top:14px;font:13px ui-monospace,monospace;white-space:pre-wrap;color:#98a2ad}
-.ok{color:#7ddb8a}.bad{color:#ff8a6a}
+#log{margin-top:14px;font:13px ui-monospace,monospace;white-space:pre-wrap;color:#7a7570}
+.ok{color:#2f7d4f}.bad{color:#b0452e}a.bk{color:#7a7570;text-decoration:none;font-size:14px}
 </style>
+<a class=bk href='/'>&lsaquo; Overview</a>
 <h1>My Orb</h1>
 <p id=sub>Loading…</p>
 

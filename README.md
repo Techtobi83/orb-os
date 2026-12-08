@@ -305,14 +305,15 @@ Good to know:
 Open **`http://theorb.local`** in any browser on the same WiFi (if that name does not open, for
 example on some Android phones, use the Orb's IP address from your router's device list). Most of
 what is fiddly with a knob is a form here, and changes apply at once. The pages follow the Orb's
-language (2.45), and the start page is ordered in three groups: **Apps**, **Design** and **The Orb**.
+language (2.45), share the start page's light look, and the start page is ordered in two groups:
+**Apps** and **The Orb** (Theme manager, language, night mode, WiFi, firmware update).
 
 <p align="center"><img src="docs/img/web-ui.jpg" width="760" alt="Three pages of the Orb's web interface: the start page with firmware, theme, address and update status and links to every page; the night mode page with mode, night from and night until; and the flight tracker page with a map to place the centre point, range, time zone, brightness, screen dimming, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trails, maximum aircraft, large text, rotation and units"></p>
 <p align="center"><sub>Example values; the location is Königswinter.</sub></p>
 
 | Page | What you set there |
 |---|---|
-| **`/`** start page | Firmware, theme being worn, address, whether an update is out; every app with on/off, the Theme manager, and the Orb's own pages |
+| **`/`** start page | Firmware, theme being worn, address, whether an update is out; every app with on/off, then the Theme manager and the Orb's own pages |
 | **`/app?s=…`** | An app's page: its on/off switch and what it does (Clock, Flight radar with a link to its settings, Weather radar, Forecast, Earth, Satellite manager) |
 | **`/legacy`** flight tracker and device | **Your location** (tap the map or drag the pin), range, time zone, brightness, when the screen dims, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trail length, most aircraft on screen, large text, screen rotation, units, volume, alerts (new aircraft, emergencies, proximity) with a test ping, and WiFi reset |
 | **`/install`** Theme manager | Install a theme from an `.orb` file, wear or delete themes on the card |
@@ -323,7 +324,7 @@ language (2.45), and the start page is ordered in three groups: **Apps**, **Desi
 | **`/meshcore`** | The MeshCore app: on/off and which repeater it shows |
 | **`/podcast`** Podcast info | The new-episode notice: on/off, the podcast feed, and a test button |
 | **`/updatecheck`** | Ask GitHub now whether there is a newer firmware, with the way to install it |
-| **`/health`** | A readout of memory, WiFi and uptime, for when something seems wrong |
+| **`/health`** | A readout of memory, WiFi and uptime, for when something seems wrong (not linked from the start page) |
 
 ## ⚙️ Settings on the Orb
 
