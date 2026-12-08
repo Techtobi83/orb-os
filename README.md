@@ -29,6 +29,12 @@ dials, a web interface for everything that is awkward with a knob, and an instal
 puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
 them can be taken or left on its own.
 
+> **🌐 Once the Orb is on your WiFi, open [`http://theorb.local`](http://theorb.local)** in any
+> browser on the same network (or the Orb's IP address, if that name does not open). It switches
+> every app on or off, installs and changes themes, sets the language, night mode, WiFi, camera,
+> MeshCore node and podcast, and explains how to work the Orb with the knob and the glass.
+> See [The web interface](#-the-web-interface).
+
 <p align="center">
   <img src="docs/img/fork-clock.jpg" width="270" alt="The Orb on its Iron Orbit stand, showing the Tagesring clock: a chronometer dial with an amber 24-hour day ring, sunrise and sunset times, a balance wheel window and a weekday date window">
   <img src="docs/img/fork-satellites.jpg" width="270" alt="The Satellites app in German: James Webb over the night side of the globe with an amber graticule and the reticle at the centre, a thin blue atmosphere, the home town Balve marked, and below it 1.40 million km, light 4.7 s, above the horizon at 12 degrees west">
@@ -70,7 +76,7 @@ them can be taken or left on its own.
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
 | **Two languages** | English or German for everything on screen, umlauts included |
-| **Web interface** | `http://theorb.local` for location, flight tracker, display, sound, WiFi, night mode, camera, MeshCore node, podcast feed and themes |
+| **Web interface** | **`http://theorb.local`**: every app on or off, Theme manager, language, night mode, WiFi, flight tracker and location, camera, MeshCore node, podcast feed, and a short how-to |
 | **Install page** | [techtobi83.github.io/orb-os](https://techtobi83.github.io/orb-os/): firmware and themes over USB from Chrome or Edge, settings kept |
 | **Updates** | The Orb checks GitHub once a day and says when there is a newer release |
 
@@ -251,13 +257,16 @@ flash; after that switching is instant for as long as it stays there.
      itself where you pick your network and type the password.
 
    Once connected the Orb finds its location from your internet address and restarts.
-3. **Check the location.** The town it found is shown on the clock and the weather apps. To set
+3. **Open the web interface.** On a phone or computer on the same WiFi, open
+   **`http://theorb.local`** (or the Orb's IP address from your router). Keep it as a bookmark:
+   it shows the Orb's apps with their switches, the Theme manager and a short how-to.
+4. **Check the location.** The town it found is shown on the clock and the weather apps. To set
    it exactly: Settings → Location → **Search city** on the Orb, or tap the map at
    `http://theorb.local/legacy`.
-4. **Language.** Settings → Language → English or Deutsch.
-5. **Themes.** Back on the install page, **Designs aufspielen**: tick the themes you like and click
+5. **Language.** Settings → Language (or **Sprache** on `theorb.local`) → English or Deutsch.
+6. **Themes.** Back on the install page, **Designs aufspielen**: tick the themes you like and click
    **Aufspielen**, then choose one to wear. (Or later over WiFi, see [Themes](#-themes).)
-6. **Optional apps.** Livestream and MeshCore start switched off, because they need your camera
+7. **Optional apps.** Livestream and MeshCore start switched off, because they need your camera
    address or repeater first. Set those on the [web interface](#-the-web-interface), where each
    app's page has its on/off switch (or Settings → Apps on the Orb).
 
