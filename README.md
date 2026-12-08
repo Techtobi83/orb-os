@@ -317,8 +317,8 @@ what is fiddly with a knob is a form here, and changes apply at once. The pages 
 language (2.45), share the start page's light look, and the start page is ordered in two groups:
 **Apps** and **The Orb** (Theme manager, language, night mode, WiFi, firmware update).
 
-<p align="center"><img src="docs/img/web-ui.jpg" width="760" alt="Three pages of the Orb's web interface: the start page with firmware, theme, address and update status and links to every page; the night mode page with mode, night from and night until; and the flight tracker page with a map to place the centre point, range, time zone, brightness, screen dimming, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trails, maximum aircraft, large text, rotation and units"></p>
-<p align="center"><sub>Example values; the location is Königswinter.</sub></p>
+<p align="center"><img src="docs/img/web-ui.jpg" width="760" alt="Three pages of the Orb's web interface: the start page with firmware, theme and address, the Apps group with every app and whether it is on or off, The Orb group with Theme manager, language, night mode, WiFi and firmware update, and the how-to; the Satellite manager page with its on/off switch; and the night mode page with mode, night from and night until"></p>
+<p align="center"><sub>Example values; the address is made up.</sub></p>
 
 | Page | What you set there |
 |---|---|
