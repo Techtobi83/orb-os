@@ -4,6 +4,7 @@
 #include "wind_notice.h"
 #include "update_ui.h"
 #include "podcast.h"    // the new-episode notice, answered like the others
+#include "alarm.h"      // the alarm clock: above every other notice, answered only with OK
 #include <lvgl.h>       // lv_tick_get — a millisecond clock both targets have
 #if defined(ESP_PLATFORM)
 #include "display.h"   // markInput — input-to-glass timing
@@ -126,6 +127,13 @@ void input_router::tick() {
 }
 
 void input_router::dispatch(int delta, bool pressed) {
+    // The alarm clock comes before everything, notices included: it is the one thing on the
+    // glass that is making a noise. Like the podcast notice it is answered with a press and
+    // never with a turn, and turns (the rock too) are swallowed while it is up.
+    if (alarm_clock::showing()) {
+        if (pressed) alarm_clock::dismiss();
+        return;
+    }
     // The "Ready" notice owns the knob until it is acknowledged, and ANY input clears it:
     // a turn either way or a press. It used to demand a press specifically, which made a
     // notice that exists to say "the knob is yours again" the one screen where most of the
@@ -262,6 +270,7 @@ void input_router::dispatch(int delta, bool pressed) {
 // the app underneath.
 void input_router::swipe(int dir) {
     if (dir == 0 || app_shell::count() == 0) return;   // before the roster: early, not lost
+    if (alarm_clock::showing())   { alarm_clock::dismiss(); return; }
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
     if (podcast::showing())       { podcast::dismiss(); return; }
@@ -285,6 +294,7 @@ void input_router::swipe(int dir) {
 // the menu.
 void input_router::swipeMenu() {
     if (app_shell::count() == 0) return;               // before the roster: early, not lost
+    if (alarm_clock::showing())   { alarm_clock::dismiss(); return; }
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
     if (podcast::showing())       { podcast::dismiss(); return; }
@@ -300,6 +310,7 @@ void input_router::swipeMenu() {
 // wind screen is up, which are the knob's.
 void input_router::tap(int x, int y) {
     if (app_shell::count() == 0) return;
+    if (alarm_clock::showing())   { alarm_clock::dismiss(); return; }
     if (update_ui::awaitingAck()) { update_ui::ackReady(); return; }
     if (knob_help::showing())     { knob_help::dismiss(); return; }
     if (podcast::showing())       { podcast::dismiss(); return; }
@@ -316,7 +327,7 @@ void input_router::tap(int x, int y) {
 // selected). It steps with stepBrowsable(), so it never lands on Settings either.
 bool input_router::autoAdvance() {
     if (app_shell::count() == 0) return false;
-    if (update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing() || podcast::showing()) return false;
+    if (alarm_clock::showing() || update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing() || podcast::showing()) return false;
     if (app_shell::browsing() || app_shell::captured() || app_shell::onSettings()) return false;
     const int before = app_shell::index();
     app_shell::stepBrowsable(+1);

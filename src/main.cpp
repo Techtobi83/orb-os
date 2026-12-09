@@ -38,6 +38,7 @@
 #include "clock_wind.h"    // the clock's virtual mainspring, THEME_CAPS 37
 #include "wind_notice.h"   // ...and the panel that asks for it
 #include "podcast.h"       // a new episode of the chosen podcast, on the glass until answered
+#include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
 #include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
 #include "theme_audio.h"   // sounds a theme brings with it: wind.pcm, chime.pcm
 #include "chime_library.h" // every chime on the device, from flash and from every theme
@@ -2751,6 +2752,11 @@ static void handleRoot() {
     g_web.sendContent(row, strlen(row));
     root_link("/install", "Theme-Manager", theme_style::themeLabel());
     root_link("/language", de ? "Sprache" : "Language", de ? "Deutsch" : "English");
+    {
+        char t[8] = "";
+        if (alarm_clock::enabled()) snprintf(t, sizeof(t), "%02d:%02d", alarm_clock::minutes() / 60, alarm_clock::minutes() % 60);
+        root_link("/alarm", de ? "Wecker" : "Alarm", alarm_clock::enabled() ? t : (de ? "aus" : "off"), !alarm_clock::enabled());
+    }
     root_link("/night", de ? "Nachtmodus" : "Night mode");
     root_link("/network", de ? "WLAN" : "WiFi network");
     root_link("/updatecheck", de ? "Firmware-Update" : "Firmware update");
@@ -3423,15 +3429,77 @@ static void handleNight() {
     h += "<br><button type=submit>";
     h += de ? "Speichern" : "Save";
     h += "</button></form><p><small>";
-    h += de ? "Solange der Nachtmodus aktiv ist, leuchtet das Display mit halber Helligkeit und der Orb bleibt stumm. "
+    h += de ? "Solange der Nachtmodus aktiv ist, leuchtet das Display mit halber Helligkeit und der Orb bleibt stumm (nur der Wecker klingelt). "
               "&bdquo;Nach Uhrzeit&ldquo; gilt von der ersten bis zur zweiten Stunde, auch &uuml;ber Mitternacht (22 bis 07 Uhr). "
               "Sind beide gleich, ist es nie Nacht. Am Orb: Einstellungen &gt; Anzeige."
-            : "While night mode is active the screen runs at half brightness and the Orb is silent. "
+            : "While night mode is active the screen runs at half brightness and the Orb is silent (only the alarm rings). "
               "&ldquo;By the clock&rdquo; runs from the first hour to the second, across midnight too (22 to 07). "
               "If both are the same it is never night. On the Orb: Settings &gt; Display.";
     h += "</small></p><p><a href='/'>";
     h += de ? "Zur&uuml;ck" : "Back";
     h += "</a></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/alarm: the alarm clock (2.46.0). On or off, the time to the quarter hour,
+// and a button that rings it now, so the sound can be heard before it is trusted.
+static void handleAlarm() {
+    const bool de = lang::de();
+    const bool saved = g_web.hasArg("min");
+    const bool tested = g_web.hasArg("test");
+    if (saved) {
+        alarm_clock::setMinutes((int)g_web.arg("min").toInt());
+        alarm_clock::setEnabled(g_web.hasArg("on"));
+    }
+    if (tested) {
+        alarm_clock::test();
+        display::noteActivity();
+        if (g_idle) { g_idle = false; applyBrightness(); }
+    }
+    String h;
+    h.reserve(7200);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'><title>";
+    h += de ? "Wecker" : "Alarm";
+    h += "</title><style>body{font-family:system-ui,sans-serif;background:#f5f5f4;color:#2a2622;max-width:34em;margin:2em auto;padding:0 1em;line-height:1.5}"
+         ".card{background:#fff;border:1px solid #e0e0df;border-radius:14px;padding:16px 18px;margin-bottom:14px}"
+         "label{display:block;color:#7a7570;font-size:14px;margin:12px 0 4px}label.c{color:#2a2622;font-size:16px}"
+         "select{font-size:16px;padding:8px 10px;border:1px solid #d0d0cf;border-radius:9px;background:#fff}"
+         "input[type=checkbox]{accent-color:#a65e3f;width:18px;height:18px;vertical-align:-3px;margin-right:8px}"
+         "button{font:600 15px system-ui;padding:9px 16px;border-radius:9px;border:1px solid #a65e3f;background:#a65e3f;color:#fff;margin:16px 8px 0 0}"
+         "button.alt{background:#fff;color:#a65e3f}"
+         "p.s{color:#2f7d4f}small{color:#7a7570}a{color:#a65e3f}a.bk{color:#7a7570;text-decoration:none;font-size:.9em}</style></head><body>"
+         "<a class=bk href='/'>&lsaquo; ";
+    h += de ? "&Uuml;bersicht" : "Overview";
+    h += "</a><h1>";
+    h += de ? "Wecker" : "Alarm";
+    h += "</h1>";
+    if (saved)  h += de ? "<p class=s>Gespeichert.</p>" : "<p class=s>Saved.</p>";
+    if (tested) h += de ? "<p class=s>Der Orb klingelt jetzt. Mit OK am Orb beenden.</p>" : "<p class=s>The Orb is ringing now. Answer it with OK on the Orb.</p>";
+    h += "<form class=card method=post action=/alarm><label class=c><input type=checkbox name=on";
+    if (alarm_clock::enabled()) h += " checked";
+    h += ">";
+    h += de ? "Wecker an" : "Alarm on";
+    h += "</label><label>";
+    h += de ? "Weckzeit" : "Time";
+    h += "</label><select name=min>";
+    for (int m = 0; m < 24 * 60; m += 15) {
+        char o[56];
+        snprintf(o, sizeof(o), "<option value=%d%s>%02d:%02d</option>", m, m == alarm_clock::minutes() ? " selected" : "", m / 60, m % 60);
+        h += o;
+    }
+    h += "</select><br><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><form method=post action=/alarm><button class=alt name=test value=1>";
+    h += de ? "Jetzt testen" : "Test now";
+    h += "</button></form><p><small>";
+    h += de ? "Jeden Tag zur Weckzeit erscheint auf dem Orb ein Hinweis mit OK, und eine Minute lang ert&ouml;nt ein Signal, "
+              "auch im Nachtmodus und wenn der Ton aus ist. OK (Knopf dr&uuml;cken oder auf das Glas tippen) beendet beides. "
+              "Am Orb: Einstellungen &gt; Wecker, die Zeit mit dem Knopf in Viertelstunden."
+            : "Every day at the set time the Orb shows a notice with OK and sounds a signal for a minute, "
+              "in night mode and with sound off too. OK (press the knob or tap the glass) ends both. "
+              "On the Orb: Settings &gt; Alarm, the time with the knob in quarter hours.";
+    h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
 
@@ -3710,6 +3778,11 @@ static void handlePodcast() {
 }
 
 bool host_podcast_enabled() { return podcast::enabled(); }
+// Settings > Alarm (settings_view.cpp reaches the alarm through these, like everything else)
+bool host_alarm_on() { return alarm_clock::enabled(); }
+void host_alarm_set_on(bool on) { alarm_clock::setEnabled(on); }
+int  host_alarm_minutes() { return alarm_clock::minutes(); }
+void host_alarm_step(int quarters) { alarm_clock::step(quarters); }
 void host_podcast_set_enabled(bool on) { podcast::setEnabled(on); }
 
 // Settings > Check for update: the state line and the instructions under it.
@@ -4461,6 +4534,7 @@ void setup() {
                    satview::onExit, false);   // turning steps through the satellites
 #endif
     podcast::begin();               // after the card is mounted: its picture lives there
+    alarm_clock::begin();
 #if MESH_ENABLED
     meshview::init();
     {
@@ -4957,6 +5031,7 @@ void setup() {
     g_web.on("/idle", handleIdle);
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
+    g_web.on("/alarm", handleAlarm);             // the alarm clock (2.46.0)
     g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
     g_web.on("/network/status", HTTP_GET, handleNetworkStatus);
     g_web.on("/network/scan", HTTP_GET, handleNetworkScan);
@@ -5079,6 +5154,10 @@ void loop() {
     update_hold_warning();          // countdown while the button is held (see build_hold_warning)
     special_banner_tick();          // take the special-aircraft banner down when its time is up
     if (podcast::tick()) {          // a new episode went up: it has to be seen, so wake the screen
+        display::noteActivity();
+        if (g_idle) { g_idle = false; applyBrightness(); }
+    }
+    if (alarm_clock::tick()) {      // the alarm went up: wake the screen, as for the podcast
         display::noteActivity();
         if (g_idle) { g_idle = false; applyBrightness(); }
     }

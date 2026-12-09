@@ -209,6 +209,24 @@ int  host_app_slot(int) { return -1; }
 bool host_app_listed(int) { return false; }
 bool host_app_on(int) { return true; }
 bool host_app_set_on(int, bool) { return true; }
+// The alarm clock is device-only (alarm.cpp is not in the native build): never set, never up.
+bool host_alarm_on() { return false; }
+void host_alarm_set_on(bool) {}
+int  host_alarm_minutes() { return 7 * 60; }
+void host_alarm_step(int) {}
+#include "alarm.h"
+namespace alarm_clock {
+void begin() {}
+bool enabled() { return false; }
+void setEnabled(bool) {}
+int  minutes() { return 7 * 60; }
+void setMinutes(int) {}
+void step(int) {}
+bool tick() { return false; }
+bool showing() { return false; }
+void dismiss() {}
+void test() {}
+}
 int host_get_night_mode() { return 0; }
 void host_set_night_mode(int) {}
 int host_get_night_from() { return 22; }

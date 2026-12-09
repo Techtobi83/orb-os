@@ -285,6 +285,57 @@ static void mix_ping(int16_t *buf, size_t frames, size_t at, float f0, float amp
     }
 }
 
+// The alarm clock's figure: four struck marimba notes, A5 D6 E6 A6, 0.2 s apart, each ringing
+// for 0.9 s. Each note is a fundamental with a fourth and a tenth harmonic that die away faster,
+// which is what makes a struck bar rather than a beep; the formula is the one the owner chose
+// from by ear (four WAVs, 2026-12-09), sample for sample, aliasing of the tenth harmonic
+// included. Computed once, on the first alarm, into PSRAM (mono, 50 KB) and kept, because the
+// figure is the same every round and only its loudness changes.
+static int16_t *s_alarmPcm = nullptr;
+static size_t   s_alarmLen = 0;
+static volatile float s_alarmLevel = 1.0f;
+
+static bool build_alarm() {
+    if (s_alarmPcm) return true;
+    const float notes[4] = { 880.0f, 1174.7f, 1318.5f, 1760.0f };
+    const size_t step = SR / 5, ring = SR * 9 / 10;          // 0.2 s apart, 0.9 s each
+    const size_t n = step * 3 + ring;
+    float *acc = (float *)heap_caps_calloc(n, sizeof(float), MALLOC_CAP_SPIRAM);
+    int16_t *pcm = (int16_t *)heap_caps_malloc(n * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    if (!acc || !pcm) { heap_caps_free(acc); heap_caps_free(pcm); return false; }
+    for (int k = 0; k < 4; ++k) {
+        const float w = 2.0f * (float)M_PI * notes[k];
+        for (size_t i = 0; i < ring; ++i) {
+            const float t = (float)i / SR;
+            const float a = fminf(1.0f, t / 0.003f);
+            acc[k * step + i] += a * (sinf(w * t) * expf(-t * 6.0f)
+                                      + 0.35f * sinf(4.0f * w * t) * expf(-t * 28.0f)
+                                      + 0.12f * sinf(10.0f * w * t) * expf(-t * 60.0f));
+        }
+    }
+    float peak = 0.0f;
+    for (size_t i = 0; i < n; ++i) peak = fmaxf(peak, fabsf(acc[i]));
+    const float g = peak > 0.0f ? 0.85f * 32767.0f / peak : 0.0f;
+    for (size_t i = 0; i < n; ++i) pcm[i] = (int16_t)(acc[i] * g);
+    heap_caps_free(acc);
+    s_alarmPcm = pcm; s_alarmLen = n;
+    return true;
+}
+
+// One round, mono to stereo, scaled by `g`, in the same short pieces as play_pcm so OK stops
+// it within a chunk.
+static void play_alarm(float g, uint32_t myGen) {
+    if (!build_alarm()) return;
+    const size_t frames = WRITE_CHUNK / 2;
+    for (size_t i = 0; i < s_alarmLen; i += frames) {
+        if (superseded(myGen)) return;
+        const size_t m = s_alarmLen - i < frames ? s_alarmLen - i : frames;
+        for (size_t k = 0; k < m; ++k) { const int16_t v = (int16_t)(s_alarmPcm[i + k] * g); s_buf[2 * k] = v; s_buf[2 * k + 1] = v; }
+        size_t bw;
+        i2s_write(I2S_PORT, s_buf, m * 2 * sizeof(int16_t), &bw, portMAX_DELAY);
+    }
+}
+
 // The emergency signal: three quick rising sweeps. A different shape from the ping on
 // purpose, so a 7700 is recognisable without looking: urgent, but short.
 static size_t gen_sweep(int16_t *buf, size_t cap, float f0, float f1, int ms, float amp) {
@@ -308,9 +359,11 @@ static void play_cue(int cue) {
     const uint32_t myGen = s_gen;
     // Preview (4) and self-test (2) both ignore mute — they're a deliberate "let me hear
     // it" action from the Settings menu, not an automatic notification.
-    if (!s_ok || !s_buf || (quiet() && cue != 2 && cue != 4 && cue != 7 && cue != 9) || s_vol <= 0) return;
+    // The alarm (12) plays when muted or at night too, and never quieter than 60 %.
+    const bool alarm = cue == AUDIO_ALARM;
+    if (!s_ok || !s_buf || (quiet() && cue != 2 && cue != 4 && cue != 7 && cue != 9 && !alarm) || (s_vol <= 0 && !alarm)) return;
     int16_t *buf = s_buf;
-    const float amp = (s_vol / 100.0f) * 17000.0f;
+    const float amp = ((alarm && s_vol < 60 ? 60 : s_vol) / 100.0f) * 17000.0f;
     digitalWrite(PIN_AUDIO_PA, HIGH);              // enable speaker amp
     delay(8);                                      // let the amp power up
     size_t bw;
@@ -337,6 +390,8 @@ static void play_cue(int cue) {
             mix_ping(buf, tail, (size_t)(SR * 0.04f), 1250.0f, amp * 0.13f, 0.08f);
             i2s_write(I2S_PORT, buf, tail * 2 * sizeof(int16_t), &bw, portMAX_DELAY);
         }
+    } else if (cue == AUDIO_ALARM) {               // the alarm clock: one round of the marimba figure
+        play_alarm((alarm && s_vol < 60 ? 60 : s_vol) / 100.0f * s_alarmLevel, myGen);
     } else if (cue == AUDIO_EMERGENCY) {
         for (int k = 0; k < 3; ++k) {
             if (superseded(myGen)) break;
@@ -452,6 +507,19 @@ void audio_play(AudioCue cue) {
     s_cue = (int)cue;
     ++s_gen;
     if (s_sem) xSemaphoreGive(s_sem);
+}
+
+// The alarm clock. Past mute, night and a chime in progress: see audio.h.
+void audio_alarm(float level) {
+    if (!s_ok) return;
+    s_alarmLevel = level < 0.0f ? 0.0f : (level > 1.0f ? 1.0f : level);
+    s_cue = (int)AUDIO_ALARM;
+    ++s_gen;
+    if (s_sem) xSemaphoreGive(s_sem);
+}
+
+void audio_alarm_stop() {
+    if (s_ok && s_cue == (int)AUDIO_ALARM) ++s_gen;   // the round in flight sees it within a chunk
 }
 
 // Cue 5 is "play whatever is in s_pcm". The pointer is set before the semaphore is given, and

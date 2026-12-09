@@ -22,6 +22,7 @@
 #include "update_ui.h"
 #include "knob_help.h"
 #include "wind_notice.h"
+#include "alarm.h"
 #include "diag_log.h"
 
 namespace podcast {
@@ -579,7 +580,7 @@ void take_down() {
 
 bool may_raise() {
     if (app_shell::count() == 0 || (int32_t)(millis() - s_quietUntil) < 0) return false;
-    if (update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing()) return false;
+    if (update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing() || alarm_clock::showing()) return false;
     if (app_shell::browsing() || app_shell::onSettings()) return false;
     return true;
 }

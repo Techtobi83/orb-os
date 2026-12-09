@@ -101,6 +101,10 @@ extern int  host_app_slot(int i);
 extern bool host_app_listed(int slot);
 extern bool host_app_on(int slot);
 extern bool host_app_set_on(int slot, bool on);   // false: it would leave no app on
+extern bool host_alarm_on();                       // Settings > Alarm (2.46.0, alarm.h)
+extern void host_alarm_set_on(bool on);
+extern int  host_alarm_minutes();
+extern void host_alarm_step(int quarters);
 
 namespace {
     // MODE_LOCATION is a 4-item menu (current / search / recent / back); MODE_RECENT is
@@ -108,7 +112,7 @@ namespace {
     enum Mode { MODE_MENU, MODE_DISPLAY, MODE_BRIGHT, MODE_LOCATION, MODE_RECENT, MODE_SEARCH, MODE_SOUND, MODE_VOLUME, MODE_ABOUT,
                 MODE_WIFI_LIST, MODE_WIFI_PASSWORD, MODE_WIFI_STATUS, MODE_RESET_CONFIRM, MODE_UNITS, MODE_CHIME_SELECT,
                 MODE_THEME_SELECT, MODE_THEME_NOTICE, MODE_DESIGN_SELECT, MODE_DESIGN_NOTICE, MODE_RANGE,
-                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_APPS, MODE_MESH, MODE_PODCAST, MODE_UPDATE };
+                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_APPS, MODE_MESH, MODE_PODCAST, MODE_UPDATE, MODE_ALARM };
 
     // --- main settings menu ---
     // ITEM_RANGE was added when touch (and with it the on-screen zoom button) was
@@ -121,9 +125,10 @@ namespace {
     // ITEM_UPDATE (2.38.0, is there a newer firmware) before About.
     // ITEM_APPS (2.45.0, every app on or off) took the Satellites row's place in the count and
     // moved up after Display, so a theme's default selection past Display moves by at most one.
-    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
+    // ITEM_ALARM (2.46.0, the alarm clock) after Sound, the same way.
+    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_ALARM, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Alarm", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Wecker", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -134,6 +139,7 @@ namespace {
     enum { MSH_BACK = 0, MSH_COUNT };                // Settings > MeshCore: where the node is set
     enum { PCN_SHOW = 0, PCN_BACK, PCN_COUNT };      // Settings > Podcast notice: on/off, and where it is set
     enum { UPD_CHECK = 0, UPD_BACK, UPD_COUNT };     // Settings > Check for update: ask now, and where to install
+    enum { ALM_ON = 0, ALM_TIME, ALM_BACK, ALM_COUNT }; // Settings > Alarm: on/off, the time, Back
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
     // in) — which item the main menu opens on, both at first boot and every time
     // the app switcher hands control back to Settings. Out-of-range (a stale
@@ -454,6 +460,11 @@ namespace {
     lv_obj_t *s_updState  = nullptr;         // "Neu: 2.38.0  (hier 2.37.2)"
     lv_obj_t *s_updHow    = nullptr;         // where and how to install
     int       s_updSel    = 0;
+    lv_obj_t *s_almPage   = nullptr;         // Settings > Alarm
+    lv_obj_t *s_almHl     = nullptr;
+    lv_obj_t *s_almItems[ALM_COUNT] = { nullptr };
+    int       s_almSel    = 0;
+    bool      s_almEdit   = false;           // the time is being turned
     lv_obj_t *s_langPage  = nullptr;         // Settings > Language
     lv_obj_t *s_langHl    = nullptr;
     lv_obj_t *s_langItems[LNG_COUNT] = { nullptr };
@@ -981,6 +992,20 @@ namespace {
         wheel_layout(s_updItems, UPD_COUNT, s_updSel, s_updHl);
     }
 
+    // Settings > Alarm. Pressing Time turns the knob into the time, a quarter hour a detent,
+    // the way the night hours are set on the Display page; pressing again leaves it.
+    void refresh_alarm_menu() {
+        char b[48];
+        snprintf(b, sizeof(b), tr("Alarm   %s", "Wecker   %s"), host_alarm_on() ? tr("ON", "AN") : tr("OFF", "AUS"));
+        lv_label_set_text(s_almItems[ALM_ON], b);
+        const int m = host_alarm_minutes();
+        if (s_almEdit) snprintf(b, sizeof(b), tr("Time   < %02d:%02d >", "Weckzeit   < %02d:%02d >"), m / 60, m % 60);
+        else           snprintf(b, sizeof(b), tr("Time   %02d:%02d", "Weckzeit   %02d:%02d"), m / 60, m % 60);
+        lv_label_set_text(s_almItems[ALM_TIME], b);
+        lv_label_set_text(s_almItems[ALM_BACK], tr("Back", "Zurück"));
+        wheel_layout(s_almItems, ALM_COUNT, s_almSel, s_almHl);
+    }
+
     void refresh_language() {
         lv_label_set_text(s_langItems[LNG_EN], "English");
         lv_label_set_text(s_langItems[LNG_DE], "Deutsch");
@@ -1212,6 +1237,7 @@ namespace {
         lv_obj_add_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_updPage, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_almPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designNoticePage, LV_OBJ_FLAG_HIDDEN);
         if (m == MODE_MENU)          { lv_obj_clear_flag(s_menu, LV_OBJ_FLAG_HIDDEN);    refresh_menu(); }
@@ -1228,6 +1254,7 @@ namespace {
         else if (m == MODE_MESH)     { lv_obj_clear_flag(s_mshPage, LV_OBJ_FLAG_HIDDEN); refresh_mesh_menu(); }
         else if (m == MODE_PODCAST)  { lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN); refresh_podcast_menu(); }
         else if (m == MODE_UPDATE)   { lv_obj_clear_flag(s_updPage, LV_OBJ_FLAG_HIDDEN); refresh_update_menu(); }
+        else if (m == MODE_ALARM)    { lv_obj_clear_flag(s_almPage, LV_OBJ_FLAG_HIDDEN); refresh_alarm_menu(); }
         else if (m == MODE_RANGE)    { lv_obj_clear_flag(s_rangePage, LV_OBJ_FLAG_HIDDEN); refresh_range(); }
         else if (m == MODE_VOLUME)   { lv_obj_clear_flag(s_volPage, LV_OBJ_FLAG_HIDDEN); refresh_vol(); }
         else if (m == MODE_ABOUT)    { lv_obj_clear_flag(s_aboutPage, LV_OBJ_FLAG_HIDDEN); refresh_about(); }
@@ -1570,6 +1597,14 @@ void settingsview::onTurn(int delta) {
         if (s_satSel > s_appRows) s_satSel = s_appRows;
         lv_label_set_text(s_satNote, "");
         refresh_apps_menu();
+    } else if (s_mode == MODE_ALARM && s_almEdit) {      // turning the time: a quarter hour a detent
+        host_alarm_step(step);
+        refresh_alarm_menu();
+    } else if (s_mode == MODE_ALARM) {
+        s_almSel += step;
+        if (s_almSel < 0) s_almSel = 0;
+        if (s_almSel >= ALM_COUNT) s_almSel = ALM_COUNT - 1;
+        refresh_alarm_menu();
     } else if (s_mode == MODE_UPDATE) {
         s_updSel += step;
         if (s_updSel < 0) s_updSel = 0;
@@ -1737,6 +1772,7 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_MESH) { s_mshSel = 0; show_page(MODE_MESH); }
         else if (s_sel == ITEM_PODCAST) { s_pcnSel = 0; show_page(MODE_PODCAST); }
         else if (s_sel == ITEM_UPDATE)  { s_updSel = 0; show_page(MODE_UPDATE); }
+        else if (s_sel == ITEM_ALARM)   { s_almSel = 0; s_almEdit = false; show_page(MODE_ALARM); }
         else if (s_sel == ITEM_WIFI) { diag::log("wifi: enter (open list)"); start_wifi_scan(); show_page(MODE_WIFI_LIST); }
         else if (s_sel == ITEM_DESIGN) { s_designSel = 0; show_page(MODE_DESIGN_SELECT); }
         else if (s_sel == ITEM_ABOUT) { show_page(MODE_ABOUT); }
@@ -1852,6 +1888,17 @@ void settingsview::onPress() {
             refresh_update_menu();
         } else {                                        // Back -> to the list, on this row
             s_sel = ITEM_UPDATE;
+            show_page(MODE_MENU);
+        }
+    } else if (s_mode == MODE_ALARM) {
+        if (s_almSel == ALM_ON) {
+            host_alarm_set_on(!host_alarm_on());
+            refresh_alarm_menu();
+        } else if (s_almSel == ALM_TIME) {              // into turning the time, or out of it
+            s_almEdit = !s_almEdit;
+            refresh_alarm_menu();
+        } else {                                        // Back -> to the list, on this row
+            s_sel = ITEM_ALARM;
             show_page(MODE_MENU);
         }
     } else if (s_mode == MODE_PODCAST) {
@@ -2645,6 +2692,24 @@ void settingsview::init() {
     for (int i = 0; i < UPD_COUNT; ++i) {
         s_updItems[i] = lv_label_create(s_updPage);
         lv_label_set_text(s_updItems[i], "");
+    }
+
+    // --- Alarm page: on/off, the time, Back ---
+    s_almPage = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_almPage);
+    lv_obj_set_size(s_almPage, SCREEN_W, SCREEN_H); lv_obj_center(s_almPage);
+    lv_obj_clear_flag(s_almPage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *almtitle = lv_label_create(s_almPage);
+    lv_label_set_text(almtitle, tr("Alarm", "Wecker"));
+    lv_obj_set_style_text_color(almtitle, C_DIM, 0);
+    lv_obj_set_style_text_font(almtitle, &font_de_16, 0);
+    lv_obj_align(almtitle, LV_ALIGN_CENTER, 0, -122);
+    reg_hint(almtitle);
+    s_almHl = lv_obj_create(s_almPage);
+    style_highlight(s_almHl);
+    for (int i = 0; i < ALM_COUNT; ++i) {
+        s_almItems[i] = lv_label_create(s_almPage);
+        lv_label_set_text(s_almItems[i], "");
     }
 
     // --- language page (English / Deutsch / Back) ---

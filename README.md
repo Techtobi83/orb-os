@@ -60,7 +60,7 @@ them can be taken or left on its own.
 ## Contents
 
 - [At a glance](#at-a-glance)
-- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice
+- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice, Alarm
 - [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
@@ -72,11 +72,11 @@ them can be taken or left on its own.
 
 | | |
 |---|---|
-| **9 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Settings, plus a podcast notice over any of them |
+| **9 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Settings, plus a podcast notice and an alarm over any of them |
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
 | **Two languages** | English or German for everything on screen, umlauts included |
-| **Web interface** | **`http://theorb.local`**: every app on or off, Theme manager, language, night mode, WiFi, flight tracker and location, camera, MeshCore node, podcast feed, and a short how-to |
+| **Web interface** | **`http://theorb.local`**: every app on or off, Theme manager, language, alarm, night mode, WiFi, flight tracker and location, camera, MeshCore node, podcast feed, and a short how-to |
 | **Install page** | [techtobi83.github.io/orb-os](https://techtobi83.github.io/orb-os/): firmware and themes over USB from Chrome or Edge, settings kept |
 | **Updates** | The Orb checks GitHub once a day and says when there is a newer release |
 
@@ -193,6 +193,15 @@ test. The Orb reads only the newest episode, every 4 hours, and stops at the fir
 2 MB feed costs about 7 KB.
 
 <p align="center"><img src="docs/img/podcast-preview.jpg" width="640" alt="The podcast notice on the Orb: the Apfelfunk picture, NEUE FOLGE, the episode title, podcast, date and length, and a gold OK button; beside it the settings page at theorb.local/podcast with the feed address, the newest episode and a button to show it again"></p>
+
+### ⏰ Alarm
+
+A daily alarm, set to the quarter hour (2.46). At the set time the Orb puts up the time and an OK
+button over whatever app is showing, wakes the screen and sounds an alarm signal for a minute,
+**in night mode and with sound off too**: it is the one sound that ignores both. OK (press the knob
+or tap the glass) ends it; after a minute the signal stops and the notice stays until it is answered.
+Set it under Settings → Alarm (push *Time*, turn a quarter hour per step, push) or at
+`http://theorb.local/alarm`, which has a button to try it.
 
 ## 🎨 Themes
 
@@ -327,6 +336,7 @@ language (2.45), share the start page's light look, and the start page is ordere
 | **`/legacy`** flight tracker and device | **Your location** (tap the map or drag the pin), range, time zone, brightness, when the screen dims, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trail length, most aircraft on screen, large text, screen rotation, units, volume, alerts (new aircraft, emergencies, proximity) with a test ping, and WiFi reset |
 | **`/install`** Theme manager | Install a theme from an `.orb` file, wear or delete themes on the card |
 | **`/language`** | English or Deutsch, for the Orb and these pages (restarts the Orb) |
+| **`/alarm`** | The alarm: on/off, the time to the quarter hour, and a button to ring it now (2.46) |
 | **`/night`** | Night mode: off, by the clock, or always, and the hours (2.43) |
 | **`/network`** | See the current WiFi, search for networks and move the Orb to another one. It tries the new one for up to 20 s and saves it only if it connected, otherwise it goes back by itself and says why |
 | **`/livestream`** | The Livestream app: on/off and the camera address |
@@ -345,6 +355,7 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 | **Display** | Screen timeout, Auto page (move to the next app after a quiet time), **Night mode** (off, by the clock, on) with **Night from / Night until** (push, turn to the hour, push), Brightness |
 | **Location** | Current location (from your internet address), Search city (type with the knob), Recent cities |
 | **Sound** | Radar sounds, Special alert, hourly chime and which one, Volume |
+| **Alarm** | On or off, and the time (push *Time*, turn a quarter hour per step, push) (2.46) |
 | **Units** | Auto, metric or imperial for the weather apps |
 | **Range** | The flight tracker's range |
 | **Livestream** | The camera URL (typed with the knob) |
@@ -357,7 +368,7 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 | **About** | Version and credits |
 | **Reset** | Wipes WiFi and every setting and starts the WiFi setup again, for handing the Orb on |
 
-**Night mode** (Display): while active the screen runs at half brightness and the Orb is silent.
+**Night mode** (Display): while active the screen runs at half brightness and the Orb is silent, except for the alarm.
 *By the clock* runs from the first hour to the second, across midnight too; 22 to 07 is the
 default. Also at `http://theorb.local/night`.
 

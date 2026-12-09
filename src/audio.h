@@ -14,6 +14,7 @@ enum AudioCue {
     // 6..9 are internal (theme PCM, SD file playback). Public cues continue from 10.
     AUDIO_SPECIAL   = 10,   // a special aircraft: a sonar ping with its echo
     AUDIO_EMERGENCY = 11,   // an emergency squawk: three quick rising sweeps
+    AUDIO_ALARM     = 12,   // the alarm clock: a rising marimba figure (play it with audio_alarm())
 };
 
 bool audio_begin();                 // init ES8311 + I2S + PA + playback task (call on core 1)
@@ -27,6 +28,13 @@ void audio_set_muted(bool muted);
 // never overwritten by the clock. Every playback path checks both, here, in one place.
 void audio_set_night(bool night);
 void audio_play(AudioCue cue);      // non-blocking: signals the playback task
+// The alarm clock's signal: one round of a rising four-note marimba figure (A5 D6 E6 A6, about
+// 1.5 s); alarm.cpp repeats it, louder each round. `level` 0..1 scales the round, so the alarm
+// starts softly and reaches full volume after about 30 s (the owner's pick of four, 2.46.0).
+// The one automatic sound that plays when muted or at night, and at no less than 60 % volume:
+// an alarm that obeys the night is an alarm that does not wake anybody. It also cuts a chime short.
+void audio_alarm(float level = 1.0f);
+void audio_alarm_stop();           // OK: silence the round that is playing, now
 // Play a caller-owned PCM buffer: 16 kHz, 16-bit, stereo interleaved, the same format the
 // built-in chimes are in. Non-blocking. The buffer must outlive the playback, which is why
 // theme_audio holds its sounds for as long as the theme is active rather than handing over
