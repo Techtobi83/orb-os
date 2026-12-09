@@ -70,6 +70,8 @@ static void time_for_face(struct tm *ti) {
 #include "custom_sprite.h"  // custom_plate()/custom_overlay()/custom_hand()
 #include "theme_style.h"
 #include "day_ring.h"      // the 24-hour day ring a theme can ask for ("dayRing")
+#include "bell_mask.h"     // the alarm bell's shape (2.46.0), tools/make_bell_mask.py
+extern bool host_alarm_on();   // main.cpp (alarm.h); the simulator answers false
 #include "theme_font.h"   // per-theme fonts, with the compiled font as fallback    // per-theme bg/text position/color/format — the runtime half of custom_text.h's macros (theme_style.h explains what stays compile-time and why)
 
 // ---- palette ----------------------------------------------------------------
@@ -662,6 +664,76 @@ static void draw_date_de(const struct tm *ti) {
     lv_canvas_draw_text(s_canvas, x0 + a.x, y0, b.x + 4, &ld, day);
 }
 
+// The bell's mask scaled to `h` pixels high and blended into the canvas at centre (cx, cy):
+// bilinear, so a 20 px bell from the 64 px mask keeps soft edges. `opa` scales the coverage.
+static void blit_bell(float cx, float cy, int h, lv_color_t col, lv_opa_t opa) {
+    if (!s_buf || h <= 0 || opa == 0) return;
+    const int w = (int)lroundf((float)h * BELL_MASK_W / BELL_MASK_H);
+    const int x0 = (int)lroundf(cx - w * 0.5f), y0 = (int)lroundf(cy - h * 0.5f);
+    const float sx = (float)BELL_MASK_W / w, sy = (float)BELL_MASK_H / h;
+    for (int dy = 0; dy < h; ++dy) {
+        const int py = y0 + dy;
+        if (py < 0 || py >= SCREEN_H) continue;
+        const float fy = (dy + 0.5f) * sy - 0.5f;
+        const int my = fy < 0 ? 0 : (int)fy;
+        const int my1 = my + 1 < BELL_MASK_H ? my + 1 : my;
+        const float ty = fy < 0 ? 0.0f : fy - my;
+        for (int dx = 0; dx < w; ++dx) {
+            const int px = x0 + dx;
+            if (px < 0 || px >= SCREEN_W) continue;
+            const float fx = (dx + 0.5f) * sx - 0.5f;
+            const int mx = fx < 0 ? 0 : (int)fx;
+            const int mx1 = mx + 1 < BELL_MASK_W ? mx + 1 : mx;
+            const float tx = fx < 0 ? 0.0f : fx - mx;
+            const float a = (BELL_MASK[my * BELL_MASK_W + mx] * (1 - tx) + BELL_MASK[my * BELL_MASK_W + mx1] * tx) * (1 - ty)
+                          + (BELL_MASK[my1 * BELL_MASK_W + mx] * (1 - tx) + BELL_MASK[my1 * BELL_MASK_W + mx1] * tx) * ty;
+            const lv_opa_t o = (lv_opa_t)lroundf(a * opa / 255.0f);
+            if (!o) continue;
+            lv_color_t *d = &s_buf[py * SCREEN_W + px];
+            *d = lv_color_mix(col, *d, o);
+        }
+    }
+}
+
+// The alarm bell (2.46.0, clock_style "alarmIcon"): on the dial while the alarm is on, under
+// the hands like the date window it normally sits beneath. A theme without the key gets it
+// under its date window in the day's colour, and one with no date window gets none: a bell
+// guessed onto somebody's artwork is worse than no bell. See theme_style.h AlarmIcon.
+static void draw_alarm_bell() {
+    if (!s_buf || !host_alarm_on()) return;
+    const theme_style::Clock &cs = theme_style::clock();
+    const theme_style::Clock::AlarmIcon &ai = cs.alarmIcon;
+    int x, y, size = ai.size;
+    uint32_t col = ai.color;
+    bool shadow = ai.shadow;
+    if (ai.set) {
+        if (!ai.show) return;
+        x = ai.x; y = ai.y;
+    } else {
+        if (!cs.dateDe.show) return;
+        x = cs.dateDe.x; y = cs.dateDe.y + 48; col = cs.dateDe.color; size = 20;
+    }
+    const bool night = theme_style::hasNightArt() && theme_style::isNight();
+    if (night && ai.nightColor >= 0) col = (uint32_t)ai.nightColor;
+    if (ai.set && ai.badge) {
+        const int s = ai.badgeSize, r = ai.badge == 2 ? s / 2 : 5, rw = ai.badgeRimW;
+        const uint32_t fill = (night && ai.nightBadgeFill >= 0) ? (uint32_t)ai.nightBadgeFill : ai.badgeFill;
+        const uint32_t rim  = (night && ai.nightBadgeRim  >= 0) ? (uint32_t)ai.nightBadgeRim  : ai.badgeRim;
+        // A soft shadow from three widening plates, then the rim, then the face inside it.
+        fill_plate(x - s / 2 + 1, y - s / 2 + 2, s + 2, s + 2, r + 1, lv_color_black(), 40);
+        fill_plate(x - s / 2 + 2, y - s / 2 + 3, s, s, r, lv_color_black(), 60);
+        fill_plate(x - s / 2, y - s / 2, s, s, r, lv_color_hex(rim), LV_OPA_COVER);
+        fill_plate(x - s / 2 + rw, y - s / 2 + rw, s - 2 * rw, s - 2 * rw, r > rw ? r - rw : 0, lv_color_hex(fill), LV_OPA_COVER);
+        shadow = false;
+        if (size > s - 2 * rw - 6) size = s - 2 * rw - 6;
+    }
+    if (shadow) {
+        blit_bell(x + 1.5f, y + 2.5f, size, lv_color_black(), 70);
+        blit_bell(x + 1.0f, y + 1.5f, size, lv_color_black(), 90);
+    }
+    blit_bell((float)x, (float)y, size, lv_color_hex(col), LV_OPA_COVER);
+}
+
 static void draw_baked_text(const lv_font_t *font, const char *fmt, int bx, int by,
                             uint32_t color, int glow, uint32_t glowColor, int align,
                             const struct tm *ti, const char *which, lv_opa_t opa = LV_OPA_COVER,
@@ -1246,6 +1318,7 @@ static void compose_custom(const struct tm *ti, bool skipSecond, bool withOverla
     // across the dial wants. THEME_CAPS 43.
     auto draw_banners = [&]() {
         draw_date_de(ti);
+        draw_alarm_bell();
         {
             const theme_style::ClockText &t = theme_style::clock().text1;
             if (t.show) {
@@ -1864,6 +1937,17 @@ static void tick_cb(lv_timer_t * /*t*/) {
                 Serial.printf("[clock] %s: switching to the %s pictures\n", night ? "sunset" : "sunrise", night ? "night" : "day");
             }
             s_nightShown = night;
+        }
+    }
+
+    // The alarm bell (2.46.0) is part of the cached dial: switched on or off, the cache is of
+    // the wrong dial.
+    {
+        static int s_bellShown = -1;
+        const int bell = host_alarm_on() ? 1 : 0;
+        if (bell != s_bellShown) {
+            if (s_bellShown >= 0) { s_underMin = -1; s_fullNext = true; }
+            s_bellShown = bell;
         }
     }
 

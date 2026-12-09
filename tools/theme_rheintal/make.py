@@ -119,6 +119,7 @@ def build(fontdir):
     cs['bgAnim'] = {'frames': 1, 'fps': 1, 'loop': True, 'x': tile[0], 'y': tile[1]}
     cs['text1']['show'] = False; cs['text2']['show'] = False
     cs['dateDE'] = {'show': True, 'x': P.DATE_BOARD[0], 'y': P.DATE_BOARD[1], 'color': hexc(INK_), 'wdColor': hexc(INK_)}   # on the km board
+    cs['alarmIcon'] = {'x': 390, 'y': 272, 'size': 17, 'color': 0x181814, 'badge': 1, 'badgeSize': 30, 'badgeFill': 0xFAFAF6, 'nightBadgeFill': 0xC8C8C4, 'badgeRim': 0x181814, 'badgeRimW': 2}   # the alarm bell, firmware 2.46.0
     cs['dayRingColor'] = hexc(GOLD)                       # the Forecast page's ring
     json.dump(cs, open(os.path.join(DST, 'clock_style.json'), 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
 

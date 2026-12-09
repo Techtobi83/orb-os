@@ -143,5 +143,17 @@
     "loop": true,
     "x": 153,
     "y": 220
+  },
+  "alarmIcon": {
+    "x": 233,
+    "y": 400,
+    "size": 17,
+    "color": 2761246,
+    "badge": 2,
+    "badgeSize": 30,
+    "badgeFill": 15656140,
+    "nightBadgeFill": 14264673,
+    "badgeRim": 3811872,
+    "badgeRimW": 3
   }
 }

@@ -143,5 +143,16 @@
   "bgAnim": {
     "frames": 0
   },
-  "dayRingColor": 14068316
+  "dayRingColor": 14068316,
+  "alarmIcon": {
+    "x": 390,
+    "y": 272,
+    "size": 17,
+    "color": 14068316,
+    "badge": 1,
+    "badgeSize": 30,
+    "badgeFill": 2046508,
+    "badgeRim": 16184040,
+    "badgeRimW": 2
+  }
 }

@@ -544,6 +544,25 @@ struct Clock {
     // wdColor (2.40.0): the weekday's colour, fixed near-white until then, which a light dial
     // could not use. The day keeps `color`.
     struct DateDe { bool show = false; int x = 339; int y = 233; uint32_t color = 0xF5B342; uint32_t wdColor = 0xF2F0EA; } dateDe;
+    // The alarm bell (2.46.0): a small bell on the dial while the alarm is on, drawn under the
+    // hands like the date window. clock_style "alarmIcon". Without the key it sits under the
+    // date window in the day's colour (`set` false: placed from dateDe when drawn), and a
+    // theme with no date window shows none rather than one in the wrong place. `badge` puts it
+    // on a plate in the style of the theme's date window: 1 a rounded square, 2 a disc. Each
+    // colour has a night twin, used after sunset on a theme with night pictures; -1 = as by day.
+    struct AlarmIcon {
+        bool     set = false;          // the theme says where (and whether)
+        bool     show = true;
+        int      x = 0, y = 0;         // the bell's centre
+        int      size = 20;            // its height in pixels (14..32)
+        uint32_t color = 0xF5B342;   int64_t nightColor = -1;
+        bool     shadow = true;        // a soft drop shadow, for a bell standing free on a busy dial
+        int      badge = 0;            // 0 none, 1 rounded square, 2 disc
+        int      badgeSize = 30;       // the plate's width and height
+        uint32_t badgeFill = 0x1E2430; int64_t nightBadgeFill = -1;
+        uint32_t badgeRim  = 0xF2EDE4; int64_t nightBadgeRim  = -1;
+        int      badgeRimW = 2;
+    } alarmIcon;
     // The first static layer swinging about its pivot: amp degrees either side, hz swings a
     // second (a balance wheel, TechTobi). 0 = still, as every static layer always was.
     // Animated per sweep frame inside its own box (clock_view swing_refresh), so it costs

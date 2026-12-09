@@ -111,6 +111,7 @@ def build(fontdir):
     cs['bgAnim'] = {'frames': 0}
     cs['text1']['show'] = False; cs['text2']['show'] = False
     cs['dateDE'] = {'show': True, 'x': 233 + 157, 'y': 233, 'color': hexc(GOLD), 'wdColor': hexc(SALT)}
+    cs['alarmIcon'] = {'x': 390, 'y': 272, 'size': 17, 'color': 0xD6AA5C, 'badge': 1, 'badgeSize': 30, 'badgeFill': 0x1F3A2C, 'badgeRim': 0xF6F2E8, 'badgeRimW': 2}   # the alarm bell, firmware 2.46.0
     cs['dayRingColor'] = hexc(GOLD)                       # the Forecast page's ring
     json.dump(cs, open(os.path.join(DST, 'clock_style.json'), 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
 

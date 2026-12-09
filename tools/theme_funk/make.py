@@ -299,6 +299,7 @@ def build(v, fontdir):
     cs['dayRing'] = False
     cs['swing1'] = {'amp': 0, 'hz': 0}
     cs['dateDE'] = {'show': True, 'x': DATE_X, 'y': DATE_Y, 'color': hexc(v.ink), 'wdColor': hexc(RED)}
+    cs['alarmIcon'] = {'x': 305, 'y': 268, 'size': 18, 'color': 0xDD0814, 'shadow': 0x000000}   # the alarm bell, firmware 2.46.0
     cs['dayRingColor'] = hexc(RED)                       # the Forecast page's ring
     save('clock_style.json', cs)
 

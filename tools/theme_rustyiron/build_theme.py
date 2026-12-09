@@ -52,6 +52,7 @@ cs['hands']['order'] = [3, 4, 2, 0, 1]          # the gauge needle under the big
 cs['secondSweep'] = False
 cs['dayRing'] = False
 cs['dateDE'] = {'show': False}
+cs['alarmIcon'] = {'x': 233, 'y': 400, 'size': 17, 'color': 0x2A221E, 'badge': 2, 'badgeSize': 30, 'badgeFill': 0xEEE4CC, 'nightBadgeFill': 0xD9A961, 'badgeRim': 0x3A2A20, 'badgeRimW': 3}   # the alarm bell, firmware 2.46.0
 cs['swing1'] = {'amp': 0, 'hz': 0}
 cs['dayRingColor'] = 0xD0743A                  # the forecast page's ring and sun: rust orange
 cs['bgAnim'] = {'frames': FR - 1, 'fps': 8, 'loop': True, 'x': TILE_XY[0], 'y': TILE_XY[1]}

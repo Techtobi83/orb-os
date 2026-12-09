@@ -397,6 +397,11 @@ script like the ones in [`tools/`](tools/). What this fork adds to Zion's theme 
   `clock_style.json` dims the day ring at night so it does not outshine a night dial.
   `theme.json` may list up to 128 files from 2.44.1 (64 before); over the limit the list is
   dropped and no night picture is ever shown.
+- `"alarmIcon"` in `clock_style.json` (2.46): where the alarm bell sits on the dial while the alarm
+  is on: `x`, `y`, `size`, `color`, `nightColor`, `shadow`, and optionally a plate behind it
+  (`badge` 1 rounded square or 2 disc, `badgeSize`, `badgeFill`, `badgeRim`, `badgeRimW`, with
+  `nightBadgeFill` and `nightBadgeRim`). `false` hides it. Without the key the bell sits under the
+  date window in its colour, and a dial with no date window shows none.
 - `livecam_plate.png` + `livecam_style.json` (`frameR`): the Livestream inside the theme's frame.
 - `<asset>_de.png`: a German version of any picture, chosen by Settings → Language.
 - `radar_blip_light/small/large/heavy/heli.png` with `"blipClassImages": true`: a picture per

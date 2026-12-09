@@ -6,6 +6,7 @@
 #include "day_ring.h"    // isNight(): local minutes after midnight
 #include <time.h>
 #include <ArduinoJson.h>
+static inline int clamp_i(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include <string.h>
 #include <stdio.h>
 #if !defined(ESP_PLATFORM)
@@ -529,6 +530,26 @@ void load() {
                 if (dd["y"].is<int>())     s_clock.dateDe.y = dd["y"].as<int>();
                 if (dd["color"].is<uint32_t>()) s_clock.dateDe.color = dd["color"].as<uint32_t>();
                 if (dd["wdColor"].is<uint32_t>()) s_clock.dateDe.wdColor = dd["wdColor"].as<uint32_t>();
+            }
+            if (!doc["alarmIcon"].isNull()) {           // the alarm bell (2.46.0), see theme_style.h
+                JsonVariantConst ai = doc["alarmIcon"];
+                Clock::AlarmIcon &a = s_clock.alarmIcon;
+                a.set = true;
+                if (ai.is<bool>()) a.show = ai.as<bool>();      // "alarmIcon": false hides it
+                if (ai["show"].is<bool>())  a.show = ai["show"].as<bool>();
+                if (ai["x"].is<int>())      a.x = ai["x"].as<int>();
+                if (ai["y"].is<int>())      a.y = ai["y"].as<int>();
+                if (ai["size"].is<int>())   a.size = clamp_i(ai["size"].as<int>(), 14, 32);
+                if (ai["color"].is<uint32_t>())      a.color = ai["color"].as<uint32_t>();
+                if (ai["nightColor"].is<uint32_t>()) a.nightColor = ai["nightColor"].as<uint32_t>();
+                if (ai["shadow"].is<bool>()) a.shadow = ai["shadow"].as<bool>();
+                if (ai["badge"].is<int>())  a.badge = clamp_i(ai["badge"].as<int>(), 0, 2);
+                if (ai["badgeSize"].is<int>()) a.badgeSize = clamp_i(ai["badgeSize"].as<int>(), 18, 48);
+                if (ai["badgeFill"].is<uint32_t>())      a.badgeFill = ai["badgeFill"].as<uint32_t>();
+                if (ai["nightBadgeFill"].is<uint32_t>()) a.nightBadgeFill = ai["nightBadgeFill"].as<uint32_t>();
+                if (ai["badgeRim"].is<uint32_t>())       a.badgeRim = ai["badgeRim"].as<uint32_t>();
+                if (ai["nightBadgeRim"].is<uint32_t>())  a.nightBadgeRim = ai["nightBadgeRim"].as<uint32_t>();
+                if (ai["badgeRimW"].is<int>()) a.badgeRimW = clamp_i(ai["badgeRimW"].as<int>(), 0, 4);
             }
             if (doc["windTitleOpa"].is<int>())       s_clock.windTitleOpa  = doc["windTitleOpa"].as<int>();
             if (doc["windAskOpa"].is<int>())         s_clock.windAskOpa    = doc["windAskOpa"].as<int>();

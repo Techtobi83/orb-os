@@ -94,6 +94,7 @@ def main(src, dst, name, band):
             if f == 'clock_style.json':
                 j['dayRingColor'] = recolor_int(0xF5B342, hue)
                 j.setdefault('dateDE', {})['color'] = recolor_int(0xF5B342, hue)
+                if 'alarmIcon' in j: j['alarmIcon']['color'] = recolor_int(0xF5B342, hue); j['alarmIcon']['nightColor'] = 0xB8E8C8   # the bell: day in the dial's colour, night in the lume
             if f == 'settings_style.json':      # MeshCore, Satellites, the podcast notice
                 j['pageAccent'] = recolor_int(0xF5B342, hue)
                 j['pageInk'] = recolor_int(0xF2F0EA, hue)

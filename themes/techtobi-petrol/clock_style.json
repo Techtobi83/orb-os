@@ -144,5 +144,12 @@
     "amp": 110,
     "hz": 0.6
   },
-  "dayRingColor": 5758694
+  "dayRingColor": 5758694,
+  "alarmIcon": {
+    "x": 339,
+    "y": 281,
+    "size": 20,
+    "color": 5758694,
+    "nightColor": 12118216
+  }
 }
