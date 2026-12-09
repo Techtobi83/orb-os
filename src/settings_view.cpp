@@ -101,7 +101,7 @@ extern int  host_app_slot(int i);
 extern bool host_app_listed(int slot);
 extern bool host_app_on(int slot);
 extern bool host_app_set_on(int slot, bool on);   // false: it would leave no app on
-extern bool host_alarm_on();                       // Settings > Alarm (2.46.0, alarm.h)
+extern bool host_alarm_on();                       // the Alarm page (2.46.0, alarm.h)
 extern void host_alarm_set_on(bool on);
 extern int  host_alarm_minutes();
 extern void host_alarm_step(int quarters);
@@ -125,10 +125,9 @@ namespace {
     // ITEM_UPDATE (2.38.0, is there a newer firmware) before About.
     // ITEM_APPS (2.45.0, every app on or off) took the Satellites row's place in the count and
     // moved up after Display, so a theme's default selection past Display moves by at most one.
-    // ITEM_ALARM (2.46.0, the alarm clock) after Sound, the same way.
-    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_ALARM, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Alarm", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Wecker", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
+    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -139,7 +138,9 @@ namespace {
     enum { MSH_BACK = 0, MSH_COUNT };                // Settings > MeshCore: where the node is set
     enum { PCN_SHOW = 0, PCN_BACK, PCN_COUNT };      // Settings > Podcast notice: on/off, and where it is set
     enum { UPD_CHECK = 0, UPD_BACK, UPD_COUNT };     // Settings > Check for update: ask now, and where to install
-    enum { ALM_ON = 0, ALM_TIME, ALM_BACK, ALM_COUNT }; // Settings > Alarm: on/off, the time, Back
+    // The Alarm page (2.46.0): on/off, the time, Back. Not a Settings item: it is its own entry
+    // in the app menu (app_shell::APP_ALARM), drawn on this screen, and Back leaves to the menu.
+    enum { ALM_ON = 0, ALM_TIME, ALM_BACK, ALM_COUNT };
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
     // in) — which item the main menu opens on, both at first boot and every time
     // the app switcher hands control back to Settings. Out-of-range (a stale
@@ -460,7 +461,7 @@ namespace {
     lv_obj_t *s_updState  = nullptr;         // "Neu: 2.38.0  (hier 2.37.2)"
     lv_obj_t *s_updHow    = nullptr;         // where and how to install
     int       s_updSel    = 0;
-    lv_obj_t *s_almPage   = nullptr;         // Settings > Alarm
+    lv_obj_t *s_almPage   = nullptr;         // the Alarm page (its own entry in the app menu)
     lv_obj_t *s_almHl     = nullptr;
     lv_obj_t *s_almItems[ALM_COUNT] = { nullptr };
     int       s_almSel    = 0;
@@ -992,7 +993,7 @@ namespace {
         wheel_layout(s_updItems, UPD_COUNT, s_updSel, s_updHl);
     }
 
-    // Settings > Alarm. Pressing Time turns the knob into the time, a quarter hour a detent,
+    // The Alarm page. Pressing Time turns the knob into the time, a quarter hour a detent,
     // the way the night hours are set on the Display page; pressing again leaves it.
     void refresh_alarm_menu() {
         char b[48];
@@ -1735,6 +1736,14 @@ void settingsview::onEnter() {
     show_page(MODE_MENU);
 }
 
+void settingsview::onEnterAlarm() {
+    settings_art_acquire();
+    settings_text::acquire();
+    s_almSel = 0;
+    s_almEdit = false;
+    show_page(MODE_ALARM);
+}
+
 void settingsview::onPress() {
     if (s_mode == MODE_FIRSTBOOT) {
         if (s_fbSel == FB_ONDEVICE) {
@@ -1772,7 +1781,6 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_MESH) { s_mshSel = 0; show_page(MODE_MESH); }
         else if (s_sel == ITEM_PODCAST) { s_pcnSel = 0; show_page(MODE_PODCAST); }
         else if (s_sel == ITEM_UPDATE)  { s_updSel = 0; show_page(MODE_UPDATE); }
-        else if (s_sel == ITEM_ALARM)   { s_almSel = 0; s_almEdit = false; show_page(MODE_ALARM); }
         else if (s_sel == ITEM_WIFI) { diag::log("wifi: enter (open list)"); start_wifi_scan(); show_page(MODE_WIFI_LIST); }
         else if (s_sel == ITEM_DESIGN) { s_designSel = 0; show_page(MODE_DESIGN_SELECT); }
         else if (s_sel == ITEM_ABOUT) { show_page(MODE_ABOUT); }
@@ -1897,9 +1905,10 @@ void settingsview::onPress() {
         } else if (s_almSel == ALM_TIME) {              // into turning the time, or out of it
             s_almEdit = !s_almEdit;
             refresh_alarm_menu();
-        } else {                                        // Back -> to the list, on this row
-            s_sel = ITEM_ALARM;
-            show_page(MODE_MENU);
+        } else {                                        // Back -> the app menu, as from Settings
+            s_almEdit = false;
+            app_shell::setCaptured(false);
+            app_shell::openSwitcher();
         }
     } else if (s_mode == MODE_PODCAST) {
         if (s_pcnSel == PCN_SHOW) {

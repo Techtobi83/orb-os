@@ -503,12 +503,12 @@ void app_shell::stepBrowsable(int dir) {
     if (!s_count || dir == 0) return;
     dir = dir > 0 ? +1 : -1;
     int idx = next_visible(s_cur, dir);
-    if (idx == APP_SETTINGS) idx = next_visible(idx, dir);
-    if (idx == APP_SETTINGS || idx == s_cur) return;   // nothing else to go to
+    for (int guard = 0; (idx == APP_SETTINGS || idx == APP_ALARM) && guard < 2; ++guard) idx = next_visible(idx, dir);
+    if (idx == APP_SETTINGS || idx == APP_ALARM || idx == s_cur) return;   // nothing else to go to
     load(idx, true, dir > 0);
 }
 
-bool app_shell::onSettings() { return s_count && s_cur == APP_SETTINGS; }
+bool app_shell::onSettings() { return s_count && (s_cur == APP_SETTINGS || s_cur == APP_ALARM); }
 
 void app_shell::selectApp(int idx) {
     if (idx >= 0 && idx < s_count) load(idx, false, true);
@@ -525,12 +525,12 @@ bool app_shell::offAt(int idx) { return (idx >= 0 && idx < s_count) ? s_apps[idx
 
 int app_shell::home() {
     for (int i = 0; i < s_count; ++i)
-        if (i != APP_SETTINGS && !s_apps[i].hidden && !s_apps[i].off) return i;
+        if (i != APP_SETTINGS && i != APP_ALARM && !s_apps[i].hidden && !s_apps[i].off) return i;
     return APP_SETTINGS;
 }
 
 void app_shell::setOff(int idx, bool off) {
-    if (idx < 0 || idx >= s_count || idx == APP_SETTINGS) return;   // Settings is never switched off
+    if (idx < 0 || idx >= s_count || idx == APP_SETTINGS || idx == APP_ALARM) return;   // the drawers are never switched off
     s_apps[idx].off = off;
     // Switched off while on screen (from the web page or over USB): leave it now, rather
     // than keep showing an app the menu no longer offers.

@@ -200,7 +200,7 @@ A daily alarm, set to the quarter hour (2.46). At the set time the Orb puts up t
 button over whatever app is showing, wakes the screen and sounds an alarm signal for a minute,
 **in night mode and with sound off too**: it is the one sound that ignores both. OK (press the knob
 or tap the glass) ends it; after a minute the signal stops and the notice stays until it is answered.
-Set it under Settings → Alarm (push *Time*, turn a quarter hour per step, push) or at
+Set it under **Alarm** in the app menu, beside Settings (push *Time*, turn a quarter hour per step, push), or at
 `http://theorb.local/alarm`, which has a button to try it.
 
 ## 🎨 Themes
@@ -355,7 +355,6 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 | **Display** | Screen timeout, Auto page (move to the next app after a quiet time), **Night mode** (off, by the clock, on) with **Night from / Night until** (push, turn to the hour, push), Brightness |
 | **Location** | Current location (from your internet address), Search city (type with the knob), Recent cities |
 | **Sound** | Radar sounds, Special alert, hourly chime and which one, Volume |
-| **Alarm** | On or off, and the time (push *Time*, turn a quarter hour per step, push) (2.46) |
 | **Units** | Auto, metric or imperial for the weather apps |
 | **Range** | The flight tracker's range |
 | **Livestream** | The camera URL (typed with the knob) |
@@ -376,8 +375,8 @@ default. Also at `http://theorb.local/night`.
 
 - **Rock the knob** (a short turn back and forth) or **pull down** on the upper half of the glass
   to open the app menu.
-- **Swipe sideways** on the glass to change app (Settings stays knob-only).
-- **Tap** an aircraft for its card, the podcast notice to close it.
+- **Swipe sideways** on the glass to change app (Settings and Alarm stay knob-only: they sit at the end of the app menu).
+- **Tap** an aircraft for its card, the podcast notice or the alarm to answer it.
 - **Auto page** moves to the next app after a chosen quiet time.
 - Place names read as the town only; the start screen holds for 5 s.
 

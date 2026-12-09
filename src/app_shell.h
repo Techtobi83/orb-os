@@ -77,6 +77,10 @@ namespace app_shell {
 #if LIVECAM_ENABLED
         APP_LIVECAM,     // only when src/secrets.h names a camera (config.h)
 #endif
+        // The alarm clock's page (2.46.0), beside Settings in the menu at the owner's wish. It
+        // is a drawer like Settings, not an app to browse: the swipe and Auto page pass it by,
+        // it is never the start app and it has no on/off switch. It shares Settings' screen.
+        APP_ALARM,
         APP_SETTINGS,
         APP_COUNT,
     };
@@ -110,7 +114,10 @@ namespace app_shell {
     // are hidden apps. Settings is reached from the knob's menu only; the swipe and the
     // automatic advance both step with this, so neither can land there.
     void stepBrowsable(int dir);
-    bool onSettings();    // is the current app Settings (APP_SETTINGS)?
+    // Is the current app one of the two drawers, Settings or the Alarm page? Both hold the
+    // knob for their lists and both are reached from the menu only, so everything that leaves
+    // Settings alone (the swipe, Auto page, a podcast notice going up) leaves the Alarm alone.
+    bool onSettings();
     // Knob pushed: run the current app's press handler. Returns whether there WAS one,
     // so the caller can tell a press that did something from a press that vanished. The
     // clock registers none, which is the dead end knob_help exists to answer.

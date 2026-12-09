@@ -3495,10 +3495,10 @@ static void handleAlarm() {
     h += "</button></form><p><small>";
     h += de ? "Jeden Tag zur Weckzeit erscheint auf dem Orb ein Hinweis mit OK, und eine Minute lang ert&ouml;nt ein Signal, "
               "auch im Nachtmodus und wenn der Ton aus ist. OK (Knopf dr&uuml;cken oder auf das Glas tippen) beendet beides. "
-              "Am Orb: Einstellungen &gt; Wecker, die Zeit mit dem Knopf in Viertelstunden."
+              "Am Orb: im App-Men&uuml; (Knopf kurz hin und her drehen) &gt; Wecker, die Zeit mit dem Knopf in Viertelstunden."
             : "Every day at the set time the Orb shows a notice with OK and sounds a signal for a minute, "
               "in night mode and with sound off too. OK (press the knob or tap the glass) ends both. "
-              "On the Orb: Settings &gt; Alarm, the time with the knob in quarter hours.";
+              "On the Orb: the app menu (rock the knob) &gt; Alarm, the time with the knob in quarter hours.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -3778,7 +3778,7 @@ static void handlePodcast() {
 }
 
 bool host_podcast_enabled() { return podcast::enabled(); }
-// Settings > Alarm (settings_view.cpp reaches the alarm through these, like everything else)
+// The Alarm page (settings_view.cpp reaches the alarm through these, like everything else)
 bool host_alarm_on() { return alarm_clock::enabled(); }
 void host_alarm_set_on(bool on) { alarm_clock::setEnabled(on); }
 int  host_alarm_minutes() { return alarm_clock::minutes(); }
@@ -4580,6 +4580,10 @@ void setup() {
         settingsview::init();
     }
     psram_mark("after settingsview");
+    // The Alarm page (app_shell::APP_ALARM): Settings' screen, opened straight on its alarm page.
+    app_shell::add(settingsview::screen(), lang::de() ? "Wecker" : "Alarm",
+                   settingsview::onPress, settingsview::onTurn,
+                   true, settingsview::onEnterAlarm, settingsview::onExit, false);
     app_shell::add(settingsview::screen(), theme_style::names().settings,
                    settingsview::onPress, settingsview::onTurn,
                    true, settingsview::onEnter, settingsview::onExit, false);  // captures the knob on entry; onEnter resets to the menu and takes the text canvas, onExit gives it back
