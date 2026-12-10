@@ -124,11 +124,14 @@ namespace {
     // and ITEM_LANGUAGE after Theme, and ITEM_SATS (the Satellites app's switch, now ITEM_APPS) after Livestream, and ITEM_MESH after that,
     // and ITEM_PODCAST (where the podcast notice is set, which is in a browser) after MeshCore.
     // ITEM_UPDATE (2.38.0, is there a newer firmware) before About.
+    // ITEM_ABOUT left the list in 2.46.1: Info in the app menu says what it said and more, and
+    // two pages both meaning "about this Orb" read as the same thing twice. The page itself
+    // stays, for openAboutPage() (a splash pushed from Orb Studio lands on it at boot).
     // ITEM_APPS (2.45.0, every app on or off) took the Satellites row's place in the count and
     // moved up after Display, so a theme's default selection past Display moves by at most one.
-    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
-    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Über", "Zurücksetzen", "Zurück" };
+    enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
+    const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "Reset", "Back" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -474,6 +477,7 @@ namespace {
     lv_obj_t *s_infItems[INF_COUNT] = { nullptr };
     lv_obj_t *s_infTop    = nullptr;         // firmware and IP, large
     lv_obj_t *s_infBottom = nullptr;         // theorb.local, WiFi, theme
+    lv_obj_t *s_infCred   = nullptr;         // the data credits (were on About)
     lv_obj_t *s_langPage  = nullptr;         // Settings > Language
     lv_obj_t *s_langHl    = nullptr;
     lv_obj_t *s_langItems[LNG_COUNT] = { nullptr };
@@ -1024,6 +1028,8 @@ namespace {
         const lv_color_t c = lv_color_hex(chrome().itemColor);   // the page's content, as on the podcast page
         lv_obj_set_style_text_color(s_infTop, c, 0);
         lv_obj_set_style_text_color(s_infBottom, c, 0);
+        lv_obj_set_style_text_color(s_infCred, c, 0);
+        lv_obj_set_style_text_opa(s_infCred, LV_OPA_70, 0);   // the small print, a step back
         lv_label_set_text(s_infItems[INF_BACK], tr("Back", "Zurück"));
         wheel_layout(s_infItems, INF_COUNT, 0, s_infHl);
     }
@@ -1701,7 +1707,7 @@ void settingsview::onTurn(int delta) {
         // the one place on this device where the only control does nothing. Pressing left
         // to the app switcher, which is a fine way out of Settings but the wrong way out of
         // ONE PAGE of it: you came here from the list and the list is where back means.
-        s_sel = ITEM_ABOUT;      // land on the row you left from, not at the top
+        s_sel = DEFAULT_SEL;     // no row of its own in the list any more (2.46.1)
         show_page(MODE_MENU);
     } else if (s_mode == MODE_WIFI_STATUS || s_mode == MODE_THEME_NOTICE || s_mode == MODE_DESIGN_NOTICE) {
         // static pages — turning does nothing here
@@ -1813,7 +1819,6 @@ void settingsview::onPress() {
         else if (s_sel == ITEM_UPDATE)  { s_updSel = 0; show_page(MODE_UPDATE); }
         else if (s_sel == ITEM_WIFI) { diag::log("wifi: enter (open list)"); start_wifi_scan(); show_page(MODE_WIFI_LIST); }
         else if (s_sel == ITEM_DESIGN) { s_designSel = 0; show_page(MODE_DESIGN_SELECT); }
-        else if (s_sel == ITEM_ABOUT) { show_page(MODE_ABOUT); }
         else if (s_sel == ITEM_RESET) { show_page(MODE_RESET_CONFIRM); }
         else {                                          // Back -> return to the app switcher
             app_shell::setCaptured(false);
@@ -2779,6 +2784,16 @@ void settingsview::init() {
     lv_obj_set_style_text_font(s_infBottom, &font_de_16, 0);
     lv_obj_set_style_text_line_space(s_infBottom, 3, 0);
     lv_obj_align(s_infBottom, LV_ALIGN_CENTER, 0, 82);
+    // The data credits, which lived on Settings > About until it left the list (2.46.1). OSM's
+    // ODbL wants its credit where somebody can find it, and a theme cannot switch this one off.
+    lv_obj_t *infcred = s_infCred = lv_label_create(s_infPage);
+    // The same words as the splash (splash_lines.cpp); these fonts carry no copyright sign.
+    lv_label_set_text(infcred, tr("Aircraft: adsb.lol / adsb.fi\nMap data: OpenStreetMap contributors",
+                                  "Flugdaten: adsb.lol / adsb.fi\nKartendaten: OpenStreetMap-Mitwirkende"));
+    lv_obj_set_style_text_align(infcred, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(infcred, C_DIM, 0);
+    lv_obj_set_style_text_font(infcred, &font_de_12, 0);
+    lv_obj_align(infcred, LV_ALIGN_CENTER, 0, 152);
     s_infHl = lv_obj_create(s_infPage);
     style_highlight(s_infHl);
     for (int i = 0; i < INF_COUNT; ++i) {
@@ -3116,7 +3131,7 @@ const char *settingsview::locCityText() {
 }
 
 void settingsview::openAboutPage() {
-    s_sel = ITEM_ABOUT;
+    s_sel = DEFAULT_SEL;
     show_page(MODE_ABOUT);
 }
 

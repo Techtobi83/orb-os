@@ -379,7 +379,6 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 | **Theme** | The themes on the card |
 | **Language** | English or Deutsch |
 | **Check for update** | Ask GitHub now |
-| **About** (Über) | The splash with version and credits |
 | **Reset** | Wipes WiFi and every setting and starts the WiFi setup again, for handing the Orb on |
 
 **Night mode** (Display): while active the screen runs at half brightness and the Orb is silent, except for the alarm.
@@ -564,5 +563,5 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Map data **© OpenStreetMap contributors**, ODbL, credited on the Orb's
-own About screen where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
+Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.
