@@ -3782,6 +3782,18 @@ bool host_podcast_enabled() { return podcast::enabled(); }
 bool host_alarm_on() { return alarm_clock::enabled(); }
 void host_alarm_set_on(bool on) { alarm_clock::setEnabled(on); }
 int  host_alarm_minutes() { return alarm_clock::minutes(); }
+// The Info page (2.46.0): what somebody needs to reach or report on this Orb. `top` is the
+// firmware and the address, large; `bottom` the name, the network and the theme. Asked every
+// 300 ms while the page is open, so a reconnect shows the new address without leaving it.
+void host_info_lines(char *top, size_t n, char *bottom, size_t m) {
+    const bool de = lang::de();
+    const bool up = WiFi.status() == WL_CONNECTED;
+    if (up) snprintf(top, n, "Firmware %s\nIP %s", FW_VERSION, WiFi.localIP().toString().c_str());
+    else    snprintf(top, n, de ? "Firmware %s\nIP -  (kein WLAN)" : "Firmware %s\nIP -  (no WiFi)", FW_VERSION);
+    if (up) snprintf(bottom, m, de ? "%s\nWLAN %s  (%d dBm)\nDesign %s" : "%s\nWiFi %s  (%d dBm)\nTheme %s",
+                     ORB_MDNS_ADDR, WiFi.SSID().c_str(), (int)WiFi.RSSI(), theme_style::themeLabel());
+    else    snprintf(bottom, m, de ? "%s\nDesign %s" : "%s\nTheme %s", ORB_MDNS_ADDR, theme_style::themeLabel());
+}
 void host_alarm_step(int quarters) { alarm_clock::step(quarters); }
 void host_podcast_set_enabled(bool on) { podcast::setEnabled(on); }
 
@@ -4584,6 +4596,10 @@ void setup() {
     app_shell::add(settingsview::screen(), lang::de() ? "Wecker" : "Alarm",
                    settingsview::onPress, settingsview::onTurn,
                    true, settingsview::onEnterAlarm, settingsview::onExit, false);
+    // Info (app_shell::APP_INFO): firmware, IP, WiFi and theme, on Settings' screen too.
+    app_shell::add(settingsview::screen(), "Info",
+                   settingsview::onPress, settingsview::onTurn,
+                   true, settingsview::onEnterInfo, settingsview::onExit, false);
     app_shell::add(settingsview::screen(), theme_style::names().settings,
                    settingsview::onPress, settingsview::onTurn,
                    true, settingsview::onEnter, settingsview::onExit, false);  // captures the knob on entry; onEnter resets to the menu and takes the text canvas, onExit gives it back

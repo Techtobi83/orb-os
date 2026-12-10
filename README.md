@@ -364,7 +364,7 @@ Open Settings from the app menu; turn to choose, push to enter, *Back* to leave.
 | **Theme** | The themes on the card |
 | **Language** | English or Deutsch |
 | **Check for update** | Ask GitHub now |
-| **About** | Version and credits |
+| **About** (Über) | The splash with version and credits |
 | **Reset** | Wipes WiFi and every setting and starts the WiFi setup again, for handing the Orb on |
 
 **Night mode** (Display): while active the screen runs at half brightness and the Orb is silent, except for the alarm.
@@ -375,7 +375,9 @@ default. Also at `http://theorb.local/night`.
 
 - **Rock the knob** (a short turn back and forth) or **pull down** on the upper half of the glass
   to open the app menu.
-- **Swipe sideways** on the glass to change app (Settings and Alarm stay knob-only: they sit at the end of the app menu).
+- **Swipe sideways** on the glass to change app (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
+- **Info** in the app menu shows the firmware version, the Orb's IP address, its WiFi with signal
+  strength and the theme it is wearing (2.46).
 - **Tap** an aircraft for its card, the podcast notice or the alarm to answer it.
 - **Auto page** moves to the next app after a chosen quiet time.
 - Place names read as the town only; the start screen holds for 5 s.

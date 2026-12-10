@@ -11,6 +11,7 @@ namespace settingsview {
     void      onPress();           // knob push
     void      onEnter();           // entered from the app switcher: reset to the menu
     void      onEnterAlarm();      // the Alarm entry in the app menu: the same screen, on its alarm page
+    void      onEnterInfo();       // the Info entry in the app menu: firmware, IP, WiFi, theme
     void      onExit();            // leaving Settings: release the text canvas's PSRAM
 
     // Called once from main.cpp's setup() after a fresh boot or a Reset — jumps straight

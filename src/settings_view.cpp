@@ -105,6 +105,7 @@ extern bool host_alarm_on();                       // the Alarm page (2.46.0, al
 extern void host_alarm_set_on(bool on);
 extern int  host_alarm_minutes();
 extern void host_alarm_step(int quarters);
+extern void host_info_lines(char *top, size_t n, char *bottom, size_t m);   // the Info page (main.cpp)
 
 namespace {
     // MODE_LOCATION is a 4-item menu (current / search / recent / back); MODE_RECENT is
@@ -112,7 +113,7 @@ namespace {
     enum Mode { MODE_MENU, MODE_DISPLAY, MODE_BRIGHT, MODE_LOCATION, MODE_RECENT, MODE_SEARCH, MODE_SOUND, MODE_VOLUME, MODE_ABOUT,
                 MODE_WIFI_LIST, MODE_WIFI_PASSWORD, MODE_WIFI_STATUS, MODE_RESET_CONFIRM, MODE_UNITS, MODE_CHIME_SELECT,
                 MODE_THEME_SELECT, MODE_THEME_NOTICE, MODE_DESIGN_SELECT, MODE_DESIGN_NOTICE, MODE_RANGE,
-                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_APPS, MODE_MESH, MODE_PODCAST, MODE_UPDATE, MODE_ALARM };
+                MODE_FIRSTBOOT, MODE_FIRSTBOOT_PHONE, MODE_NO_SDCARD, MODE_STREAM_URL, MODE_LANGUAGE, MODE_STREAM, MODE_APPS, MODE_MESH, MODE_PODCAST, MODE_UPDATE, MODE_ALARM, MODE_INFO };
 
     // --- main settings menu ---
     // ITEM_RANGE was added when touch (and with it the on-screen zoom button) was
@@ -127,7 +128,7 @@ namespace {
     // moved up after Display, so a theme's default selection past Display moves by at most one.
     enum { ITEM_DISPLAY = 0, ITEM_APPS, ITEM_LOCATION, ITEM_SOUND, ITEM_UNITS, ITEM_RANGE, ITEM_STREAM, ITEM_MESH, ITEM_PODCAST, ITEM_WIFI, ITEM_DESIGN, ITEM_LANGUAGE, ITEM_UPDATE, ITEM_ABOUT, ITEM_RESET, ITEM_BACK, ITEM_COUNT };
     const char *ITEM_LABELS[ITEM_COUNT]    = { "Display", "Apps", "Location", "Sound", "Units", "Range", "Livestream", "MeshCore", "Podcast notice", "WiFi", "Theme", "Language", "Check for update", "About", "Reset", "Back" };
-    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Info", "Zurücksetzen", "Zurück" };
+    const char *ITEM_LABELS_DE[ITEM_COUNT] = { "Anzeige", "Apps", "Standort", "Ton", "Einheiten", "Reichweite", "Livestream", "MeshCore", "Podcast-Hinweis", "WLAN", "Design", "Sprache", "Update prüfen", "Über", "Zurücksetzen", "Zurück" };
     // Settings > Language: each language named in itself, so whoever cannot read the current
     // one can still find their own.
     enum { LNG_EN = 0, LNG_DE, LNG_BACK, LNG_COUNT };
@@ -141,6 +142,8 @@ namespace {
     // The Alarm page (2.46.0): on/off, the time, Back. Not a Settings item: it is its own entry
     // in the app menu (app_shell::APP_ALARM), drawn on this screen, and Back leaves to the menu.
     enum { ALM_ON = 0, ALM_TIME, ALM_BACK, ALM_COUNT };
+    // The Info page (2.46.0): read-only, so Back is its only row. Its own entry in the app menu.
+    enum { INF_BACK = 0, INF_COUNT };
     // A Launch Kit push's "Default selection" (was editor-preview-only; now baked
     // in) — which item the main menu opens on, both at first boot and every time
     // the app switcher hands control back to Settings. Out-of-range (a stale
@@ -466,6 +469,11 @@ namespace {
     lv_obj_t *s_almItems[ALM_COUNT] = { nullptr };
     int       s_almSel    = 0;
     bool      s_almEdit   = false;           // the time is being turned
+    lv_obj_t *s_infPage   = nullptr;         // the Info page (its own entry in the app menu)
+    lv_obj_t *s_infHl     = nullptr;
+    lv_obj_t *s_infItems[INF_COUNT] = { nullptr };
+    lv_obj_t *s_infTop    = nullptr;         // firmware and IP, large
+    lv_obj_t *s_infBottom = nullptr;         // theorb.local, WiFi, theme
     lv_obj_t *s_langPage  = nullptr;         // Settings > Language
     lv_obj_t *s_langHl    = nullptr;
     lv_obj_t *s_langItems[LNG_COUNT] = { nullptr };
@@ -1007,6 +1015,19 @@ namespace {
         wheel_layout(s_almItems, ALM_COUNT, s_almSel, s_almHl);
     }
 
+    void refresh_info() {
+        char top[96], bottom[160];
+        host_info_lines(top, sizeof(top), bottom, sizeof(bottom));
+        // Only when it changed: this runs every 300 ms while the page is open.
+        if (strcmp(lv_label_get_text(s_infTop), top))       lv_label_set_text(s_infTop, top);
+        if (strcmp(lv_label_get_text(s_infBottom), bottom)) lv_label_set_text(s_infBottom, bottom);
+        const lv_color_t c = lv_color_hex(chrome().itemColor);   // the page's content, as on the podcast page
+        lv_obj_set_style_text_color(s_infTop, c, 0);
+        lv_obj_set_style_text_color(s_infBottom, c, 0);
+        lv_label_set_text(s_infItems[INF_BACK], tr("Back", "Zurück"));
+        wheel_layout(s_infItems, INF_COUNT, 0, s_infHl);
+    }
+
     void refresh_language() {
         lv_label_set_text(s_langItems[LNG_EN], "English");
         lv_label_set_text(s_langItems[LNG_DE], "Deutsch");
@@ -1239,6 +1260,7 @@ namespace {
         lv_obj_add_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_updPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_almPage, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_infPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designPage, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_designNoticePage, LV_OBJ_FLAG_HIDDEN);
         if (m == MODE_MENU)          { lv_obj_clear_flag(s_menu, LV_OBJ_FLAG_HIDDEN);    refresh_menu(); }
@@ -1256,6 +1278,7 @@ namespace {
         else if (m == MODE_PODCAST)  { lv_obj_clear_flag(s_pcnPage, LV_OBJ_FLAG_HIDDEN); refresh_podcast_menu(); }
         else if (m == MODE_UPDATE)   { lv_obj_clear_flag(s_updPage, LV_OBJ_FLAG_HIDDEN); refresh_update_menu(); }
         else if (m == MODE_ALARM)    { lv_obj_clear_flag(s_almPage, LV_OBJ_FLAG_HIDDEN); refresh_alarm_menu(); }
+        else if (m == MODE_INFO)     { lv_obj_clear_flag(s_infPage, LV_OBJ_FLAG_HIDDEN); refresh_info(); }
         else if (m == MODE_RANGE)    { lv_obj_clear_flag(s_rangePage, LV_OBJ_FLAG_HIDDEN); refresh_range(); }
         else if (m == MODE_VOLUME)   { lv_obj_clear_flag(s_volPage, LV_OBJ_FLAG_HIDDEN); refresh_vol(); }
         else if (m == MODE_ABOUT)    { lv_obj_clear_flag(s_aboutPage, LV_OBJ_FLAG_HIDDEN); refresh_about(); }
@@ -1473,6 +1496,7 @@ namespace {
 
     void wifi_tick(lv_timer_t * /*t*/) {
         if (s_mode == MODE_UPDATE) { refresh_update_menu(); return; }   // a check running shows its answer
+        if (s_mode == MODE_INFO)   { refresh_info(); return; }          // a reconnect shows its new address
         if (s_mode == MODE_WIFI_LIST && s_wifiScanning) {
             const int n = host_wifi_scan_result(s_wifiNames, s_wifiRssi, s_wifiOpen, WIFI_MAX);
             if (n == -1) return;                        // scan still running
@@ -1744,6 +1768,12 @@ void settingsview::onEnterAlarm() {
     show_page(MODE_ALARM);
 }
 
+void settingsview::onEnterInfo() {
+    settings_art_acquire();
+    settings_text::acquire();
+    show_page(MODE_INFO);
+}
+
 void settingsview::onPress() {
     if (s_mode == MODE_FIRSTBOOT) {
         if (s_fbSel == FB_ONDEVICE) {
@@ -1898,6 +1928,9 @@ void settingsview::onPress() {
             s_sel = ITEM_UPDATE;
             show_page(MODE_MENU);
         }
+    } else if (s_mode == MODE_INFO) {                  // Back, its one row -> the app menu
+        app_shell::setCaptured(false);
+        app_shell::openSwitcher();
     } else if (s_mode == MODE_ALARM) {
         if (s_almSel == ALM_ON) {
             host_alarm_set_on(!host_alarm_on());
@@ -2719,6 +2752,38 @@ void settingsview::init() {
     for (int i = 0; i < ALM_COUNT; ++i) {
         s_almItems[i] = lv_label_create(s_almPage);
         lv_label_set_text(s_almItems[i], "");
+    }
+
+    // --- Info page: firmware and IP large above the row, the rest below it, Back ---
+    s_infPage = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_infPage);
+    lv_obj_set_size(s_infPage, SCREEN_W, SCREEN_H); lv_obj_center(s_infPage);
+    lv_obj_clear_flag(s_infPage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *inftitle = lv_label_create(s_infPage);
+    lv_label_set_text(inftitle, "Info");
+    lv_obj_set_style_text_color(inftitle, C_DIM, 0);
+    lv_obj_set_style_text_font(inftitle, &font_de_16, 0);
+    lv_obj_align(inftitle, LV_ALIGN_CENTER, 0, -122);
+    reg_hint(inftitle);
+    s_infTop = lv_label_create(s_infPage);                // not reg_hint(): see the podcast page
+    lv_label_set_text(s_infTop, "");
+    lv_obj_set_style_text_align(s_infTop, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(s_infTop, &font_de_22, 0);
+    lv_obj_set_style_text_line_space(s_infTop, 4, 0);
+    lv_obj_align(s_infTop, LV_ALIGN_CENTER, 0, -66);
+    s_infBottom = lv_label_create(s_infPage);
+    lv_label_set_text(s_infBottom, "");
+    lv_label_set_long_mode(s_infBottom, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_infBottom, 330);
+    lv_obj_set_style_text_align(s_infBottom, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(s_infBottom, &font_de_16, 0);
+    lv_obj_set_style_text_line_space(s_infBottom, 3, 0);
+    lv_obj_align(s_infBottom, LV_ALIGN_CENTER, 0, 82);
+    s_infHl = lv_obj_create(s_infPage);
+    style_highlight(s_infHl);
+    for (int i = 0; i < INF_COUNT; ++i) {
+        s_infItems[i] = lv_label_create(s_infPage);
+        lv_label_set_text(s_infItems[i], "");
     }
 
     // --- language page (English / Deutsch / Back) ---

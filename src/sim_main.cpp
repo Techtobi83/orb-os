@@ -214,6 +214,9 @@ bool host_alarm_on() { return false; }
 void host_alarm_set_on(bool) {}
 int  host_alarm_minutes() { return 7 * 60; }
 void host_alarm_step(int) {}
+void host_info_lines(char *top, size_t n, char *bottom, size_t m) {
+    snprintf(top, n, "Firmware %s\nIP 192.168.1.50", FW_VERSION); snprintf(bottom, m, "theorb.local\nWiFi Simulator\nTheme -");
+}
 #include "alarm.h"
 namespace alarm_clock {
 void begin() {}
@@ -764,6 +767,8 @@ static void sim_register_apps(lv_obj_t *radarScreen) {
     // device at exactly the moment someone is using it to check one.
     app_shell::add(settingsview::screen(), "Alarm",   // APP_ALARM, as on the device
                    settingsview::onPress, settingsview::onTurn, true, settingsview::onEnterAlarm, settingsview::onExit, false);
+    app_shell::add(settingsview::screen(), "Info",    // APP_INFO, as on the device
+                   settingsview::onPress, settingsview::onTurn, true, settingsview::onEnterInfo, settingsview::onExit, false);
     app_shell::add(settingsview::screen(), theme_style::names().settings,
                    settingsview::onPress, settingsview::onTurn, true, settingsview::onEnter, settingsview::onExit, false);
     app_shell::verifySlots(settingsview::screen());   // same check the device runs, same reason

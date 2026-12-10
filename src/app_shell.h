@@ -81,6 +81,9 @@ namespace app_shell {
         // is a drawer like Settings, not an app to browse: the swipe and Auto page pass it by,
         // it is never the start app and it has no on/off switch. It shares Settings' screen.
         APP_ALARM,
+        // Info (2.46.0): firmware, IP address, WiFi and theme at a glance. A drawer like the two
+        // around it, on Settings' screen.
+        APP_INFO,
         APP_SETTINGS,
         APP_COUNT,
     };
@@ -114,10 +117,11 @@ namespace app_shell {
     // are hidden apps. Settings is reached from the knob's menu only; the swipe and the
     // automatic advance both step with this, so neither can land there.
     void stepBrowsable(int dir);
-    // Is the current app one of the two drawers, Settings or the Alarm page? Both hold the
-    // knob for their lists and both are reached from the menu only, so everything that leaves
-    // Settings alone (the swipe, Auto page, a podcast notice going up) leaves the Alarm alone.
+    // Is the current app one of the drawers: Settings, the Alarm page or Info? They hold the
+    // knob for their lists and are reached from the menu only, so everything that leaves
+    // Settings alone (the swipe, Auto page, a podcast notice going up) leaves them alone too.
     bool onSettings();
+    bool isDrawer(int idx);   // the same question about any slot
     // Knob pushed: run the current app's press handler. Returns whether there WAS one,
     // so the caller can tell a press that did something from a press that vanished. The
     // clock registers none, which is the dead end knob_help exists to answer.
