@@ -24,8 +24,8 @@ relevant.
 
 This is TechTobi's fork of Zion Brock's Orb firmware
 ([Ziplock78/orb-firmware](https://github.com/Ziplock78/orb-firmware)), branched from
-**2.16.36**. It grew from a clock and a flight tracker into nine apps, ten themes with night
-dials, a web interface for everything that is awkward with a knob, and an install page that
+**2.16.36**. It grew from a clock and a flight tracker into nine apps, an alarm clock, ten themes
+with night dials, a web interface for everything that is awkward with a knob, and an install page that
 puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
 them can be taken or left on its own.
 
@@ -60,7 +60,7 @@ them can be taken or left on its own.
 ## Contents
 
 - [At a glance](#at-a-glance)
-- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice, Alarm
+- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
@@ -73,6 +73,8 @@ them can be taken or left on its own.
 | | |
 |---|---|
 | **9 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Settings, plus a podcast notice and an alarm over any of them |
+| **Alarm clock** | Daily, to the quarter hour, set with the knob. A small bell on every dial while it is set; at the time a soft marimba that grows louder and wakes you even in night mode, answered with OK |
+| **Info** | Firmware version, IP address, WiFi and signal at a glance, from the app menu |
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
 | **Two languages** | English or German for everything on screen, umlauts included |
@@ -202,6 +204,19 @@ button over whatever app is showing, wakes the screen and sounds an alarm signal
 or tap the glass) ends it; after a minute the signal stops and the notice stays until it is answered.
 Set it under **Alarm** in the app menu, beside Settings (push *Time*, turn a quarter hour per step, push), or at
 `http://theorb.local/alarm`, which has a button to try it.
+
+The signal is a rising four-note marimba figure that starts softly and reaches full volume after
+half a minute, never below 60 %. While the alarm is set, **a small bell sits on the dial**, drawn in
+each theme's own style: under the date window on the Tagesring, Adventsring and Apfelfunk, on a
+little plate like the date window on Sauerland, Lüneburg and Rheintal, and on an enamel disc at
+six on RustyIron. It glows with the hands' lume on the night dials and goes away when the alarm is
+switched off.
+
+### ℹ️ Info
+
+**Info** in the app menu, between Alarm and Settings, shows the firmware version and the Orb's IP
+address in large type, and below them `theorb.local`, the WiFi with its signal strength and the
+theme being worn. It updates while it is open, so a reconnect shows the new address at once.
 
 ## 🎨 Themes
 
