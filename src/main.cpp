@@ -225,10 +225,25 @@ static volatile bool         g_weatherDirty = false;
 // scans; see host_wifi_scan_start(). Written by the UI task, read by the network task.
 static volatile uint32_t     g_wifiScanHoldUntil = 0;
 static volatile bool         g_wifiScanPausedAuto = false;   // auto-reconnect is off for a scan; put it back
+// The hold is also renewed for as long as any Settings > WiFi page is open (list, password,
+// connecting): see host_wifi_settings_hold(). Typing a password with the knob takes minutes,
+// and the network task's own search for known networks used to run every 20 s meanwhile,
+// sharing the driver's one scan buffer with Settings and keeping the radio "connecting" to a
+// network that is not there, so the join that followed was refused or misjudged (2026-12-11).
+static bool wifi_settings_holding() { return (int32_t)(millis() - g_wifiScanHoldUntil) < 0; }
+void host_wifi_settings_hold() {
+    const uint32_t until = millis() + 3000UL;   // renewed every 300 ms by Settings' tick
+    if ((int32_t)(until - g_wifiScanHoldUntil) > 0) g_wifiScanHoldUntil = until;
+}
 // Why the station last dropped, as the driver said it (wifi_err_reason_t; 0 = none yet).
-// Settings uses it to say WHICH thing failed rather than blaming the password for all of them.
 static volatile uint8_t      g_wifiLastReason = 0;
-// The station associated with the access point since the last join began (password taken),
+// The same, but only for drops of the network a join from Settings (or the cable, or the web)
+// is trying, so the reason shown for a failed join is that network's. The old network goes on
+// dropping with "no AP found" while the new one is being joined, and its reason used to be
+// read as the new join's: the join was failed 0.4 s after it began, before the new network
+// had answered at all, and shown as "No answer" (bench, 2026-12-11).
+static volatile uint8_t      g_wifiJoinReason = 0;
+// The station associated with the network being joined since the join began (password taken),
 // whether or not an address followed. Tells "no IP from DHCP" apart from "never got in".
 static volatile bool         g_wifiAssociated = false;
 static volatile bool         g_wxRadarDirty = false;
@@ -2384,9 +2399,19 @@ static bool wifi_roam_to_known() {
     // attempt it was in the middle of: measured on the bench as "0 seen" on every try until
     // this waited. Up to about five seconds, then give up until the next round.
     int found = WIFI_SCAN_FAILED;
-    for (int attempt = 0; attempt < 10 && found < 0; ++attempt) {
+    for (int attempt = 0; attempt < 10 && found < 0 && !wifi_settings_holding(); ++attempt) {
         delay(attempt == 0 ? 300 : 500);
         found = WiFi.scanNetworks(false /*async*/, false /*hidden*/);
+    }
+    // Settings > WiFi opened while this round was under way. The scan results belong to the
+    // driver's ONE result buffer, which Settings is about to read (or is reading): deleting
+    // them here, as the end of this function does, emptied the list under it ("scan refused",
+    // seen on the bench 2026-12-11). So stand down without touching the results, and leave
+    // auto-reconnect to the hold's end, as host_wifi_scan_start() does.
+    if (wifi_settings_holding()) {
+        g_wifiScanPausedAuto = true;
+        Serial.println("[wifi] known-network search stood down for Settings > WiFi");
+        return true;   // "handled": the caller must not start a reconnect either
     }
     int best = -1;
     int32_t bestRssi = -1000;
@@ -2434,6 +2459,27 @@ int host_wifi_known_names(char out[][33], int maxN) {
 // is never reported as this one's.
 static char     s_joinSsid[33] = "", s_joinPass[65] = "";
 static bool     s_joinPending = false;
+static volatile bool s_joinActive = false;   // a join is under way: drops of s_joinSsid are its own
+static volatile uint8_t s_joinAuthFails = 0; // drops of s_joinSsid that blamed the password
+
+static bool wifi_reason_is_auth(uint8_t r) {
+    return r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+           r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_802_1X_AUTH_FAILED ||
+           r == WIFI_REASON_MIC_FAILURE;
+}
+// From the driver's event task. Only drops of the network being joined count for the join.
+static void wifi_note_drop(const uint8_t *ssid, uint8_t ssidLen, uint8_t reason) {
+    g_wifiLastReason = reason;
+    if (!s_joinActive) return;
+    if (ssidLen != strlen(s_joinSsid) || memcmp(ssid, s_joinSsid, ssidLen) != 0) return;
+    g_wifiJoinReason = reason;
+    if (wifi_reason_is_auth(reason) && s_joinAuthFails < 255) ++s_joinAuthFails;
+}
+static void wifi_note_assoc(const uint8_t *ssid, uint8_t ssidLen) {
+    if (!s_joinActive) return;
+    if (ssidLen != strlen(s_joinSsid) || memcmp(ssid, s_joinSsid, ssidLen) != 0) return;
+    g_wifiAssociated = true;
+}
 static uint32_t s_joinRetryUntil = 0;
 static void join_try_begin() {
     // Already in. A begin the driver "refused" has still set the new network's config, and the
@@ -2444,6 +2490,8 @@ static void join_try_begin() {
     if (!inAlready && WiFi.begin(s_joinSsid, s_joinPass) == WL_CONNECT_FAILED) return;   // refused: try again
     s_joinPending = false;
     g_wifiLastReason = 0;
+    g_wifiJoinReason = 0;
+    s_joinAuthFails = 0;
     g_wifiAssociated = false;
     WiFi.setAutoReconnect(true);
     Serial.printf("[wifi] joining '%s'\n", s_joinSsid);
@@ -2459,6 +2507,10 @@ void host_wifi_connect(const char *ssid, const char *pass) {
     WiFi.disconnect(false /*wifioff*/, false /*eraseap*/);
     snprintf(s_joinSsid, sizeof(s_joinSsid), "%s", ssid);
     snprintf(s_joinPass, sizeof(s_joinPass), "%s", pass);
+    g_wifiJoinReason = 0;
+    s_joinAuthFails = 0;
+    g_wifiAssociated = false;
+    s_joinActive = true;
     s_joinPending = true;
     s_joinRetryUntil = millis() + 8000UL;
     join_try_begin();
@@ -2485,13 +2537,9 @@ void host_wifi_commit_credentials(const char *ssid, const char *pass) {
 // What the last failure was, in words Settings can show. The driver's own reasons, grouped:
 // the network refused the password, the network could not be found, or something else.
 const char *host_wifi_failure_text() {
-    switch (g_wifiLastReason) {
-        case WIFI_REASON_AUTH_FAIL:
-        case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
-        case WIFI_REASON_HANDSHAKE_TIMEOUT:
-        case WIFI_REASON_802_1X_AUTH_FAILED:
-        case WIFI_REASON_MIC_FAILURE:
-            return tr("Check the password.", "Passwort prüfen.");
+    const uint8_t reason = g_wifiJoinReason;   // this network's, never the old one's
+    if (wifi_reason_is_auth(reason)) return tr("Check the password.", "Passwort prüfen.");
+    switch (reason) {
         case WIFI_REASON_NO_AP_FOUND:
         case WIFI_REASON_BEACON_TIMEOUT:
             return tr("Network not found.", "Netzwerk nicht gefunden.");
@@ -2505,7 +2553,7 @@ const char *host_wifi_failure_text() {
             return g_wifiAssociated ? tr("Joined, but got no IP address.", "Verbunden, aber keine IP-Adresse.") : tr("No answer in time.", "Keine Antwort.");
         default: {
             static char buf[40];
-            snprintf(buf, sizeof(buf), tr("Error %u.", "Fehler %u."), (unsigned)g_wifiLastReason);
+            snprintf(buf, sizeof(buf), tr("Error %u.", "Fehler %u."), (unsigned)reason);
             return buf;
         }
     }
@@ -2520,9 +2568,13 @@ int host_wifi_connect_status() {
         Serial.println("[wifi] the driver never took the join");
         return 2;
     }
-    const wl_status_t st = WiFi.status();
-    if (st == WL_CONNECTED) return 1;
-    if (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL) return 2;
+    // Judged by THIS network's own answers, not WiFi.status(). The status is the station's,
+    // and right after the hand-over it still says WL_NO_SSID_AVAIL for the network the Orb
+    // could not reach: that used to end the new join 0.4 s after it began (bench, 2026-12-11).
+    // A password the network refused ends it at once (twice, as one lost handshake is retried
+    // by the driver); anything else is left to the caller's 20 s bound, which then says why.
+    if (WiFi.status() == WL_CONNECTED && WiFi.SSID() == s_joinSsid) { s_joinActive = false; return 1; }
+    if (s_joinAuthFails >= 2) { s_joinActive = false; return 2; }
     return 0;
 }
 
@@ -4761,7 +4813,7 @@ void setup() {
     // build silences, so a failed join used to leave nothing to go on but "check the password".
     WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
         const uint8_t r = info.wifi_sta_disconnected.reason;
-        g_wifiLastReason = r;
+        wifi_note_drop(info.wifi_sta_disconnected.ssid, info.wifi_sta_disconnected.ssid_len, r);
         Serial.printf("[wifi] dropped: reason %u (%s)\n", (unsigned)r,
                       WiFi.STA.disconnectReasonName((wifi_err_reason_t)r));
     }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -4769,7 +4821,7 @@ void setup() {
     // (the password was accepted) and getting an address from it. A join that stops between
     // them is a DHCP problem, not a password one, and it raises no disconnect at all.
     WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
-        g_wifiAssociated = true;
+        wifi_note_assoc(info.wifi_sta_connected.ssid, info.wifi_sta_connected.ssid_len);
         Serial.printf("[wifi] associated with '%.*s' on channel %u; waiting for an address\n",
                       (int)info.wifi_sta_connected.ssid_len, (const char *)info.wifi_sta_connected.ssid,
                       (unsigned)info.wifi_sta_connected.channel);

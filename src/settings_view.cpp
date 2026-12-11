@@ -68,6 +68,7 @@ extern void host_wifi_restore_saved();   // put the previous network back after 
 extern int  host_wifi_connect_status();
 extern const char *host_wifi_failure_text();   // why the last join failed, in a few words
 extern void host_wifi_connected_reboot();
+extern void host_wifi_settings_hold();  // keeps the network task's own search out of the way
 extern void host_factory_reset();          // wipes WiFi + all saved settings, reboots
 extern bool host_wx_is_imperial();         // resolved (mode + Auto-detected location) weather units
 extern int  host_wx_units_mode();          // 0=Auto 1=Metric 2=Imperial (raw saved mode)
@@ -1501,6 +1502,11 @@ namespace {
     }
 
     void wifi_tick(lv_timer_t * /*t*/) {
+        // Any WiFi page open: the network task does not search or reconnect on its own while it
+        // is (see host_wifi_settings_hold in main.cpp). Renewed on every tick, so leaving the
+        // pages, by any route, lets it go again within three seconds.
+        if (s_mode == MODE_WIFI_LIST || s_mode == MODE_WIFI_PASSWORD || s_mode == MODE_WIFI_STATUS)
+            host_wifi_settings_hold();
         if (s_mode == MODE_UPDATE) { refresh_update_menu(); return; }   // a check running shows its answer
         if (s_mode == MODE_INFO)   { refresh_info(); return; }          // a reconnect shows its new address
         if (s_mode == MODE_WIFI_LIST && s_wifiScanning) {

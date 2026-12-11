@@ -86,6 +86,7 @@ static volatile uint32_t s_swLastEdgeMs  = 0;
 static volatile uint8_t  s_swLevel       = HIGH;
 static volatile uint32_t s_swPressStartMs = 0;
 static volatile bool     s_swLongFired    = false;
+static uint32_t          s_pollHeldSince  = 0;    // loop thread only: pin read LOW since (0 = not)
 
 // Standard rotary-encoder quadrature decode table (Ben Buxton style). Index is
 // (previous 2-bit AB state << 2) | (current AB state); value is -1, 0 or +1.
@@ -265,10 +266,25 @@ void knob::poll() {
     // --- Button: press is detected in the ISR (see knob_sw_isr); here we only
     // watch for a sustained hold, which by definition spans many poll() calls,
     // so sampling it once per loop is fine (unlike catching the initial edge).
-    if (s_swLevel == LOW && !s_swLongFired && (millis() - s_swPressStartMs) >= LONG_PRESS_MS) {
-        s_swLongFired = true;
-        s_pendingLong = true;
-        Serial.println("[knob] long-press (reboot)");
+    //
+    // And the PIN decides whether it is still held, not the ISR's last word on it. The ISR
+    // sets "held" on a press and only its release edge clears it; a release whose edge is lost
+    // in the switch's bounce (or read back LOW by the ISR mid-bounce) left the Orb believing
+    // the knob was held for good, and eight seconds later it restarted itself under somebody
+    // who was only typing a password. So the hold is timed here from the pin itself, read on
+    // every pass: any pass that finds it open ends the hold, whatever the ISR last saw.
+    const uint32_t now = millis();
+    if (digitalRead(PIN_KNOB_SW) == HIGH) {
+        s_pollHeldSince = 0;
+        s_swLongFired = false;
+        s_swLevel = HIGH;                  // a lost release edge, put right
+    } else {
+        if (!s_pollHeldSince) s_pollHeldSince = now ? now : 1;
+        if (!s_swLongFired && (now - s_pollHeldSince) >= LONG_PRESS_MS) {
+            s_swLongFired = true;
+            s_pendingLong = true;
+            Serial.println("[knob] long-press (reboot)");
+        }
     }
 }
 
@@ -300,7 +316,7 @@ bool knob::takeLongPress() {
 }
 
 uint32_t knob::heldMs() {
-    return (s_swLevel == LOW) ? (millis() - s_swPressStartMs) : 0;
+    return s_pollHeldSince ? (millis() - s_pollHeldSince) : 0;   // the same clock poll() times
 }
 
 uint32_t knob::longPressMs() { return LONG_PRESS_MS; }
