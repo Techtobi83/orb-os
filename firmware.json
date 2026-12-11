@@ -1,29 +1,29 @@
 {
-  "version": "2.46.1",
+  "version": "2.47.0",
   "parts": [
     {
-      "path": "firmware/2.46.1/bootloader.bin",
+      "path": "firmware/2.47.0/bootloader.bin",
       "offset": 0,
       "size": 32768,
       "md5": "aafa4014741cf40582692cef5a536b92"
     },
     {
-      "path": "firmware/2.46.1/partitions.bin",
+      "path": "firmware/2.47.0/partitions.bin",
       "offset": 32768,
       "size": 4096,
       "md5": "366b152711db734ea34d5f0211a7986e"
     },
     {
-      "path": "firmware/2.46.1/boot_app0.bin",
+      "path": "firmware/2.47.0/boot_app0.bin",
       "offset": 57344,
       "size": 8192,
       "md5": "e6327541e2dc394ca2c3b3280ac0f39f"
     },
     {
-      "path": "firmware/2.46.1/app.bin",
+      "path": "firmware/2.47.0/app.bin",
       "offset": 65536,
-      "size": 6170576,
-      "md5": "c66e4c70b2f746f89530cbb6440ca42d"
+      "size": 6204496,
+      "md5": "6331e98e341a0e20d41d0b9f2d118c45"
     }
   ]
 }
