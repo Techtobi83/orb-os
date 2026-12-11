@@ -77,6 +77,7 @@ namespace app_shell {
 #if LIVECAM_ENABLED
         APP_LIVECAM,     // only when src/secrets.h names a camera (config.h)
 #endif
+        APP_RADIO,       // internet radio (2.47.0, radio_view.cpp)
         // The alarm clock's page (2.46.0), beside Settings in the menu at the owner's wish. It
         // is a drawer like Settings, not an app to browse: the swipe and Auto page pass it by,
         // it is never the start app and it has no on/off switch. It shares Settings' screen.

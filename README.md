@@ -24,7 +24,7 @@ relevant.
 
 This is TechTobi's fork of Zion Brock's Orb firmware
 ([Ziplock78/orb-firmware](https://github.com/Ziplock78/orb-firmware)), branched from
-**2.16.36**. It grew from a clock and a flight tracker into nine apps, an alarm clock, ten themes
+**2.16.36**. It grew from a clock and a flight tracker into ten apps, an alarm clock, ten themes
 with night dials, a web interface for everything that is awkward with a knob, and an install page that
 puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
 them can be taken or left on its own.
@@ -60,7 +60,7 @@ them can be taken or left on its own.
 ## Contents
 
 - [At a glance](#at-a-glance)
-- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Podcast notice, Alarm, Info
+- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
@@ -72,13 +72,14 @@ them can be taken or left on its own.
 
 | | |
 |---|---|
-| **9 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Settings, plus a podcast notice and an alarm over any of them |
+| **10 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Settings, plus a podcast notice and an alarm over any of them |
 | **Alarm clock** | Daily, to the quarter hour, set with the knob. A small bell on every dial while it is set; at the time a soft marimba that grows louder and wakes you even in night mode, answered with OK |
+| **Radio** | Up to three internet radio stations (MP3 streams) through the Orb's speaker, volume on the knob |
 | **Info** | Firmware version, IP address, WiFi and signal at a glance, from the app menu |
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
 | **Two languages** | English or German for everything on screen, umlauts included |
-| **Web interface** | **`http://theorb.local`**: every app on or off, Theme manager, language, alarm, night mode, WiFi, flight tracker and location, camera, MeshCore node, podcast feed, and a short how-to |
+| **Web interface** | **`http://theorb.local`**: every app on or off, Theme manager, language, alarm, radio stations, night mode, WiFi, flight tracker and location, camera, MeshCore node, podcast feed, and a short how-to |
 | **Install page** | [techtobi83.github.io/orb-os](https://techtobi83.github.io/orb-os/): firmware and themes over USB from Chrome or Edge, settings kept |
 | **Updates** | The Orb checks GitHub once a day and says when there is a newer release |
 
@@ -184,6 +185,21 @@ A network camera full screen, from a plain-HTTP MJPEG stream or JPEG snapshot UR
 go2rtc's `/api/stream.mjpeg?src=NAME`), inside the theme's frame. **Off on a new Orb:** switch it
 on under Settings → Apps and set the address at `http://theorb.local/livestream`, which has the switch too.
 See [Livestream in detail](#livestream-in-detail) for what streams work.
+
+### 📻 Radio
+
+Internet radio through the Orb's own speaker (2.47). Enter up to three stations, each a name and an
+MP3 stream address, at `http://theorb.local/radio`, which has the app's switch too. On the Orb, turn
+the knob to pick a station, then push the knob or tap the round button to play; while it plays the
+knob sets the volume and a push or tap stops it. The station's current title (ICY metadata) scrolls
+under the button. Leaving the page stops the radio.
+
+While the radio plays, the Orb does nothing else on the network: flights, weather, satellites and the
+rest pause until it stops, and the Auto page change holds still. The alarm still rings and stops the
+radio to do it. Plain `http://` streams work best; for an `https://` address the Orb has too little
+internal memory for the encryption and tries the same address over `http://` instead, which most
+broadcasters (WDR, for one) answer. MP3 only, decoded with [minimp3](https://github.com/lieff/minimp3)
+(public domain, CC0).
 
 ### 🎙 Podcast notice
 
@@ -355,6 +371,7 @@ language (2.45), share the start page's light look, and the start page is ordere
 | **`/night`** | Night mode: off, by the clock, or always, and the hours (2.43) |
 | **`/network`** | See the current WiFi, search for networks and move the Orb to another one. It tries the new one for up to 20 s and saves it only if it connected, otherwise it goes back by itself and says why |
 | **`/livestream`** | The Livestream app: on/off and the camera address |
+| **`/radio`** | The Radio app: on/off and up to three stations, each a name and a stream address (2.47) |
 | **`/meshcore`** | The MeshCore app: on/off and which repeater it shows |
 | **`/podcast`** Podcast info | The new-episode notice: on/off, the podcast feed, and a test button |
 | **`/updatecheck`** | Ask GitHub now whether there is a newer firmware, with the way to install it |
@@ -531,6 +548,7 @@ src/
   sat_view.*          the Satellites app (SGP4 worker); jwst_ephem.h is its Webb table
   mesh_view.*         the MeshCore app
   livecam_view.*      the Livestream app
+  radio.*             the radio stream, MP3 decoding and stations; radio_view.* its screen
   podcast.*           the new-episode notice
   settings_view.*     the settings wheel
   theme_style.*       the theme model, night pictures and THEME_CAPS

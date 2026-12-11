@@ -319,6 +319,13 @@ void input_router::tap(int x, int y) {
 #endif
     if (wind_notice::showing() || app_shell::browsing()) return;
     if (app_shell::index() == app_shell::APP_FLIGHT) radar::tapAt(x, y);
+    // The Radio's round Play/Stop button looks like something to touch, so touching it works:
+    // the same as pushing the knob there (radio_view.cpp draws it 112 px wide at the centre,
+    // 14 px down; the target is a little larger than the drawing, as a finger is).
+    if (app_shell::index() == app_shell::APP_RADIO) {
+        const int dx = x - 233, dy = y - (233 + 14);
+        if (dx * dx + dy * dy <= 80 * 80) app_shell::pressCurrent();
+    }
 }
 
 // Nobody asked for this move, so it defers to anything that looks like somebody using the

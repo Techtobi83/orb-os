@@ -432,6 +432,19 @@ static void play_cue(int cue) {
     digitalWrite(PIN_AUDIO_PA, LOW);               // mute amp between pings (saves power, kills hiss)
 }
 
+// ---- Streaming (the Radio app) ------------------------------------------------------------
+//
+// Between audio_stream_open() and audio_stream_close() the I2S port belongs to the caller's
+// task, at the stream's own sample rate. The cue task stands aside for that time: a beep or a
+// chime is dropped (it would play at the wrong rate, over the programme), and the ALARM is the
+// one thing that ends a stream, because nobody is woken by the radio they fell asleep to.
+static volatile bool     s_streaming  = false;
+static volatile bool     s_streamStop = false;   // the alarm wants the port back
+static volatile bool     s_cueBusy    = false;   // the cue task is inside play_cue()
+static volatile uint32_t s_streamRate = 0;
+static int16_t          *s_sbuf       = nullptr; // scaled stereo PCM, PSRAM
+static const size_t      S_SBUF_FRAMES = 1152;
+
 static void audio_task(void *) {
     for (;;) {
         if (xSemaphoreTake(s_sem, portMAX_DELAY) != pdTRUE) continue;
@@ -440,8 +453,80 @@ static void audio_task(void *) {
         // honouring that token would replay a sound whose turn has passed. One playback per
         // burst, and it is always the latest.
         while (xSemaphoreTake(s_sem, 0) == pdTRUE) { }
+        if (s_streaming) {
+            if (s_cue != (int)AUDIO_ALARM) continue;          // not over the radio
+            s_streamStop = true;                              // the alarm ends the stream
+            for (int i = 0; i < 300 && s_streaming; ++i) delay(10);
+            if (s_streaming) continue;                        // never fight it for the port
+        }
+        s_cueBusy = true;
         play_cue(s_cue);
+        s_cueBusy = false;
     }
+}
+
+bool audio_streaming() { return s_streaming; }
+
+bool audio_stream_open(uint32_t sampleRate) {
+    if (!s_ok || sampleRate < 8000 || sampleRate > 48000) return false;
+    if (!s_sbuf) {
+        s_sbuf = (int16_t *)heap_caps_malloc(S_SBUF_FRAMES * 2 * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+        if (!s_sbuf) return false;
+    }
+    if (!s_streaming) {
+        s_streamStop = false;
+        s_streaming = true;
+        ++s_gen;                                              // a cue in flight gives up
+        for (int i = 0; i < 100 && s_cueBusy; ++i) delay(5);
+        i2s_zero_dma_buffer(I2S_PORT);
+        digitalWrite(PIN_AUDIO_PA, HIGH);
+        delay(8);
+        s_streamRate = 0;
+    }
+    if (s_streamRate != sampleRate) {
+        // The codec runs from the bit clock (BCLK x 8, LRCK = /256), so it follows any rate
+        // the I2S side sets without a register of its own changing.
+        i2s_set_clk(I2S_PORT, sampleRate, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+        s_streamRate = sampleRate;
+    }
+    return true;
+}
+
+bool audio_stream_write(const int16_t *pcm, size_t frames, int channels, int volPct) {
+    if (!s_streaming || s_streamStop) return false;
+    if (!pcm || !frames) return true;
+    // A curve, not a line: the ear hears ratios, so half the knob should sound like half.
+    const float v = (volPct < 0 ? 0 : (volPct > 100 ? 100 : volPct)) / 100.0f;
+    const float g = v * v;
+    size_t done = 0;
+    while (done < frames) {
+        if (s_streamStop) return false;
+        size_t n = frames - done;
+        if (n > S_SBUF_FRAMES) n = S_SBUF_FRAMES;
+        if (channels == 1) {
+            for (size_t i = 0; i < n; ++i) {
+                const int16_t x = (int16_t)(pcm[done + i] * g);
+                s_sbuf[i * 2] = x; s_sbuf[i * 2 + 1] = x;
+            }
+        } else {
+            const int16_t *src = pcm + done * 2;
+            for (size_t i = 0; i < n * 2; ++i) s_sbuf[i] = (int16_t)(src[i] * g);
+        }
+        size_t bw;
+        i2s_write(I2S_PORT, s_sbuf, n * 2 * sizeof(int16_t), &bw, pdMS_TO_TICKS(500));
+        done += n;
+    }
+    return true;
+}
+
+void audio_stream_close() {
+    if (!s_streaming) return;
+    i2s_zero_dma_buffer(I2S_PORT);
+    delay(20);
+    digitalWrite(PIN_AUDIO_PA, LOW);
+    i2s_set_clk(I2S_PORT, SR, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);   // the cues' rate
+    s_streamRate = 0;
+    s_streaming = false;
 }
 
 bool audio_begin() {

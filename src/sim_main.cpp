@@ -763,6 +763,8 @@ static void sim_register_apps(lv_obj_t *radarScreen) {
     // held the same way, or Settings lands one index early (app_shell::Slot).
     app_shell::add(lv_obj_create(NULL), LIVECAM_NAME, nullptr, nullptr, false, nullptr, nullptr, false);
 #endif
+    // The Radio streams over the device's network and speaker; its slot is held the same way.
+    app_shell::add(lv_obj_create(NULL), "Radio", nullptr, nullptr, false, nullptr, nullptr, false);
     // After the Ticker, matching main.cpp. The selftests below address apps by index, so the
     // two lineups have to stay in the same order or the simulator stops standing in for the
     // device at exactly the moment someone is using it to check one.

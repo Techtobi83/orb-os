@@ -38,6 +38,8 @@
 #include "clock_wind.h"    // the clock's virtual mainspring, THEME_CAPS 37
 #include "wind_notice.h"   // ...and the panel that asks for it
 #include "podcast.h"       // a new episode of the chosen podcast, on the glass until answered
+#include "radio.h"         // internet radio (2.47.0): stations from theorb.local/radio
+#include "radio_view.h"
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
 #include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
 #include "theme_audio.h"   // sounds a theme brings with it: wind.pcm, chime.pcm
@@ -504,7 +506,14 @@ static void adsb_task(void*) {
             lastPoll = 0;                         // poll immediately at the new radius
         }
         geocode_service();                        // a city search from Settings, if one waits
-        if (conn) {
+        // A station playing has the network to itself: its TLS session holds the internal RAM
+        // every other fetch would need, and the Radio app says the rest waits (radio.h). This
+        // task reads the stream itself, on its own stack, which costs no internal RAM extra.
+        if (conn && radio::busy()) {
+            net_stage("radio");
+            radio::serviceNet([]() { net_stage("radio"); });
+        }
+        if (conn && !radio::busy()) {
             // The live aircraft feed is the primary job, so poll FIRST every cycle. That keeps
             // it refreshing even while the user taps around — a slow route/photo lookup (below)
             // can block this single network task, so it must never get ahead of the feed.
@@ -1300,6 +1309,7 @@ static const AppSwitch APP_SW[] = {
 #if LIVECAM_ENABLED
     { app_shell::APP_LIVECAM,  "lsShow",   false },
 #endif
+    { app_shell::APP_RADIO,    "radShow",  true  },
 };
 constexpr int APP_SW_N = sizeof(APP_SW) / sizeof(APP_SW[0]);
 static bool g_appOn[APP_SW_N];
@@ -2751,6 +2761,7 @@ static void app_web_href(int slot, char *out, size_t n) {
 #if LIVECAM_ENABLED
     if (slot == app_shell::APP_LIVECAM) { snprintf(out, n, "/livestream"); return; }
 #endif
+    if (slot == app_shell::APP_RADIO) { snprintf(out, n, "/radio"); return; }
     snprintf(out, n, "/app?s=%d", slot);
 }
 
@@ -3427,6 +3438,62 @@ static void handleLivestream() {
               "/api/stream.mjpeg?src=NAME. Kleine Bilder (etwa 466x262, wenige KB). Leer lassen l&ouml;scht sie."
             : "A plain http:// MJPEG stream or JPEG snapshot URL, e.g. go2rtc's "
               "/api/stream.mjpeg?src=NAME. Keep frames small (about 466x262, a few KB each). Leave it empty to clear it.";
+    h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/radio: the Radio app's stations (2.47.0). Up to three, each a name and an
+// MP3 stream address; radio::setStation() checks and stores them, and a station playing right
+// now whose address changed is restarted on the new one.
+static void handleRadio() {
+    const bool de = lang::de();
+    bool saved = false, bad = false;
+    if (g_web.hasArg("u0")) {
+        for (int i = 0; i < radio::MAX_STATIONS; ++i) {
+            char kn[4], ku[4];
+            snprintf(kn, sizeof(kn), "n%d", i);
+            snprintf(ku, sizeof(ku), "u%d", i);
+            String nm = g_web.arg(kn); nm.trim();
+            String u  = g_web.arg(ku); u.trim();
+            if (!radio::setStation(i, nm.c_str(), u.c_str())) bad = true;
+        }
+        saved = true;
+    }
+    String h;
+    h.reserve(4200);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'>"
+         "<title>Radio</title><style>" WEB_CSS "</style></head><body>";
+    app_switch_html(h, app_shell::APP_RADIO, "/radio");
+    h += "<h2>Radio</h2>";
+    if (saved && !bad) h += de ? "<p class=s>Gespeichert.</p>" : "<p class=s>Saved.</p>";
+    if (bad) h += de ? "<p class=s>Gespeichert, aber eine Adresse wurde nicht angenommen: sie muss mit http:// oder https:// beginnen.</p>"
+                     : "<p class=s>Saved, but one address was refused: it has to start with http:// or https://.</p>";
+    h += "<form method=post action=/radio>";
+    for (int i = 0; i < radio::MAX_STATIONS; ++i) {
+        char row[160];
+        snprintf(row, sizeof(row), "<label>%s %d<input name=n%d maxlength=32 value=\"", de ? "Sender" : "Station", i + 1, i);
+        h += row;
+        html_escape_into(h, radio::name(i));
+        snprintf(row, sizeof(row), "\" placeholder='%s'></label><label>%s<input name=u%d maxlength=200 value=\"",
+                 de ? "Name, z. B. WDR 2" : "Name, e.g. WDR 2", de ? "Stream-Adresse" : "Stream URL", i);
+        h += row;
+        html_escape_into(h, radio::url(i));
+        h += "\" placeholder='https://.../stream.mp3'></label>";
+    }
+    h += "<button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><p><small>";
+    h += de ? "MP3-Streams (die meisten Radiosender bieten einen an, oft mit &bdquo;mp3&ldquo; und der Bitrate in der Adresse). "
+              "Am Orb in der App Radio: gestoppt w&auml;hlt Drehen den Sender und Dr&uuml;cken spielt ab; "
+              "w&auml;hrend er spielt, regelt Drehen die Lautst&auml;rke und Dr&uuml;cken stoppt. "
+              "Solange das Radio spielt, holt der Orb keine anderen Daten (Wetter, Flugzeuge, News); "
+              "wer die Radio-App verl&auml;sst, beendet den Stream. Leere Adresse l&ouml;scht den Sender."
+            : "MP3 streams (most stations offer one, often with \"mp3\" and the bitrate in the address). "
+              "On the Orb, in the Radio app: stopped, turning chooses the station and pushing plays it; "
+              "while it plays, turning sets the volume and pushing stops. "
+              "While the radio plays the Orb fetches nothing else (weather, aircraft, news); "
+              "leaving the Radio app ends the stream. An empty address removes the station.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -4639,6 +4706,11 @@ void setup() {
     app_shell::add(livecamview::screen(), LIVECAM_NAME, nullptr, nullptr, false,
                    livecamview::onEnter, livecamview::onExit, false);  // onEnter opens the stream, onExit closes it
 #endif
+    radio::begin();
+    radioview::init();
+    psram_mark("after radioview");
+    app_shell::add(radioview::screen(), "Radio", radioview::onPress, radioview::onTurn, false,
+                   radioview::onEnter, radioview::onExit, false);   // push plays/stops; turn: station, or volume while playing
     {
         OrbLvPsramScope psram;   // 48 KB of internal RAM otherwise, for a page rarely open (lv_psram_alloc.h)
         settingsview::init();
@@ -5104,6 +5176,7 @@ void setup() {
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
     g_web.on("/alarm", handleAlarm);             // the alarm clock (2.46.0)
+    g_web.on("/radio", handleRadio);             // the Radio app's stations (2.47.0)
     g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
     g_web.on("/network/status", HTTP_GET, handleNetworkStatus);
     g_web.on("/network/scan", HTTP_GET, handleNetworkScan);
@@ -5229,6 +5302,8 @@ void loop() {
         display::noteActivity();
         if (g_idle) { g_idle = false; applyBrightness(); }
     }
+    radio::tick();                  // the volume, written once it settles
+    radioview::tick();              // the stream's status and title, while the page is up
     if (alarm_clock::tick()) {      // the alarm went up: wake the screen, as for the podcast
         display::noteActivity();
         if (g_idle) { g_idle = false; applyBrightness(); }
@@ -5297,7 +5372,8 @@ void loop() {
         static uint32_t pageSince = 0;
         const uint32_t nowMs = millis();
         if (app_shell::index() != pageIdx) { pageIdx = app_shell::index(); pageSince = nowMs; }
-        if (g_autoPageMin && !g_asleep && !orb_link::transferActive()) {
+        // Not while the radio plays: moving on would leave the Radio app, and that stops it.
+        if (g_autoPageMin && !g_asleep && !orb_link::transferActive() && !radio::playing()) {
             const uint32_t quiet = min(nowMs - pageSince, nowMs - g_lastHandMs);
             if (quiet >= (uint32_t)g_autoPageMin * 60000UL) {
                 if (input_router::autoAdvance())

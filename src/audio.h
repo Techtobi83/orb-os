@@ -61,6 +61,14 @@ void audio_release_pcm(const uint8_t *pcm);
 // allowed to cut a chime short. Otherwise a chime plays to the end, because an aircraft beep
 // arriving at ten past the hour has no business truncating it.
 void audio_play_file(const char *path, bool preview = false);
+// Streaming, for the Radio app. Between open and close the I2S port is the caller's, at the
+// stream's sample rate; cues are dropped meanwhile, except the alarm, which ends the stream:
+// audio_stream_write() then returns false and the caller must close. Not affected by mute or
+// night mode: somebody pressed Play.
+bool audio_stream_open(uint32_t sampleRate);   // again with a new rate changes the clock
+bool audio_stream_write(const int16_t *pcm, size_t frames, int channels, int volPct);
+void audio_stream_close();
+bool audio_streaming();
 void audio_selftest();              // ~2 s continuous tone for by-ear verification
 
 // Named chime library (real recorded audio, baked into flash — see chime_westminster.h).
