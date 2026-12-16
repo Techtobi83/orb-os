@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION "2.47.0"   // shown on the web config page + Stats screen
+#define FW_VERSION "2.47.1"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -146,6 +146,11 @@
 #ifndef LIVECAM_URL
 #define LIVECAM_URL         ""           // no camera until one is set on the device
 #endif
+// What a new Orb starts with, so the podcast notice and the radio work out of the box. Used
+// only while the key was never written: a feed or station the owner cleared stays cleared.
+#define PODCAST_DEFAULT_FEED  "https://feeds.soundcloud.com/users/soundcloud:users:201768667/sounds.rss"   // Apfelfunk
+#define RADIO_DEFAULT_NAME    "WDR 2"
+#define RADIO_DEFAULT_URL     "https://wdr-wdr2-suedwestfalen.icecastssl.wdr.de/wdr/wdr2/suedwestfalen/mp3/128/stream.mp3"
 #define LIVECAM_NAME        "Livestream" // the knob menu's label for it
 #define LIVECAM_URL_MAX     160          // longest URL kept, terminator included
 #define LIVECAM_JPEG_MAX    (128 * 1024) // largest frame accepted; 640x360 at -q:v 28 is ~20-40 KB

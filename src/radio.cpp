@@ -437,8 +437,10 @@ void radio::begin() {
     p.begin("capsuleradar", true);
     for (int i = 0; i < MAX_STATIONS; ++i) {
         char k[8];
-        key(k, "rdN", i); snprintf(s_name[i], sizeof(s_name[i]), "%s", p.getString(k, "").c_str());
-        key(k, "rdU", i); snprintf(s_url[i],  sizeof(s_url[i]),  "%s", p.getString(k, "").c_str());
+        // Station 1 of an Orb that never saved one is the default; a cleared one stays cleared.
+        const bool dflt = i == 0;
+        key(k, "rdN", i); snprintf(s_name[i], sizeof(s_name[i]), "%s", p.getString(k, dflt ? RADIO_DEFAULT_NAME : "").c_str());
+        key(k, "rdU", i); snprintf(s_url[i],  sizeof(s_url[i]),  "%s", p.getString(k, dflt ? RADIO_DEFAULT_URL : "").c_str());
     }
     s_vol = p.getInt("rdVol", 40);
     s_sel = p.getInt("rdSel", 0);

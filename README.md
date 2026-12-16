@@ -189,7 +189,7 @@ See [Livestream in detail](#livestream-in-detail) for what streams work.
 
 ### 📻 Radio
 
-Internet radio through the Orb's own speaker (2.47). Enter up to three stations, each a name and an
+Internet radio through the Orb's own speaker (2.47). A new Orb comes with WDR 2 as its first station (2.47.1). Enter up to three stations, each a name and an
 MP3 stream address, at `http://theorb.local/radio`, which has the app's switch too. On the Orb, turn
 the knob to pick a station, then push the knob or tap the round button to play; while it plays the
 knob sets the volume and a push or tap stops it. The station's current title (ICY metadata) scrolls
@@ -207,7 +207,7 @@ broadcasters (WDR, for one) answer. MP3 only, decoded with [minimp3](https://git
 When a chosen podcast publishes a new episode, the Orb puts up the podcast's picture, the
 episode's title, date and length and an OK button over whatever app is showing, with a sound when
 sound is on and night mode is not. It stays until you press the knob or tap it. Set the feed (RSS)
-at `http://theorb.local/podcast`, which also shows the newest episode and can put it up again as a
+at `http://theorb.local/podcast` (a new Orb starts with Apfelfunk, 2.47.1), which also shows the newest episode and can put it up again as a
 test. The Orb reads only the newest episode, every 4 hours, and stops at the first `</item>`, so a
 2 MB feed costs about 7 KB.
 

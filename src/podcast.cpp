@@ -599,7 +599,7 @@ void save_pending(Preferences &p, const Episode &e, uint32_t hash) {
 
 void begin() {
     Preferences p; p.begin(NS, true);
-    char feed[256] = "";
+    char feed[256] = PODCAST_DEFAULT_FEED;   // never set: the default; set to "" stays ""
     Episode pend; uint32_t pendHash = 0, seen = 0, art = 0;
     if (p.isKey("pcFeed")) p.getString("pcFeed", feed, sizeof(feed));
     seen = p.getUInt("pcSeen", 0);
