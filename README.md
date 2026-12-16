@@ -59,6 +59,7 @@ them can be taken or left on its own.
 
 ## Contents
 
+- [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the Orb, for whoever gets one
 - [At a glance](#at-a-glance)
 - [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
