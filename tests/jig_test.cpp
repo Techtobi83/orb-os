@@ -133,6 +133,19 @@ int main() {
     jig(-8, 9);
     winding = false;
 
+    // A rock made under a notice is spent there: dismissing it must not open the menu.
+    browsing = false;
+    advance(500); pump();
+    const int underNotice = opens;
+    notice = true;
+    turn(2); pump();
+    advance(70); turn(-2); pump();
+    advance(500);
+    input_router::dispatch(0, true);
+    assert(!notice);
+    pump();
+    assert(opens == underNotice);
+
 #ifndef JIG_SIM_TEST
     // Device clock permits exact boundary and rollover checks without real sleeps.
     for (uint32_t gap : {44u, 45u, 250u, 251u}) {

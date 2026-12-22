@@ -77,6 +77,9 @@ void input_router::tick() {
 }
 
 void input_router::dispatch(int delta, bool pressed) {
+    // Taken before any notice gets to return early, so a rock made under one is spent there.
+    // Left waiting, it would open the menu the moment the notice came down.
+    bool rock = take_rock();
     // The alarm clock comes before everything, notices included: it is the one thing on the
     // glass that is making a noise. Like the podcast notice it is answered with a press and
     // never with a turn, and turns (the rock too) are swallowed while it is up.
@@ -135,7 +138,6 @@ void input_router::dispatch(int delta, bool pressed) {
     // free to keep meaning "open the app menu" here as everywhere else. Without that, a
     // theme could strand somebody on a screen that will not take no for an answer, which is
     // the thing CUT-05 exists to forbid.
-    bool rock = take_rock();
     if (drain_rock_tail()) {
         delta = 0;
         rock = false;
