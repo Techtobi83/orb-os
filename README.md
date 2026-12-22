@@ -86,7 +86,7 @@ them can be taken or left on its own.
 
 ## 🧭 The apps
 
-Rock the knob (a short turn one way and back) or pull down on the glass to open the app menu,
+Rock the knob (a quick turn one way and back, as far as you like) or pull down on the glass to open the app menu,
 turn to choose, push to open. Swiping sideways on the glass moves to the next app.
 
 ### 🕰 Clock
@@ -405,7 +405,7 @@ default. Also at `http://theorb.local/night`.
 
 ### Getting around
 
-- **Rock the knob** (a short turn back and forth) or **pull down** on the upper half of the glass
+- **Rock the knob** (a quick turn back and forth, as far as you like) or **pull down** on the upper half of the glass
   to open the app menu.
 - **Swipe sideways** on the glass to change app (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
 - **Info** in the app menu shows the firmware version, the Orb's IP address, its WiFi with signal
@@ -479,6 +479,7 @@ page.
 - The flight feed over HTTPS from adsb.lol with adsb.fi as a fallback.
 - Themes with a long name find their baked art again.
 - The Orb's web page loads when memory is short, and `/legacy` no longer hangs.
+- Rocking the knob opens the app menu however far it is turned, by **Lerxtwood** (2.47.2).
 
 **Compiled out of this build:** News (`NEWS_ENABLED 0`), the stock ticker and the Spy Cam.
 </details>
