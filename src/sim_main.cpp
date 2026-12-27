@@ -765,6 +765,9 @@ static void sim_register_apps(lv_obj_t *radarScreen) {
 #endif
     // The Radio streams over the device's network and speaker; its slot is held the same way.
     app_shell::add(lv_obj_create(NULL), "Radio", nullptr, nullptr, false, nullptr, nullptr, false);
+    // The Strom page fetches over the device's network; its slot is held the same way.
+    app_shell::add(lv_obj_create(NULL), "Stromnetz", nullptr, nullptr, false, nullptr, nullptr, false);
+    app_shell::add(lv_obj_create(NULL), "Strompreis", nullptr, nullptr, false, nullptr, nullptr, false);
     // After the Ticker, matching main.cpp. The selftests below address apps by index, so the
     // two lineups have to stay in the same order or the simulator stops standing in for the
     // device at exactly the moment someone is using it to check one.

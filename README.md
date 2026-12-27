@@ -24,7 +24,7 @@ relevant.
 
 This is TechTobi's fork of Zion Brock's Orb firmware
 ([Ziplock78/orb-firmware](https://github.com/Ziplock78/orb-firmware)), branched from
-**2.16.36**. It grew from a clock and a flight tracker into ten apps, an alarm clock, ten themes
+**2.16.36**. It grew from a clock and a flight tracker into twelve apps, an alarm clock, ten themes
 with night dials, a web interface for everything that is awkward with a knob, and an install page that
 puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
 them can be taken or left on its own.
@@ -61,7 +61,7 @@ them can be taken or left on its own.
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the Orb, for whoever gets one
 - [At a glance](#at-a-glance)
-- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Podcast notice, Alarm, Info
+- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
@@ -73,9 +73,10 @@ them can be taken or left on its own.
 
 | | |
 |---|---|
-| **10 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Settings, plus a podcast notice and an alarm over any of them |
+| **12 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Settings, plus a podcast notice and an alarm over any of them |
 | **Alarm clock** | Daily, to the quarter hour, set with the knob. A small bell on every dial while it is set; at the time a soft marimba that grows louder and wakes you even in night mode, answered with OK |
 | **Radio** | Up to three internet radio stations (MP3 streams) through the Orb's speaker, volume on the knob |
+| **Stromnetz, Strompreis** | Germany's power grid live (frequency, load, the power mix) and today's household power price where the Orb stands, hour by hour on the knob |
 | **Info** | Firmware version, IP address, WiFi and signal at a glance, from the app menu |
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
@@ -96,7 +97,9 @@ and date window, hand shadows, a balance wheel or gear train that moves, and a c
 if you want one. **Themes with a night dial** change to their night picture at sunset and back
 at sunrise (2.42), taken from the forecast for your location: lit windows, stars, a blinking
 light, the northern sky behind the Tagesring's hands, Santa's sleigh over a snowed-in village, a fire
-behind RustyIron's gears. The seconds can be a hand or a glint running round the ring.
+behind RustyIron's gears. The seconds can be a hand or a glint running round the ring. An Orb without a
+theme shows a plain face with two hands and the time in figures; the built-in Aviator and Imperial Signal
+dials went in 2.48 to make room for new apps (install a theme from the [install page](https://techtobi83.github.io/orb-os/)).
 
 <p align="center"><img src="docs/img/night-dials.jpg" width="900" alt="Day and night dials of six themes: Tagesring (by night the northern sky with the Pole Star at the centre and green lume on indices and hands), Adventsring (by night Santa's sleigh with Rudolph across the stars over a snowed-in village), Apfelfunk (by night silver glass in front of a deep blue night sky), Sauerland (hills and the Astenturm at dawn, then stars, lit windows and the tower light), Lüneburg (brick gables and the Old Crane mirrored in the Ilmenau, then lamps and windows on the water) and Rheintal (the Drachenfels and the Siebengebirge across the Rhine, then the floodlit Drachenburg and lights on the river)"></p>
 
@@ -201,6 +204,33 @@ radio to do it. Plain `http://` streams work best; for an `https://` address the
 internal memory for the encryption and tries the same address over `http://` instead, which most
 broadcasters (WDR, for one) answer. MP3 only, decoded with [minimp3](https://github.com/lieff/minimp3)
 (public domain, CC0).
+
+### ⚡ Stromnetz and 💶 Strompreis
+
+Two apps about Germany's power grid (2.48), modelled on [stromnetz-live.de](https://stromnetz-live.de).
+
+<p align="center"><img src="docs/img/strom-apps.jpg" width="900" alt="Four screenshots taken from the Orb: Stromnetz with 50.018 Hz on the upper ring, 43.4 GW load on the lower ring, 81 percent renewable in the middle, led by wind at 70 percent, with 44.7 GW renewable, 10.5 GW fossil and 9.2 GW export; its second page with every source as a bar, wind 38.6 GW; Strompreis in Balve at 23.8 ct/kWh gross with the day's curve and minimum 19.8, average 23.8 and maximum 30.1, the 24 hours as coloured bars around the edge; and the same page with the knob turned to 18 to 19 o'clock at 29.2 ct/kWh"></p>
+
+**Stromnetz** shows the grid frequency on the upper ring (the sun; green within 0.05 Hz of 50, then
+orange and red), the grid load on the lower ring with a green mark where renewable generation
+stands, and in the middle the renewable share of generation, the largest source, renewable and fossil
+gigawatts and export or import. Germany's outline glows brighter the greener the power. Turning the knob
+changes to the page with every source and back. Generation is reported by the Bundesnetzagentur two
+to three hours late; frequency and load are live.
+
+**Strompreis** shows today's gross household price per kWh where the Orb stands, as it is on a dynamic
+tariff: the exchange price of every quarter hour plus that postcode's network fees, taxes, levies and VAT.
+The place and the price now sit above the day's curve with its minimum, average and maximum; around
+the edge the day is a 24-hour dial (midnight at the bottom, noon at the top), one bar per hour, longer
+and redder the dearer, the hours gone dimmed, the sun on the time now and a green arc over the cheapest
+three hours still to come. **Each detent of the knob moves one hour** through the day and shows that
+hour's price; left alone for five seconds it returns to now. The postcode is never typed and never
+shown: the Orb looks it up once from its location (rounded to about 100 m) at OpenStreetMap's
+Nominatim and asks again only when the location moves. Germany only.
+
+Both fetch only while they are open: Stromnetz at most every 5 minutes, Strompreis at most every
+15 minutes (the page moves "now" on by itself). Each has its switch under Settings → Apps and at
+`http://theorb.local`.
 
 ### 🎙 Podcast notice
 
@@ -582,6 +612,8 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 **planespotters.net**. Weather from **Open-Meteo**, rain radar from **RainViewer**, orbits from
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
-**CoreScope Mesh Rheinland**. Map data **© OpenStreetMap contributors**, ODbL, credited on the Orb's
+**CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation
+and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0),
+Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, credited on the Orb's
 Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.

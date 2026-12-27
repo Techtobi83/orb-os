@@ -621,8 +621,34 @@ const char *s_rootDir = "/roads";
 bool root_ok(const char *slug, bool *isRoads) {
     if (!strcmp(slug, "roads")) { *isRoads = true; s_rootDir = "/roads"; return true; }
     if (!strcmp(slug, "earth")) { *isRoads = true; s_rootDir = "/earth"; return true; }
+    if (!strcmp(slug, "shot"))  { *isRoads = true; s_rootDir = "/shot";  return true; }   // cmd_shot's picture
     *isRoads = false;
     return slug_ok(slug);
+}
+
+// What the glass shows, as a picture (2.48.0, for the README's screenshots): the active screen
+// rendered by LVGL into PSRAM and written to /shot/screen.raw on the card, 466 x 466 RGB565,
+// little-endian, no header. "get-begin shot screen.raw" then reads it back like any file.
+// Runs on the LVGL thread (poll() is called from loop()), so the screen cannot change under it.
+void cmd_shot() {
+    if (!sdcard::mounted()) { reply_error("no SD card"); return; }
+    lv_obj_t *scr = lv_scr_act();
+    const uint32_t need = lv_snapshot_buf_size_needed(scr, LV_IMG_CF_TRUE_COLOR);
+    void *buf = heap_caps_malloc(need, MALLOC_CAP_SPIRAM);
+    if (!buf) { reply_error("no PSRAM"); return; }
+    lv_img_dsc_t dsc;
+    if (lv_snapshot_take_to_buf(scr, LV_IMG_CF_TRUE_COLOR, &dsc, buf, need) != LV_RES_OK) {
+        heap_caps_free(buf); reply_error("snapshot failed"); return;
+    }
+    SD.mkdir("/shot");
+    File f = SD.open("/shot/screen.raw", FILE_WRITE);
+    const size_t wrote = f ? f.write((const uint8_t *)buf, dsc.data_size) : 0;
+    if (f) f.close();
+    heap_caps_free(buf);
+    if (wrote != dsc.data_size) { reply_error("write failed"); return; }
+    out_reset();
+    out_fmt("{\"ok\":true,\"w\":%d,\"h\":%d,\"size\":%lu}", (int)dsc.header.w, (int)dsc.header.h, (unsigned long)wrote);
+    out_send();
 }
 
 // Remove an installed theme from the card.
@@ -940,6 +966,7 @@ void dispatch(char *line) {
     else if (!strcmp(line, "poll"))      cmd_poll(arg);
     else if (!strcmp(line, "layer"))     cmd_layer(arg);
     else if (!strcmp(line, "mem"))       cmd_mem();
+    else if (!strcmp(line, "shot"))      cmd_shot();
     else if (!strcmp(line, "locreset"))  cmd_locreset();
     else if (!strcmp(line, "setloc"))    cmd_setloc(arg);
     else if (!strcmp(line, "wifisaved")) cmd_wifisaved();

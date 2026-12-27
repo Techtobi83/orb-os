@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION "2.47.3"   // shown on the web config page + Stats screen
+#define FW_VERSION          "2.48.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -94,6 +94,26 @@
 #define MESH_RETRY_MS     (30 * 60000UL)   // first wait after a failure; doubles up to 4 h
 #define MESH_MAX_REQ_PER_DAY 5             // hard limit in any 24 h, kept across restarts (owner, 2026-12-06)
 #define MESH_RANGE_KM     40             // map radius at the rim
+
+// The Strom app (2.48.0, strom_view.cpp): Germany's grid at a glance. Frequency, load and
+// trade from stromnetz-live.de's open API (free, no key; it asks Home Assistant users for one
+// call a minute), the public net generation by source from Fraunhofer ISE's Energy-Charts
+// (CC BY 4.0). Two small HTTPS requests at most every 5 minutes (the owner's limit), and only
+// while the page is open.
+#define STROM_HA_URL      "https://stromnetz-live.de/api/ha"
+#define STROM_EC_URL      "https://api.energy-charts.info/public_power"
+#define STROM_REFRESH_MS  (5 * 60000UL)    // never more often than this, failures included
+#define STROM_STALE_MS    (60 * 60000UL)   // after this without an answer the figures go grey
+// The Strompreis page (2.48.0): fees and taxes for the postcode from stromnetz-live, the exchange
+// price of every quarter hour from Energy-Charts (CC BY 4.0), the postcode itself looked up once
+// from the location at OpenStreetMap's Nominatim (at most one request a second, an honest
+// User-Agent; this asks once per location, with the coordinates rounded to about 100 m).
+#define PREIS_PLZ_URL     "https://stromnetz-live.de/api/plz-steckbrief"
+#define PREIS_EC_URL      "https://api.energy-charts.info/price?bzn=DE-LU"
+#define PREIS_GEO_URL     "https://nominatim.openstreetmap.org/reverse"
+#define PREIS_REFRESH_MS  (15 * 60000UL)   // prices change by the quarter hour; the page moves "now" itself
+#define PREIS_RETRY_MS    (60000UL)        // a new day, or a moved Orb: ask again sooner than that
+#define PREIS_SCRUB_MS    (5000UL)         // the knob's chosen hour returns to now after this
 
 // The update check (update_check.h): this repository's latest GitHub release, once a day.
 // Installing happens in a browser at ORB_UPDATE_PAGE, over USB; the Orb only says so.

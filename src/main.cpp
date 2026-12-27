@@ -40,6 +40,8 @@
 #include "podcast.h"       // a new episode of the chosen podcast, on the glass until answered
 #include "radio.h"         // internet radio (2.47.0): stations from theorb.local/radio
 #include "radio_view.h"
+#include "strom_view.h"     // "Stromnetz" (2.48.0): Germany's grid, frequency, load and generation
+#include "preis_view.h"     // "Strompreis" (2.48.0): today's household power price where the Orb stands
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
 #include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
 #include "theme_audio.h"   // sounds a theme brings with it: wind.pcm, chime.pcm
@@ -672,6 +674,11 @@ static void adsb_task(void*) {
             // The podcast notice's feed: the newest episode only, every 4 hours.
             if (podcast::fetchWanted()) { net_stage("podcast"); podcast::fetch(); }
 #endif
+            // The Strom page's figures: two small HTTPS requests, at most every 5 minutes, only while it is open.
+            if (stromview::fetchWanted()) { net_stage("strom"); stromview::fetch(); }
+            // The Strompreis page: the postcode once per location, then two small HTTPS requests at
+            // most every 15 minutes, only while it is open.
+            if (preisview::fetchWanted()) { net_stage("preis"); preisview::fetch(g_settings.homeLat, g_settings.homeLon, g_locationSet); }
             // Is there a newer firmware: one small HTTPS request a day, or at once when asked.
             if (update_check::fetchWanted()) { net_stage("update"); update_check::fetch(); }
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
@@ -1312,6 +1319,8 @@ static const AppSwitch APP_SW[] = {
     { app_shell::APP_LIVECAM,  "lsShow",   false },
 #endif
     { app_shell::APP_RADIO,    "radShow",  true  },
+    { app_shell::APP_STROM,    "strShow",  true  },
+    { app_shell::APP_PREIS,    "prShow",   true  },
 };
 constexpr int APP_SW_N = sizeof(APP_SW) / sizeof(APP_SW[0]);
 static bool g_appOn[APP_SW_N];
@@ -1367,6 +1376,8 @@ bool host_app_set_on(int slot, bool on) {
 #if MESH_ENABLED
     if (slot == app_shell::APP_MESH) meshview::setShown(on);
 #endif
+    if (slot == app_shell::APP_STROM) stromview::setShown(on);
+    if (slot == app_shell::APP_PREIS) preisview::setShown(on);
     app_shell::setOff(slot, !on);
     diag::log("app %s %s", app_shell::nameAt(slot), on ? "on" : "off");
     return true;
@@ -2979,6 +2990,46 @@ static void handleAppPage() {
              "The Orb fetches the orbits from CelesTrak once a day, only while the app is on.";
     }
 #endif
+    else if (slot == app_shell::APP_STROM) {
+        dt = "Deutschlands Stromnetz: oben die Netzfrequenz, unten die Netzlast mit einem gr&uuml;nen Strich, wo die erneuerbare "
+             "Erzeugung steht, in der Mitte der Strommix (erneuerbar gegen fossil, der gr&ouml;&szlig;te Erzeuger, Export oder Import). "
+             "Den Knopf drehen wechselt zur Seite mit allen Erzeugern und zur&uuml;ck. Der Orb holt die Daten h&ouml;chstens alle "
+             "5 Minuten und nur, solange die App offen ist; die Erzeugung meldet die Bundesnetzagentur mit 2 bis 3 Stunden Verzug.</p><p>"
+             "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Frequenz, Last, Handel) und "
+             "<a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (Erzeugung, CC BY 4.0). "
+             "Umriss: Natural Earth.";
+        en = "Germany's power grid: the grid frequency above, the grid load below with a green mark where renewable generation "
+             "stands, the power mix in the middle (renewable against fossil, the largest source, export or import). "
+             "Turning the knob changes to the page with every source and back. The Orb fetches at most every 5 minutes and only "
+             "while the app is open; generation is reported by the Bundesnetzagentur 2 to 3 hours late.</p><p>"
+             "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (frequency, load, trade) and Fraunhofer ISE's "
+             "<a href='https://www.energy-charts.info'>Energy-Charts</a> (generation, CC BY 4.0). Outline: Natural Earth.";
+    }
+    else if (slot == app_shell::APP_PREIS) {
+        dt = "Der heutige Strompreis f&uuml;r Haushalte am Standort des Orbs, wie er mit einem dynamischen Tarif gilt: "
+             "B&ouml;rsenpreis plus Netzentgelt, Steuern, Umlagen und Mehrwertsteuer. Oben der Ort und der Preis jetzt, darunter "
+             "der Verlauf des Tages mit dem Tagesschnitt; au&szlig;en die 24 Stunden als Balken, je teurer, desto l&auml;nger und "
+             "r&ouml;ter, die Sonne steht auf der Uhrzeit, der gr&uuml;ne Bogen &uuml;ber den g&uuml;nstigsten drei Stunden, die "
+             "noch kommen. Wer einen festen Tarif hat, zahlt den ganzen Tag dasselbe; f&uuml;r ihn zeigt die App, wann Strom "
+             "gerade billig und meist auch gr&uuml;n ist. Nur f&uuml;r Deutschland.</p><p>"
+             "Die Postleitzahl ermittelt der Orb einmal aus seinem Standort (auf etwa 100 m gerundet) und fragt erst wieder, "
+             "wenn der Standort wechselt. Die Preise holt er h&ouml;chstens alle 15 Minuten und nur, solange die App offen ist.</p><p>"
+             "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Netzentgelt, Steuern und Umlagen nach "
+             "Postleitzahl), <a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (B&ouml;rsenpreis, "
+             "Bundesnetzagentur / SMARD.de, CC BY 4.0), Postleitzahl: &copy; <a href='https://www.openstreetmap.org/copyright'>"
+             "OpenStreetMap</a>-Mitwirkende (Nominatim).";
+        en = "Today's household power price where the Orb stands, as it is on a dynamic tariff: the exchange price plus "
+             "network fees, taxes, levies and VAT. The place and the price now above, the day's course below with the day's "
+             "average; around the edge the 24 hours as bars, longer and redder the dearer, the sun on the time now, the green "
+             "arc over the cheapest three hours still to come. On a fixed tariff the price is the same all day; there the app "
+             "shows when power is cheap and usually green. Germany only.</p><p>"
+             "The Orb looks up the postcode once from its location (rounded to about 100 m) and asks again only when the "
+             "location changes. Prices are fetched at most every 15 minutes and only while the app is open.</p><p>"
+             "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (network fees, taxes and levies by postcode), "
+             "Fraunhofer ISE's <a href='https://www.energy-charts.info'>Energy-Charts</a> (exchange price, Bundesnetzagentur / "
+             "SMARD.de, CC BY 4.0), postcode: &copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> "
+             "contributors (Nominatim).";
+    }
     h += de ? dt : en;
     h += "</p></body></html>";
     g_web.send(200, "text/html", h);
@@ -4736,6 +4787,12 @@ void setup() {
     psram_mark("after radioview");
     app_shell::add(radioview::screen(), "Radio", radioview::onPress, radioview::onTurn, false,
                    radioview::onEnter, radioview::onExit, false);   // push plays/stops; turn: station, or volume while playing
+    stromview::init();
+    app_shell::add(stromview::screen(), "Stromnetz", nullptr, stromview::onTurn, false,
+                   stromview::onEnter, stromview::onExit, false);   // turn: the other page
+    preisview::init();
+    app_shell::add(preisview::screen(), "Strompreis", nullptr, preisview::onTurn, false,
+                   preisview::onEnter, preisview::onExit, false);   // turn: an hour of today, back to now by itself
     {
         OrbLvPsramScope psram;   // 48 KB of internal RAM otherwise, for a page rarely open (lv_psram_alloc.h)
         settingsview::init();
