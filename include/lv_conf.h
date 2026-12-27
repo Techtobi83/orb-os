@@ -120,15 +120,17 @@
 #define LV_FONT_MONTSERRAT_26 1
 #define LV_FONT_MONTSERRAT_28 1
 #define LV_FONT_MONTSERRAT_32 1
-#define LV_FONT_MONTSERRAT_36 1
-#define LV_FONT_MONTSERRAT_40 1
-#define LV_FONT_MONTSERRAT_44 1
+/* 36, 40 and 44 went in 2.48.0 to make room for the Strom app and what comes after it (about
+   200 KB): font_ladder.h hands a design that asks for them 32 instead. */
+#define LV_FONT_MONTSERRAT_36 0
+#define LV_FONT_MONTSERRAT_40 0
+#define LV_FONT_MONTSERRAT_44 0
 #define LV_FONT_MONTSERRAT_48 1   /* big clock face (app shell), and the top of the ladder */
 /* German umlauts for the built-in Montserrat sizes: font_de_NN carries the umlauts, sharp s
  * and degree sign and falls back to lv_font_montserrat_NN for everything else (src/font_de_*.c,
  * tools/gen_lv_font.py). Every screen uses font_de_NN where it used the Montserrat, so German
  * text never draws holes; declared here so no file has to remember to declare them. */
-#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(font_de_12) LV_FONT_DECLARE(font_de_14) LV_FONT_DECLARE(font_de_16) LV_FONT_DECLARE(font_de_18) LV_FONT_DECLARE(font_de_20) LV_FONT_DECLARE(font_de_22) LV_FONT_DECLARE(font_de_24) LV_FONT_DECLARE(font_de_26) LV_FONT_DECLARE(font_de_28) LV_FONT_DECLARE(font_de_32) LV_FONT_DECLARE(font_de_36) LV_FONT_DECLARE(font_de_40) LV_FONT_DECLARE(font_de_44) LV_FONT_DECLARE(font_de_48)
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(font_de_12) LV_FONT_DECLARE(font_de_14) LV_FONT_DECLARE(font_de_16) LV_FONT_DECLARE(font_de_18) LV_FONT_DECLARE(font_de_20) LV_FONT_DECLARE(font_de_22) LV_FONT_DECLARE(font_de_24) LV_FONT_DECLARE(font_de_26) LV_FONT_DECLARE(font_de_28) LV_FONT_DECLARE(font_de_32) LV_FONT_DECLARE(font_de_48)
 #define LV_FONT_DEFAULT &font_de_14
 
 /*==================

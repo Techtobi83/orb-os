@@ -1428,7 +1428,7 @@ namespace {
             // never showing the whole set and fewer visible at once costs nothing. Somebody
             // is picking one character at a time, so the one they are on is the only one
             // that has to be truly readable, and it was the same size as its neighbours.
-            lv_obj_set_style_text_font(s_wkStrip[k], hot ? &font_de_44 : &font_de_22, 0);
+            lv_obj_set_style_text_font(s_wkStrip[k], hot ? &font_de_48 : &font_de_22, 0);   // 44 left the binary in 2.48.0
         }
         // Position from MEASURED widths, not a fixed pitch.
         //
@@ -1447,7 +1447,7 @@ namespace {
             for (int k = 0; k < 7; ++k) {
                 lv_point_t sz;
                 lv_txt_get_size(&sz, lv_label_get_text(s_wkStrip[k]),
-                                (k == 3) ? &font_de_44 : &font_de_22,
+                                (k == 3) ? &font_de_48 : &font_de_22,
                                 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
                 w[k] = sz.x;
             }
@@ -2304,7 +2304,7 @@ void settingsview::init() {
     lv_obj_t *fpSsid = lv_label_create(s_fbPhonePage);
     lv_label_set_text(fpSsid, "The Orb Setup");
     lv_obj_set_style_text_color(fpSsid, lv_color_white(), 0);
-    lv_obj_set_style_text_font(fpSsid, &font_de_36, 0);
+    lv_obj_set_style_text_font(fpSsid, &font_de_32, 0);   // 36 left the binary in 2.48.0
     lv_obj_align(fpSsid, LV_ALIGN_CENTER, 0, -36);
     lv_obj_t *fpL1 = lv_label_create(s_fbPhonePage);
     lv_label_set_text(fpL1, tr("A page opens by itself.", "Eine Seite öffnet sich von selbst."));

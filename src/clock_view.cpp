@@ -1,6 +1,5 @@
 // Clock app for the shell. Three faces, cycled by pushing the knob:
-//   IMPERIAL — blue Imperial Signal dial, silver dauphine hands, center seconds, date.
-//   AVIATOR  — cream WWII aviator dial, dark hands, small seconds in the 6-o'clock sub-dial.
+//   OFFICE   — the plain face every Orb without a theme falls back to (Aviator left in 2.48.0).
 //   DIGITAL  — big hand-drawn 24-hour readout (seven-segment style) + the date.
 //
 // Time comes from the system clock (RTC-seeded, NTP-synced; see main.cpp). TZ is
@@ -58,12 +57,6 @@ static void time_for_face(struct tm *ti) {
     ti->tm_hour = 0; ti->tm_min = 0;   // tm_sec keeps running from the system clock
     s_noTime = true;
 }
-#include "dial_img.h"      // DIAL_IMG  — Imperial Signal (blue)
-#include "dial_avi.h"      // DIAL_AVI  — Aviator (cream), AVI_SUB_X/Y sub-dial centre
-#include "hand_hour_img.h" // HAND_HOUR_IMG — owner's real hour hand (trefoil tip), rotated at runtime
-#include "hand_min_img.h"  // HAND_MIN_IMG  — owner's real minute hand (lance tip), rotated at runtime
-#include "hand_hour_shadow_img.h" // HAND_HOUR_SHADOW_IMG — pre-blurred black silhouette of the hour hand
-#include "hand_min_shadow_img.h"  // HAND_MIN_SHADOW_IMG  — pre-blurred black silhouette of the minute hand
 #include "custom_clock.h"   // CUSTOM_CLOCK — text banners + fallback bg for the pushed design
 #include "custom_hands.h"   // CUSTOM_HAS_* / CUSTOM_*_PIVOT_* / CUSTOM_*_BLEND / CUSTOM_HAND_ORDER
 #include "custom_text.h"    // CUSTOM_HAS_TEXT* (compile-time show/hide gate) / CUSTOM_TEXT*_FONT (compiled glyphs, not per-theme — see theme_style.h)
@@ -79,11 +72,7 @@ static const lv_color_t COL_HAND      = LV_COLOR_MAKE(0xE4, 0xE9, 0xF0);  // imp
 static const lv_color_t COL_HAND_EDGE = LV_COLOR_MAKE(0x0A, 0x16, 0x28);  // imperial hand outline
 static const lv_color_t COL_DATE      = LV_COLOR_MAKE(0xF2, 0xF5, 0xF9);
 static const lv_color_t COL_LUME      = LV_COLOR_MAKE(0xDA, 0xCF, 0xA6);  // aged cream lume fill
-static const lv_color_t COL_LUME_EDGE = LV_COLOR_MAKE(0x38, 0x2E, 0x18);  // dark sepia outline
 static const lv_color_t COL_BRASS     = LV_COLOR_MAKE(0x9C, 0x7B, 0x44);  // brass centre boss
-static const lv_color_t COL_GOLD      = LV_COLOR_MAKE(0xCB, 0xA5, 0x54);  // polished gold Breguet hands
-static const lv_color_t COL_RED       = LV_COLOR_MAKE(0xB2, 0x3A, 0x2C);  // red seconds hand
-static const lv_color_t COL_DATE_DARK = LV_COLOR_MAKE(0x2A, 0x24, 0x18);  // date text on cream
 static const lv_color_t COL_DIGIT     = LV_COLOR_MAKE(0xE8, 0xEC, 0xF1);
 static const lv_color_t COL_BLACK     = LV_COLOR_MAKE(0x00, 0x00, 0x00);
 // DIGITAL face: cool cyan-white lit segments over faint "ghost" off-segments, like a real
@@ -97,11 +86,6 @@ static constexpr float CX = SCREEN_CX;   // 233 (main dial centre)
 static constexpr float CY = SCREEN_CY;   // 233
 static constexpr float DEG2RAD = 3.14159265358979f / 180.0f;
 
-static constexpr int DATE_WIN_X = 233;   // Imperial date-window centre
-static constexpr int DATE_WIN_Y = 328;
-static constexpr float AVI_DATE_R    = 184.0f;  // date banner arc radius from the centre
-static constexpr float AVI_DATE_MID  = 180.0f;  // centred at 6 o'clock
-static constexpr float AVI_DATE_STEP = 4.0f;    // degrees between characters
 
 // FACE_OFFICE is a light-background
 // face and the other three are all dark dial/bitmap art, so mixing it in would look broken
@@ -110,22 +94,12 @@ static constexpr float AVI_DATE_STEP = 4.0f;    // degrees between characters
 // FACE_CUSTOM is a design pushed from Launch Kit (see custom_clock.h). Like Office it's
 // outside the knob push-cycle: when CUSTOM_CLOCK.active it's forced and shown on its own,
 // so the sim always displays exactly the design that was pushed.
-enum Face { FACE_AVIATOR, FACE_IMPERIAL, FACE_DIGITAL, FACE_OFFICE, FACE_CUSTOM, FACE_COUNT };
+enum Face { FACE_DIGITAL, FACE_OFFICE, FACE_CUSTOM, FACE_COUNT };
 
-static Face        s_face   = FACE_AVIATOR;   // WWII aviator is the default face
+static Face        s_face   = FACE_OFFICE;    // the fallback when no theme supplies a dial (Aviator went in 2.48.0)
 static lv_obj_t   *s_screen = nullptr;
 static lv_obj_t   *s_canvas = nullptr;
 static lv_color_t *s_buf    = nullptr;
-static lv_obj_t   *s_hourImg = nullptr;   // AVIATOR: rotated gold Breguet hands (HAND_IMG sprite)
-static lv_obj_t   *s_minImg  = nullptr;
-static lv_obj_t   *s_hourShadow = nullptr;   // soft drop shadow of each hand, offset toward 7 o'clock
-static lv_obj_t   *s_minShadow  = nullptr;   // (fixed light direction, so it doesn't rotate with the hand)
-
-// Shadow offset: a fixed screen-space translation (not rotated with the hand), simulating
-// a light source raising the hand slightly off the dial. Points toward the 7-o'clock mark
-// (210 deg clockwise from 12): dx = sin(210deg), dy = -cos(210deg).
-static constexpr float HAND_SHADOW_DX = -4.0f;
-static constexpr float HAND_SHADOW_DY =  7.0f;
 
 // ---- drawing helpers --------------------------------------------------------
 static inline lv_point_t P(float x, float y) {
@@ -182,121 +156,12 @@ static void draw_round_rect(float x, float y, float w, float h, float radius, lv
                         (lv_coord_t)lroundf(w), (lv_coord_t)lroundf(h), &d);
 }
 
-// A thin needle (line) pivoting at (pxc,pyc), for the sub-seconds hand.
-static void draw_needle_at(float pxc, float pyc, float angDeg, float len, float tail,
-                           float width, lv_color_t col, lv_opa_t opa = LV_OPA_COVER) {
-    const float a  = angDeg * DEG2RAD;
-    const float dx = sinf(a), dy = -cosf(a);
-    lv_point_t sp[2] = { P(pxc - tail*dx, pyc - tail*dy), P(pxc + len*dx, pyc + len*dy) };
-    lv_draw_line_dsc_t ld;
-    lv_draw_line_dsc_init(&ld);
-    ld.color = col;
-    ld.opa   = opa;
-    ld.width = (lv_coord_t)lroundf(width);
-    ld.round_start = 1;
-    ld.round_end   = 1;
-    lv_canvas_draw_line(s_canvas, sp, 2, &ld);
-}
+// The IMPERIAL face (blue Imperial Signal dial, 434 KB of flash) went in 2.48.0: nothing had
+// chosen it since the fork began (s_face was only ever Aviator, Office or Custom).
 
-// ---- IMPERIAL face ----------------------------------------------------------
-static void draw_imperial(const struct tm *ti) {
-    memcpy(s_buf, DIAL_IMG, sizeof(DIAL_IMG));
-
-    if (!s_noTime) {
-        char ds[4];
-        snprintf(ds, sizeof(ds), "%d", ti->tm_mday);
-        lv_draw_label_dsc_t ld;
-        lv_draw_label_dsc_init(&ld);
-        ld.color = COL_DATE;
-        ld.font  = &font_de_20;
-        ld.align = LV_TEXT_ALIGN_CENTER;
-        lv_canvas_draw_text(s_canvas, DATE_WIN_X - 24, DATE_WIN_Y - 12, 48, &ld, ds);
-    }
-
-    const float sec  = ti->tm_sec;
-    const float mins = ti->tm_min + sec / 60.0f;
-    const float hrs  = (ti->tm_hour % 12) + mins / 60.0f;
-
-    draw_hand_edged(CX, CY, hrs  * 30.0f, 116, 20, 7.0f, COL_HAND, COL_HAND_EDGE);
-    draw_hand_edged(CX, CY, mins * 6.0f,  190, 26, 5.5f, COL_HAND, COL_HAND_EDGE);
-
-    draw_needle_at(CX, CY, sec * 6.0f, 196, 48, 4, COL_HAND_EDGE);
-    draw_needle_at(CX, CY, sec * 6.0f, 196, 48, 2, COL_HAND);
-    draw_disc(CX, CY, 8, COL_HAND);
-    draw_disc(CX, CY, 3, COL_BLACK);
-}
-
-// Draw text curved along an arc centred at (cx,cy), radius R, centred on midDeg
-// (clock angle: 0 = 12 o'clock, 180 = 6). Characters stay upright along the curve.
-static void draw_arc_text(float cx, float cy, float R, float midDeg, float stepDeg,
-                          const char *txt, const lv_font_t *font, lv_color_t col) {
-    const int n = (int)strlen(txt);
-    lv_draw_label_dsc_t ld;
-    lv_draw_label_dsc_init(&ld);
-    ld.color = col;
-    ld.font  = font;
-    ld.align = LV_TEXT_ALIGN_CENTER;
-    const float halfH = lv_font_get_line_height(font) * 0.5f;
-    for (int i = 0; i < n; ++i) {
-        const float a = (midDeg + ((n - 1) * 0.5f - i) * stepDeg) * DEG2RAD;
-        const float x = cx + R * sinf(a);
-        const float y = cy - R * cosf(a);
-        char c[2] = { txt[i], 0 };
-        lv_canvas_draw_text(s_canvas, (lv_coord_t)lroundf(x - 12), (lv_coord_t)lroundf(y - halfH), 24, &ld, c);
-    }
-}
-
-// ---- AVIATOR face -----------------------------------------------------------
-static void draw_aviator(const struct tm *ti) {
-    memcpy(s_buf, DIAL_AVI, sizeof(DIAL_AVI));
-
-    // date curved along the banner at the bottom ("Mon 27th")
-    if (!s_noTime) {
-        int day = ti->tm_mday;
-        const char *suf = "th";
-        if (day < 11 || day > 13) {
-            switch (day % 10) { case 1: suf = "st"; break; case 2: suf = "nd"; break; case 3: suf = "rd"; break; }
-        }
-        char wd[8]; strftime(wd, sizeof(wd), "%a", ti);
-        char ds[16]; snprintf(ds, sizeof(ds), "%s %d%s", wd, day, suf);
-        draw_arc_text(CX, CY, AVI_DATE_R, AVI_DATE_MID, AVI_DATE_STEP, ds, &font_de_18, COL_DATE_DARK);
-    }
-
-    const float sec  = ti->tm_sec;
-    const float mins = ti->tm_min + sec / 60.0f;
-    const float hrs  = (ti->tm_hour % 12) + mins / 60.0f;
-
-    // red small seconds in the sub-dial — drawn first so the hour/minute hands sit on top
-    draw_needle_at(AVI_SUB_X, AVI_SUB_Y, sec * 6.0f, 44, 10, 2, COL_RED);
-    draw_disc(AVI_SUB_X, AVI_SUB_Y, 3, COL_RED);
-
-    // centre boss on the canvas, under the hand sprites — it shows through the ring holes
-    // as the centre pin
-    draw_disc(CX, CY, 9, COL_LUME_EDGE);
-    draw_disc(CX, CY, 5, COL_GOLD);
-
-    // gold Breguet hour + minute hands: the owner's real hands (two distinct cropped
-    // shapes — trefoil-tip hour, lance-tip minute — not one shape scaled), each rotated
-    // around its own pivot ring. LVGL angle is 0.1-degree units, clockwise, 0 = tip up.
-    if (s_hourImg && s_minImg) {
-        const int16_t hourAngle = (int16_t)lroundf(hrs  * 300.0f);   // 30 deg/hr * 10
-        const int16_t minAngle  = (int16_t)lroundf(mins * 60.0f);    // 6 deg/min * 10
-        lv_obj_clear_flag(s_hourImg, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(s_minImg,  LV_OBJ_FLAG_HIDDEN);
-        lv_img_set_angle(s_hourImg, hourAngle);
-        lv_img_set_angle(s_minImg,  minAngle);
-        if (s_hourShadow && s_minShadow) {
-            lv_obj_clear_flag(s_hourShadow, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(s_minShadow,  LV_OBJ_FLAG_HIDDEN);
-            lv_img_set_angle(s_hourShadow, hourAngle);   // same rotation as the hand, fixed offset
-            lv_img_set_angle(s_minShadow,  minAngle);    // does the rest — see HAND_SHADOW_DX/DY
-            lv_obj_move_foreground(s_hourShadow);
-            lv_obj_move_foreground(s_minShadow);
-        }
-        lv_obj_move_foreground(s_hourImg);
-        lv_obj_move_foreground(s_minImg);
-    }
-}
+// The AVIATOR face (cream WWII dial, its gold Breguet hands and their shadows, about 0.5 MB
+// of flash) went in 2.48.0 as well. A theme brings its own dial; an Orb without one shows
+// the Office face in the dark app palette.
 
 // ---- DIGITAL face (seven-segment) -------------------------------------------
 // segment bits: a=0x01 b=0x02 c=0x04 d=0x08 e=0x10 f=0x20 g=0x40
@@ -1829,8 +1694,6 @@ static void sweep_pad_for_shadow() {
 static void redraw(const struct tm *ti) {
     if (!s_canvas || !s_buf) return;
     switch (s_face) {
-        case FACE_IMPERIAL: draw_imperial(ti); break;
-        case FACE_AVIATOR:  draw_aviator(ti);  break;
         case FACE_OFFICE:   draw_office(ti);   break;
         case FACE_CUSTOM:   draw_custom(ti);   break;
         default:            draw_digital(ti);  break;
@@ -2033,13 +1896,6 @@ static void apply_face() {
     // glass now. A heavy dial must not leave a light one running at its pace.
     s_sweepMs = 45.0f; s_tickPeriod = 0;
     retime();
-    // Hand sprites belong to the aviator face only; draw_aviator() re-shows them.
-    if (s_face != FACE_AVIATOR) {
-        if (s_hourImg)    lv_obj_add_flag(s_hourImg,    LV_OBJ_FLAG_HIDDEN);
-        if (s_minImg)     lv_obj_add_flag(s_minImg,     LV_OBJ_FLAG_HIDDEN);
-        if (s_hourShadow) lv_obj_add_flag(s_hourShadow, LV_OBJ_FLAG_HIDDEN);
-        if (s_minShadow)  lv_obj_add_flag(s_minShadow,  LV_OBJ_FLAG_HIDDEN);
-    }
     struct tm ti;
     time_for_face(&ti);
     redraw(&ti);
@@ -2104,49 +1960,6 @@ void clockview::init() {
     // and onExit() gives it back. This is the boot app, so it is taken moments later
     // regardless, and the difference is that it is released the moment you leave.
     (void)office;
-
-    // Drop shadows: pre-blurred black silhouettes of the hand sprites (see
-    // hand_hour_shadow_img.h / hand_min_shadow_img.h — soft gaussian-blurred alpha edges,
-    // baked offline so there's no runtime blur cost), offset by a fixed screen-space vector
-    // (HAND_SHADOW_DX/DY) instead of rotating with the hand — a real hand raised slightly
-    // off the dial under one fixed light casts its shadow in the same direction no matter
-    // what time it's showing. Created (and thus z-ordered) before the real hand sprites so
-    // they always render underneath.
-    s_hourShadow = lv_img_create(s_screen);
-    lv_img_set_src(s_hourShadow, &HAND_HOUR_SHADOW_IMG);
-    lv_img_set_pivot(s_hourShadow, HAND_HOUR_SHADOW_IMG_PIVOT_X, HAND_HOUR_SHADOW_IMG_PIVOT_Y);
-    lv_img_set_antialias(s_hourShadow, true);
-    lv_obj_set_pos(s_hourShadow, (lv_coord_t)lroundf(CX + HAND_SHADOW_DX) - HAND_HOUR_SHADOW_IMG_PIVOT_X,
-                                 (lv_coord_t)lroundf(CY + HAND_SHADOW_DY) - HAND_HOUR_SHADOW_IMG_PIVOT_Y);
-    lv_obj_add_flag(s_hourShadow, LV_OBJ_FLAG_HIDDEN);
-
-    s_minShadow = lv_img_create(s_screen);
-    lv_img_set_src(s_minShadow, &HAND_MIN_SHADOW_IMG);
-    lv_img_set_pivot(s_minShadow, HAND_MIN_SHADOW_IMG_PIVOT_X, HAND_MIN_SHADOW_IMG_PIVOT_Y);
-    lv_img_set_antialias(s_minShadow, true);
-    lv_obj_set_pos(s_minShadow, (lv_coord_t)lroundf(CX + HAND_SHADOW_DX) - HAND_MIN_SHADOW_IMG_PIVOT_X,
-                                (lv_coord_t)lroundf(CY + HAND_SHADOW_DY) - HAND_MIN_SHADOW_IMG_PIVOT_Y);
-    lv_obj_add_flag(s_minShadow, LV_OBJ_FLAG_HIDDEN);
-
-    // Aviator hand sprites (rotated each tick). Placed so each sprite's own pivot ring
-    // sits at the dial centre: object top-left = centre - that sprite's pivot. Two
-    // distinct assets (see hand_hour_img.h / hand_min_img.h), not one shape resized.
-    // Antialias on for a smooth rotated edge.
-    s_hourImg = lv_img_create(s_screen);
-    lv_img_set_src(s_hourImg, &HAND_HOUR_IMG);
-    lv_img_set_pivot(s_hourImg, HAND_HOUR_IMG_PIVOT_X, HAND_HOUR_IMG_PIVOT_Y);
-    lv_img_set_antialias(s_hourImg, true);
-    lv_obj_set_pos(s_hourImg, (lv_coord_t)lroundf(CX) - HAND_HOUR_IMG_PIVOT_X,
-                              (lv_coord_t)lroundf(CY) - HAND_HOUR_IMG_PIVOT_Y);
-    lv_obj_add_flag(s_hourImg, LV_OBJ_FLAG_HIDDEN);
-
-    s_minImg = lv_img_create(s_screen);
-    lv_img_set_src(s_minImg, &HAND_MIN_IMG);
-    lv_img_set_pivot(s_minImg, HAND_MIN_IMG_PIVOT_X, HAND_MIN_IMG_PIVOT_Y);
-    lv_img_set_antialias(s_minImg, true);
-    lv_obj_set_pos(s_minImg, (lv_coord_t)lroundf(CX) - HAND_MIN_IMG_PIVOT_X,
-                             (lv_coord_t)lroundf(CY) - HAND_MIN_IMG_PIVOT_Y);
-    lv_obj_add_flag(s_minImg, LV_OBJ_FLAG_HIDDEN);
 
     // OFFICE minute hand + rim glow sprite is pre-decoded here (once) so the first Office
     // redraw doesn't pay the PNG-decode cost — see draw_office_minute_sprite().

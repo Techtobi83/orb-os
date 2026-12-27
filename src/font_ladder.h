@@ -27,9 +27,10 @@ inline const lv_font_t *font_ladder(int size) {
         case 26: return &font_de_26;
         case 28: return &font_de_28;
         case 32: return &font_de_32;
-        case 36: return &font_de_36;
-        case 40: return &font_de_40;
-        case 44: return &font_de_44;
+        // 36, 40 and 44 left the binary in 2.48.0 to make room (about 200 KB of flash, the
+        // owner's call). A design that still asks for them gets 32, named here on purpose so
+        // that it is the next size down and not the 16 an unknown size falls back to.
+        case 36: case 40: case 44: return &font_de_32;
         case 48: return &font_de_48;
         default: return &font_de_16;
     }

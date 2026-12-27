@@ -86,7 +86,7 @@ const lv_font_t *size_font(int px) {
         case 24: return &font_de_24;
         case 28: return &font_de_28;
         case 32: return &font_de_32;
-        case 40: return &font_de_40;
+        case 40: return &font_de_32;   // 40 left the binary in 2.48.0 (font_ladder.h)
         case 48: return &font_de_48;
         default: return &font_de_16;
     }
