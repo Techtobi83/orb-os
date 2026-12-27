@@ -475,7 +475,9 @@ static void adsb_task(void*) {
             WiFi.setSleep(false);
             Serial.printf("[adsb] WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
             wifi_known_note_link();   // the one place a network is remembered; see there
-            diag::log("wifi up %s", WiFi.localIP().toString().c_str());
+            Serial.printf("[wifi] access point %s, channel %d, %d dBm\n",
+                          WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
+            diag::log("wifi up %s, signal %d dBm", WiFi.localIP().toString().c_str(), (int)WiFi.RSSI());
             configTzTime(g_tz.c_str(), "pool.ntp.org", "time.nist.gov");  // local time (web-configurable TZ)
             Serial.println("[web] config: http://" ORB_MDNS_ADDR "/  (or the IP above)");
             nextWeatherAt = millis() + 5000UL; // let the first ADS-B poll complete before weather TLS
@@ -2237,6 +2239,29 @@ int host_wifi_scan_result(char names[][33], int8_t *rssi, bool *isOpen, int maxN
         count++;
     }
     return count;
+}
+
+// THE STRONGEST ACCESS POINT, NOT THE FIRST (from Mark Gavin's fork, 2026-12-20). A house
+// with a mesh or a repeater has several access points sharing one network name. Left to its
+// defaults the driver stops at the first one that answers and stays there for as long as the
+// link holds. So it listens on every channel, which makes each join a little slower, and
+// takes the loudest. setScanMethod()/setSortMethod() cover every WiFi.begin(ssid, pass);
+// power-up and the driver's own reconnects go by the network in the driver's store, which
+// keeps its own copy of both settings, so that copy is corrected once. Same SSID and password
+// written back, so nothing the owner saved changes. Never moves an Orb that is connected.
+// After WiFi.mode(), before anything joins.
+static void wifi_join_strongest() {
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+    wifi_config_t cur = {};
+    if (esp_wifi_get_config(WIFI_IF_STA, &cur) != ESP_OK || !cur.sta.ssid[0]) return;
+    if (cur.sta.scan_method == WIFI_ALL_CHANNEL_SCAN &&
+        cur.sta.sort_method == WIFI_CONNECT_AP_BY_SIGNAL) return;
+    cur.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    cur.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cur);
+    Serial.printf("[wifi] the stored network now joins the strongest access point (%s)\n",
+                  esp_err_to_name(err));
 }
 
 // TRY a network without committing to it. The credentials are a candidate until the Orb has
@@ -4919,6 +4944,7 @@ void setup() {
             snprintf(storedSsid, sizeof(storedSsid), "%s", (const char *)cur.sta.ssid);
     }
     const bool haveStoredNetwork = storedSsid[0] != '\0';
+    wifi_join_strongest();
     Serial.printf("[wifi] stored network: %s\n", haveStoredNetwork ? storedSsid : "(none)");
     // NEVER OPEN THE PORTAL OVER A STORED NETWORK. When autoConnect fails it starts the
     // "The Orb Setup" access point, and WiFiManager turns the station side OFF to do it
