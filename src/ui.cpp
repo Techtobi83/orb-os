@@ -955,6 +955,10 @@ void ui_set_weather_forecast(bool forecast) {
 // main.cpp (weather_press_cycle()) drives radar zoom tiers + forecast instead. Left in
 // place rather than ripped out in case satellite cloud view comes back some other way.
 bool ui_weather_is_forecast(void) { return s_weatherMode == WEATHER_FORECAST; }
+bool ui_weather_radar_showing(void) {
+    return s_wxOpen && s_tv && s_weatherMode == WEATHER_RADAR && !s_wxUpdating &&
+           lv_obj_get_screen(s_tv) == lv_scr_act() && lv_tileview_get_tile_act(s_tv) == s_tileWeather;
+}
 
 void ui_set_wx_zoom(int tier) {
     s_wxZoom = (tier < 0 || tier > 1) ? 0 : tier;

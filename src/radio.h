@@ -28,6 +28,11 @@ namespace radio {
     bool playing();                        // asked to play: connecting, buffering or sounding
     bool busy();                           // the same, for the network task
 
+    bool sounding();                       // music is coming out right now, not merely asked for
+    // The last n samples of what plays: mono, about 11 kHz, before the volume. For the light on
+    // the Radio page; a copy, so nothing done with it can reach the sound. false = nothing yet.
+    bool tap(int16_t *out, int n);
+
     int  volume();                         // 0..100
     void setVolume(int pct);               // persisted a few seconds after the last change
 

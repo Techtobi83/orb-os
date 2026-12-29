@@ -327,7 +327,27 @@ const char *stream_url(const char *startUrl, uint32_t gen) {
 // ---- decode -------------------------------------------------------------------------------
 constexpr size_t IN_CAP = 16 * 1024;
 
+// The copy radio::tap() hands out: written here, read by the loop task. A reader may catch a few
+// samples of the next frame, which a picture never notices, so there is no lock.
+constexpr int TAP_N = 1024;                                    // a power of two
+int16_t *s_tap = nullptr;
+volatile uint32_t s_tapAt = 0;
+volatile bool s_sounding = false;
+
+void tap_in(const int16_t *pcm, int samples, int channels, int hz) {
+    if (!s_tap) return;
+    const int step = hz > 30000 ? 4 : 2;
+    uint32_t at = s_tapAt;
+    for (int i = 0; i + step <= samples; i += step) {
+        int32_t sum = 0;
+        for (int k = 0; k < step; ++k) sum += channels == 2 ? (pcm[(i + k) * 2] + pcm[(i + k) * 2 + 1]) / 2 : pcm[i + k];
+        s_tap[at++ & (TAP_N - 1)] = (int16_t)(sum / step);
+    }
+    s_tapAt = at;
+}
+
 void decode_task(void *) {
+    s_tap = (int16_t *)heap_caps_calloc(TAP_N, sizeof(int16_t), MALLOC_CAP_SPIRAM);
     uint8_t *in = (uint8_t *)heap_caps_malloc(IN_CAP, MALLOC_CAP_SPIRAM);
     int16_t *pcm = (int16_t *)heap_caps_malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(int16_t), MALLOC_CAP_SPIRAM);
     mp3dec_t *dec = (mp3dec_t *)heap_caps_malloc(sizeof(mp3dec_t), MALLOC_CAP_SPIRAM);
@@ -337,6 +357,7 @@ void decode_task(void *) {
     bool started = false, open = false;
     for (;;) {
         const uint32_t gen = s_gen;
+        s_sounding = open;
         if (!s_want) {
             if (open) { audio_stream_close(); open = false; }
             inLen = 0; started = false; myGen = gen;
@@ -385,6 +406,7 @@ void decode_task(void *) {
         if (samples <= 0) { if (info.frame_bytes == 0) delay(5); continue; }
         if (!audio_stream_open((uint32_t)info.hz)) { delay(100); continue; }   // cheap when the rate is unchanged
         if (!open) { open = true; set_status(tr("Playing", "Spielt")); }
+        tap_in(pcm, samples, info.channels, info.hz);
         if (!audio_stream_write(pcm, (size_t)samples, info.channels, s_vol)) {
             // The alarm took the speaker.
             audio_stream_close(); open = false;
@@ -532,6 +554,13 @@ void radio::stop() {
 bool radio::playing() { return s_want; }
 bool radio::busy()    { return s_want; }
 
+bool radio::sounding() { return s_sounding && s_want; }
+bool radio::tap(int16_t *out, int n) {
+    const uint32_t at = s_tapAt;
+    if (!s_tap || at < (uint32_t)n) return false;
+    for (int i = 0; i < n; ++i) out[i] = s_tap[(at - n + i) & (TAP_N - 1)];
+    return true;
+}
 int radio::volume() { return s_vol; }
 void radio::setVolume(int pct) {
     if (pct < 0) pct = 0;

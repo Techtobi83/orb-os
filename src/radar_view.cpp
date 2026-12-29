@@ -25,6 +25,9 @@
 // Where the Orb is, by name, for the location banner (THEME_CAPS 54). Defined in main.cpp
 // on the device and in sim_main.cpp for the simulator, like every other host_ hook here.
 extern bool host_location_name(char *out, size_t n);
+#ifdef ARDUINO
+#include "radar_fx.h"     // the per-pixel beam that replaces the weather sweep below
+#endif
 #include "theme_font.h"   // per-theme fonts, with the compiled font as fallback     // per-theme sweep/blip/selection/off-range/center/RTEXT values — see theme_style.h for what's covered vs. stays compile-time
 #include <lvgl.h>
 #include <math.h>
@@ -703,6 +706,9 @@ static void wx_sweep_draw_cb(lv_event_t *e) {
     RADAR_PHASE(RP_WX);
     const theme_style::Weather &ws = theme_style::weather();
     if (!ws.sweepEnabled) return;
+#ifdef ARDUINO
+    if (radar_fx::wanted()) return;
+#endif
     lv_draw_ctx_t *dctx = lv_event_get_draw_ctx(e);
     const lv_point_t center = { s_cx, s_cy };
     const float R = (float)(ws.sweepLength < 20 ? 20 : (ws.sweepLength > 233 ? 233 : ws.sweepLength));
@@ -749,6 +755,11 @@ static void sweep_draw_cb(lv_event_t *e) {
     if (customStyled() && theme_style::radar().sweepTypeImage) return;
     lv_draw_ctx_t *dctx = lv_event_get_draw_ctx(e);
     const lv_point_t center = { s_cx, s_cy };
+#ifdef ARDUINO
+    const bool byFx = radar_fx::wantedFlight();   // then only the hub below is ours
+#else
+    const bool byFx = false;
+#endif
     const float R = sweepLenPx();
     const float trailDeg = sweepTrailDeg();
     const lv_color_t trailColor = customStyled() ? lv_color_hex(theme_style::radar().sweepColor) : s_cRing;
@@ -770,7 +781,7 @@ static void sweep_draw_cb(lv_event_t *e) {
     ld.round_start = 1;
     ld.round_end = 1;
     const lv_opa_t minOpa = hue_safe_min_opa(trailColor);   // fainter than this changes colour
-    for (int i = steps; i >= 1; --i) {
+    for (int i = byFx ? 0 : steps; i >= 1; --i) {
         const float frac = 1.0f - (float)i / (float)steps;
         const float ang  = s_sweepDeg - (float)i * (trailDeg / (float)steps);
         ld.opa = (lv_opa_t)(frac * frac * trailOpaMax);
@@ -786,7 +797,7 @@ static void sweep_draw_cb(lv_event_t *e) {
     le.round_start = 1;
     le.round_end = 1;
     lv_point_t lead = rim_point(s_sweepDeg, R);
-    lv_draw_line(dctx, &le, &center, &lead);
+    if (!byFx) lv_draw_line(dctx, &le, &center, &lead);
 
     // The hub, last so it caps the lines rather than being crossed by them. Part of THIS
     // layer on purpose: it is the point the hand turns about, so it belongs to the hand and
@@ -859,13 +870,21 @@ static void wx_wedge_bbox(float deg, lv_area_t *out) {
 // moved in steps while the Flight Tracker's did not.
 static void invalidate_sweeps(float prevDeg, float deg, float wxPrevDeg, float wxDeg) {
     lv_area_t a, b, area;
-    if (s_sweep) {
+#ifdef ARDUINO
+    const bool byFx = radar_fx::wantedFlight();
+#else
+    const bool byFx = false;
+#endif
+    if (s_sweep && !byFx) {
         wedge_bbox(prevDeg, &a);
         wedge_bbox(deg, &b);
         area.x1 = LV_MIN(a.x1, b.x1); area.y1 = LV_MIN(a.y1, b.y1);
         area.x2 = LV_MAX(a.x2, b.x2); area.y2 = LV_MAX(a.y2, b.y2);
         lv_obj_invalidate_area(s_sweep, &area);
     }
+#ifdef ARDUINO
+    if (radar_fx::wanted()) return;   // the beam is not LVGL's to repaint
+#endif
     // Invalidating an object on a tile that is not showing costs nothing: LVGL discards it.
     if (s_wxSweep) {
         wx_wedge_bbox(wxPrevDeg, &a);
@@ -1938,6 +1957,8 @@ void debugHideLayer(int kind, bool hide) {
 }
 
 
+static bool s_textAnew = true;       // the text canvas holds something else, or a new look: all of it again
+static bool custom_text_stale();
 static void refresh_custom_text();   // defined near select()/selected(); update() below needs it forward-declared
 
 void setTheme(int t) {
@@ -2565,6 +2586,7 @@ static void rebuild_flat_background() {
 static bool s_enterKeepsFlat = false;
 
 void refreshCustomStyle() {
+    s_textAnew = true;
     s_pacingStale = true;
     const bool keepFlat = s_enterKeepsFlat && s_flatOn && s_flatBuf && s_flatCanvas && customStyled()
                           && s_flatNight == night_half();
@@ -2972,7 +2994,24 @@ void update(const std::vector<Aircraft> &aircraft, const RadarSettings &s) {
     s_lastUpdateMs = now;
     s_animStartMs  = now;
 
+    // Only the ground the aircraft and their trails covered, or cover now. Repainting the whole
+    // layer meant a full screen through every layer at each poll, one of the two halves of the
+    // stall seen every ten seconds.
+    auto dirty = [](const std::vector<AcDraw> &list) {
+        if (!s_acLayer) return;
+        for (const AcDraw &a : list) {
+            lv_area_t r = glyph_bbox(a.pos);
+            for (const lv_point_t &p : a.trail) {
+                const lv_area_t q = { (lv_coord_t)(p.x - 10), (lv_coord_t)(p.y - 10), (lv_coord_t)(p.x + 10), (lv_coord_t)(p.y + 10) };
+                area_union(r, q);
+            }
+            lv_obj_invalidate_area(s_acLayer, &r);
+        }
+    };
+    const bool boxes = customStyled();
+    if (boxes) dirty(s_acs);
     s_acs = std::move(out);
+    if (boxes) dirty(s_acs);
     // The scope has real content now: the projection and etch above are done and this
     // snapshot is live. Dismissing here rather than on a timer means the notice lasts
     // exactly as long as the wait actually lasts.
@@ -2986,8 +3025,8 @@ void update(const std::vector<Aircraft> &aircraft, const RadarSettings &s) {
             show(s_sweepImg, true);
         if (s_sweep) lv_obj_invalidate(s_sweep);
     }
-    if (s_acLayer) lv_obj_invalidate(s_acLayer);
-    refresh_custom_text();   // live values (alt/spd/dist/...) for the current selection, if any, just changed
+    if (s_acLayer && !boxes) lv_obj_invalidate(s_acLayer);
+    if (custom_text_stale()) refresh_custom_text();   // live values (alt/spd/dist/...) for the current selection, if any, just changed
 }
 
 int hitTest(int x, int y) {
@@ -3102,23 +3141,147 @@ static bool radar_loc_fmt(char *out, size_t outSz, const char *fmt) {
 // that two copies about to become three, so it moved to curved_text.cpp and this is now the
 // call site rather than a third implementation. The arithmetic there is byte for byte what
 // was here: these banners are tuned against designs that already exist.
+//
+// The lines are collected first and compared with those on the canvas, and only what differs is
+// wiped, drawn and repainted. Doing the whole canvas for every selection (and at every poll
+// while one was up) stopped the beam for 0.3 s, seen on the glass as a freeze on 2026-12-29.
+struct TextLine {
+    const lv_font_t *font;
+    float x, y, arc;                 // curved: y is the radius and arc the place on it
+    lv_color_t col, glowCol;
+    int glow, align;
+    lv_opa_t opa;
+    bool curved;
+    curved_text::Pill pill;
+    char str[80];
+    lv_area_t box;                   // every pixel it can touch
+};
+constexpr int MAX_LINES = 5;
+struct TextLines { TextLine now[MAX_LINES], next[MAX_LINES]; int nNow, nNext; };
+static TextLines *s_tl = nullptr;    // PSRAM, once
+
+static bool same_line(const TextLine &a, const TextLine &b) {
+    return a.font == b.font && a.x == b.x && a.y == b.y && a.arc == b.arc && a.col.full == b.col.full && a.glowCol.full == b.glowCol.full &&
+           a.glow == b.glow && a.align == b.align && a.opa == b.opa && a.curved == b.curved && a.pill.col.full == b.pill.col.full &&
+           a.pill.opa == b.pill.opa && a.pill.radius == b.pill.radius && !strcmp(a.str, b.str);
+}
+static bool meet(const lv_area_t &a, const lv_area_t &b) { return a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2; }
+
+static void add_line(TextLine l, const char *str) {
+    if (!s_tl || s_tl->nNext >= MAX_LINES || !l.font || !str[0]) return;
+    snprintf(l.str, sizeof(l.str), "%s", str);
+    lv_point_t sz;
+    lv_txt_get_size(&sz, l.str, l.font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const float reach = 14.0f + 2.0f * l.glow;              // the plate's padding, the glow, italics
+    float x0, y0, x1, y1;
+    if (l.curved) {
+        x0 = y0 = 1e9f; x1 = y1 = -1e9f;
+        const float half = (sz.x * 0.55f + 4) / LV_MAX(l.y, 1.0f), mid = l.arc * (float)M_PI / 180.0f, up = sz.y * 0.5f;
+        const int n = half >= (float)M_PI ? 64 : 24;
+        for (int i = 0; i <= n; ++i) {
+            const float a = mid - half + 2 * half * i / n;
+            for (float rr : { l.y - up, l.y + up }) {
+                const float x = s_cx + sinf(a) * rr, y = s_cy - cosf(a) * rr;
+                x0 = LV_MIN(x0, x); x1 = LV_MAX(x1, x); y0 = LV_MIN(y0, y); y1 = LV_MAX(y1, y);
+            }
+        }
+    } else {
+        x0 = l.align == 1 ? l.x - sz.x / 2.0f : l.align == 2 ? l.x - sz.x : l.x; x1 = x0 + sz.x;
+        y0 = l.y - sz.y / 2.0f; y1 = l.y + sz.y / 2.0f;
+    }
+    l.box = { (lv_coord_t)LV_CLAMP(0, (int)(x0 - reach), SCREEN_W - 1), (lv_coord_t)LV_CLAMP(0, (int)(y0 - reach), SCREEN_H - 1),
+              (lv_coord_t)LV_CLAMP(0, (int)(x1 + reach), SCREEN_W - 1), (lv_coord_t)LV_CLAMP(0, (int)(y1 + reach), SCREEN_H - 1) };
+    s_tl->next[s_tl->nNext++] = l;
+}
+
 static void rtext_draw_curved(const lv_font_t *font, const char *str, float R, float arcDeg,
                               lv_color_t col, int glow, lv_color_t glowCol, lv_opa_t opa) {
-    const curved_text::Target dst = { (uint8_t *)s_textBuf, SCREEN_W, SCREEN_H };
-    curved_text::draw_arc(dst, font, str, (float)s_cx, (float)s_cy, R, arcDeg, col, glow, glowCol, opa);
+    TextLine l = {};
+    l.font = font; l.y = R; l.arc = arcDeg; l.col = col; l.glowCol = glowCol; l.glow = glow; l.opa = opa; l.curved = true;
+    add_line(l, str);
 }
 
 static void rtext_draw_straight(const lv_font_t *font, const char *str, float bx, float by,
                                 lv_color_t col, int glow, lv_color_t glowCol, int align, lv_opa_t opa,
                                 const curved_text::Pill &pill = curved_text::Pill()) {
-    const curved_text::Target dst = { (uint8_t *)s_textBuf, SCREEN_W, SCREEN_H };
-    curved_text::draw_straight(dst, font, str, bx, by, col, glow, glowCol, align, opa, pill);
+    TextLine l = {};
+    l.font = font; l.x = bx; l.y = by; l.col = col; l.glowCol = glowCol; l.glow = glow; l.align = align; l.opa = opa; l.pill = pill;
+    add_line(l, str);
+}
+
+// From the lines on the canvas to the lines collected.
+static void put_lines() {
+    TextLines &T = *s_tl;
+    bool keep[MAX_LINES] = {}, stays[MAX_LINES] = {};       // next[i] is there already; now[i] stays
+    if (!s_textAnew)
+        for (int i = 0; i < T.nNext; ++i)
+            for (int k = 0; k < T.nNow; ++k)
+                if (!stays[k] && same_line(T.next[i], T.now[k])) { keep[i] = stays[k] = true; break; }
+    // A line that stays but reaches into a place about to be wiped has to be drawn again too, and
+    // its own place with it.
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < T.nNext; ++i) {
+            if (!keep[i]) continue;
+            bool hit = false;
+            for (int k = 0; k < T.nNow; ++k)  hit |= !stays[k] && meet(T.next[i].box, T.now[k].box);
+            for (int k = 0; k < T.nNext; ++k) hit |= !keep[k] && meet(T.next[i].box, T.next[k].box);
+            if (!hit) continue;
+            keep[i] = false; more = true;
+            for (int k = 0; k < T.nNow; ++k) if (stays[k] && same_line(T.next[i], T.now[k])) { stays[k] = false; break; }
+        }
+    }
+    constexpr int PX = LV_IMG_PX_SIZE_ALPHA_BYTE;
+    uint8_t *buf = (uint8_t *)s_textBuf;
+    if (s_textAnew) { memset(buf, 0, (size_t)SCREEN_W * SCREEN_H * PX); lv_obj_invalidate(s_textCanvas); }
+    else for (int k = 0; k < T.nNow; ++k) {
+        if (stays[k]) continue;
+        const lv_area_t &b = T.now[k].box;
+        for (int y = b.y1; y <= b.y2; ++y) memset(buf + ((size_t)y * SCREEN_W + b.x1) * PX, 0, (size_t)(b.x2 - b.x1 + 1) * PX);
+        lv_obj_invalidate_area(s_textCanvas, &b);
+    }
+    const curved_text::Target dst = { buf, SCREEN_W, SCREEN_H };
+    for (int i = 0; i < T.nNext; ++i) {
+        const TextLine &l = T.next[i];
+        if (keep[i]) continue;
+        if (l.curved) curved_text::draw_arc(dst, l.font, l.str, (float)s_cx, (float)s_cy, l.y, l.arc, l.col, l.glow, l.glowCol, l.opa);
+        else          curved_text::draw_straight(dst, l.font, l.str, l.x, l.y, l.col, l.glow, l.glowCol, l.align, l.opa, l.pill);
+        lv_obj_invalidate_area(s_textCanvas, &l.box);
+#ifdef ARDUINO
+        radar_fx::keepUp();                  // a line with a glow takes a while
+#endif
+    }
+    memcpy(T.now, T.next, sizeof(T.now)); T.nNow = T.nNext;
+    s_textAnew = false;
 }
 
 // Refresh the 4 selection banners for whatever's currently selected — the
 // canvas is cleared fully transparent when nothing is, so a design with no
 // aircraft picked shows a clean scope, matching the editor's own show/hide.
+// Is the text layer out of date? With nothing selected it carries the range and the place,
+// which change about never, and repainting it cost a 651 KB canvas at every single poll.
+static uint32_t s_textSig = 0;
+static bool     s_textHadSel = true;
+static uint32_t text_sig() {
+    const theme_style::Radar &rs = theme_style::radar();
+    char a[64] = "", b[80] = "";
+    if (rs.rtext[3].show) radar_range_fmt(a, sizeof(a), rs.rtext[3].fmt);
+    if (rs.locText.show)  radar_loc_fmt(b, sizeof(b), rs.locText.fmt);
+    uint32_t h = 2166136261u;
+    for (const char *p = a; *p; ++p) h = (h ^ (uint8_t)*p) * 16777619u;
+    h = (h ^ 1) * 16777619u;
+    for (const char *p = b; *p; ++p) h = (h ^ (uint8_t)*p) * 16777619u;
+    return h ^ (s_textBuf ? 0x55u : 0u);
+}
+static bool custom_text_stale() { return s_textHadSel || !s_selHex.empty() || text_sig() != s_textSig; }
+
+static void refresh_custom_text_body();
 static void refresh_custom_text() {
+    s_textHadSel = !s_selHex.empty();
+    refresh_custom_text_body();
+    s_textSig = text_sig();
+}
+static void refresh_custom_text_body() {
     if (!s_textCanvas) return;
     AcInfo in;
     const bool have = selected(in);
@@ -3177,8 +3340,15 @@ static void refresh_custom_text() {
         }
     }
     if (!need) { canvas_release(s_textCanvas, s_textBuf); return; }
+    if (!s_textBuf) s_textAnew = true;
     if (!canvas_acquire(s_textCanvas, s_textBuf, "text")) return;
-    lv_canvas_fill_bg(s_textCanvas, lv_color_black(), LV_OPA_TRANSP);
+#if defined(ESP_PLATFORM)
+    if (!s_tl) s_tl = (TextLines *)heap_caps_calloc(1, sizeof(TextLines), MALLOC_CAP_SPIRAM);
+#else
+    if (!s_tl) s_tl = (TextLines *)calloc(1, sizeof(TextLines));
+#endif
+    if (!s_tl) return;
+    s_tl->nNext = 0;
     // CUSTOM_HAS_RTEXT{n} (whether this banner exists at all) and each FONT stay
     // compile-time (see theme_style.h); position/color/glow/format/align/curve now
     // follow the active SD theme.
@@ -3222,16 +3392,31 @@ static void refresh_custom_text() {
         else rtext_draw_straight(theme_font::radar_loc(), buf, (float)t.x, (float)t.y, lv_color_hex(t.color), t.glow, lv_color_hex(t.glowColor), t.align, (lv_opa_t)t.opa, curved_text::pill_of(t));
       }
     }
-    lv_obj_invalidate(s_textCanvas);
+    put_lines();
 }
 #else
 static void refresh_custom_text() {}
+static bool custom_text_stale() { return false; }
 #endif
 
+// The aircraft that wears the selection, repainted; without a design the whole layer, whose
+// labels reach further.
+static void repaint_selected() {
+    if (!s_acLayer || s_selHex.empty()) return;
+    if (!customStyled()) { lv_obj_invalidate(s_acLayer); return; }
+    for (const AcDraw &a : s_acs)
+        if (s_selHex == a.hex) {
+            lv_area_t b = glyph_bbox(a.pos);
+            b.x1 -= 20; b.y1 -= 20; b.x2 += 20; b.y2 += 20;      // the Glow style's own reach
+            lv_obj_invalidate_area(s_acLayer, &b);
+        }
+}
+
 void select(int idx) {
+    repaint_selected();
     if (idx < 0 || idx >= (int)s_acs.size()) s_selHex.clear();
     else s_selHex = s_acs[idx].hex;
-    if (s_acLayer) lv_obj_invalidate(s_acLayer);
+    repaint_selected();
     refresh_custom_text();
 }
 
@@ -3550,6 +3735,36 @@ void noteSelectionDetailArrived() {
 // What is shared is the timer and s_sweepDeg, which is the only part smoothness ever
 // depended on. Nothing else crosses between them: not the colour, not the artwork, not the
 // speed, not the on/off switch.
+bool beam(Beam &b) {
+    if (customStyled()) {
+        const theme_style::Radar &rs = theme_style::radar();
+        if (!s_sweepEnabled || !rs.sweepEnabled || rs.sweepTypeImage) return false;
+        b = { (int)rs.sweepLength, (int)rs.sweepTrailDeg, (int)rs.sweepOpacity, (int)rs.sweepLeadWidth, (int)rs.sweepSpeed,
+              (uint32_t)rs.sweepColor, (uint32_t)rs.sweepLeadColor };
+        return true;
+    }
+    if (orb() || !s_sweepEnabled) return false;
+    b = { (int)RADAR_R_OUTER_PX, (int)SWEEP_TRAIL_DEG, SWEEP_TRAIL_OPA * 100 / 255, 2, 360000 / SWEEP_PERIOD_MS,
+          lv_color_to32(s_cRing) & 0xFFFFFF, lv_color_to32(s_cLead) & 0xFFFFFF };
+    return true;
+}
+bool beamShowing() { return s_sweep && !s_loadingPending && lv_obj_is_visible(s_sweep); }
+int beamBlips(Blip *out, int max) {
+    int n = 0;
+    for (const AcDraw &a : s_acs)
+        if (n < max && a.inRange && !ac_masked(a)) out[n++] = { (int16_t)a.pos.x, (int16_t)a.pos.y };
+    return n;
+}
+bool beamCard(int &x1, int &y1, int &x2, int &y2) {
+    for (lv_obj_t *o : { s_cardObj, s_cardImg }) {
+        if (!o || !lv_obj_is_visible(o)) continue;
+        lv_area_t a; lv_obj_get_coords(o, &a);
+        x1 = a.x1; y1 = a.y1; x2 = a.x2; y2 = a.y2;
+        return true;
+    }
+    return false;
+}
+
 void buildWeatherSweep(void *lv_parent) {
     lv_obj_t *parent = (lv_obj_t *)lv_parent;
     if (!parent || s_wxSweep) return;

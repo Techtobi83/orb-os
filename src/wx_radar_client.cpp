@@ -466,7 +466,14 @@ static void draw_map() {
 // large magnification of a small source patch — RainViewer's mosaic is coarse to begin
 // with, so that shows up as bigger, blockier precipitation cells rather than finer ones;
 // there's no higher-resolution source data to zoom into further.
+static uint8_t *s_rainMask = nullptr;             // kept once taken: 27 KB of PSRAM
+static volatile uint32_t s_rainVersion = 0;
+const uint8_t *wx_rain_mask(void) { return s_rainMask; }
+uint32_t wx_rain_version(void) { return s_rainVersion; }
+
 static void composite_zoom(int tier) {
+    if (!s_rainMask) s_rainMask = (uint8_t *)heap_caps_malloc((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8, MALLOC_CAP_SPIRAM);
+    if (s_rainMask) memset(s_rainMask, 0, (WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8);
     uint16_t *dst = wx_radar_back_buffer();
     if (!dst || !s_nativeBuf) return;
     const float scale = (float)(WX_ZOOM[tier].displayKm / WX_ZOOM[tier].fetchRangeKm);
@@ -483,7 +490,11 @@ static void composite_zoom(int tier) {
             const uint16_t pixel = s_nativeBuf[srcY * WX_RADAR_SIZE + srcX];
             // Only overwrite where there's real precipitation — 0 means "nothing here",
             // so the roads drawn underneath stay visible through the gaps.
-            if (pixel) dst[outY * WX_RADAR_SIZE + outX] = pixel;
+            if (pixel) {
+                const size_t i = (size_t)outY * WX_RADAR_SIZE + outX;
+                dst[i] = pixel;
+                if (s_rainMask && !wx_in_zone(outX, outY)) s_rainMask[i >> 3] |= (uint8_t)(1u << (i & 7));
+            }
         }
     }
 }
@@ -701,6 +712,7 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
     draw_rings(wx_radar_back_buffer());     // over the rain, under the keep-out areas
     wx_apply_zones(wx_radar_back_buffer());
     wx_radar_commit_frame(slot, gen, s_times[slot], lat, lon);
+    ++s_rainVersion;
     Serial.printf("[wxradar] gen %lu frame %d/%d @%lu (tier=%d, %lu px)\n",
                   (unsigned long)gen, slot + 1, s_availFrames, (unsigned long)s_times[slot],
                   zoomTier, (unsigned long)s_decodedPixels);

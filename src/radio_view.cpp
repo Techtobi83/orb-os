@@ -180,6 +180,8 @@ void radioview::onExit() {
     plate_sprite::release(s_plateArt);
 }
 
+bool radioview::showing() { return s_inside && lv_scr_act() == s_scr; }
+
 void radioview::onPress() {
     if (radio::playing()) radio::stop();
     else                  radio::play();

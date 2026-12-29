@@ -43,6 +43,15 @@ namespace radar {
 // Build the radar scope (rings, crosshair, rose, sweep, center) under `parent`.
 void init(void* lv_parent);                 // pass lv_obj_t*
 
+// What radar_fx needs to draw the scope's beam itself. False = this design's sweep is not a
+// plain beam (an image, the Orb skin, switched off) and stays LVGL's.
+struct Beam { int R, trailDeg, opacity, leadWidth, speed; uint32_t color, lead; };
+bool beam(Beam &b);
+bool beamShowing();                                  // the scope is on the glass and has its data
+struct Blip { int16_t x, y; };
+int  beamBlips(Blip *out, int max);                  // the aircraft drawn in range right now
+bool beamCard(int &x1, int &y1, int &x2, int &y2);   // the selection card, which the beam passes under
+
 // Move the sweep onto another parent, so the weather map gets the SAME sweep.
 //
 // Not a second sweep. The one in this file advances by real elapsed time on a timer that

@@ -9,6 +9,7 @@
 #include <new>
 #include <time.h>
 #include "diag_log.h"
+#include "display.h"      // orb_screen_covered()
 #include "net_fetch.h"
 #include "strom_germany.h"
 
@@ -27,7 +28,8 @@ LV_FONT_DECLARE(font_strom_20b);   // ...the values on page 2
 // share), the frequency ring's coloured zones and both rings' ticks. Each frame copies the base
 // and draws the moving part over it: the generation ring, the filled part of the load ring and
 // the two markers. Frames are drawn only while something moves (opening the page, new figures,
-// turning to the other page); the rest of the time the page costs nothing. Words are LVGL
+// turning to the other page). In between only light moves (fx_draw): small pieces, each pixel put
+// back from an undo list before the next picture, so nothing is drawn whole. Words are LVGL
 // labels, built on entry and deleted on exit. All of it is PSRAM and given back on exit.
 //
 // Angles run clockwise from 12 o'clock, in degrees. The two scales are the same size, 126
@@ -124,6 +126,7 @@ uint32_t    s_viewSeq = 0;
 Fig         s_fig;
 float       s_baseK = -1; bool s_baseStale = false;
 bool        s_dirty = false;
+int         s_undo = 0;             // pixels the light has changed since frame()
 uint32_t    s_lastStaleCheck = 0;
 
 // What moves: drawn at from + (to - from) * ease(t).
@@ -435,6 +438,7 @@ void start_anim(const Pose &from) {
 
 void frame(uint32_t now) {
     memcpy(s_pix, s_base, (size_t)SCR * SCR * sizeof(lv_color_t));
+    s_undo = 0;                                        // the light is gone with it
     const Pose p = pose_now(now);
     const bool st = s_fig.stale, data = s_fig.any;
     float x, y;
@@ -488,6 +492,202 @@ void frame(uint32_t now) {
         rect(s_pix, 90, 150 + 26 * 4 - 14, 290, 1, lv_color_hex(0x333333));
     }
     lv_obj_invalidate(s_canvas);
+}
+
+// ---- light: power that flows ---------------------------------------------------------------
+constexpr int FX_UNDO = 16000, FX_ANG = 1024, FX_ITEMS = 18, FX_PX = 28000;
+struct Polar { uint32_t *px; uint32_t at[FX_ANG + 1]; };   // a ring's pixels in order of their angle: place | coverage << 18
+struct Fx {
+    Polar    mix, load;
+    uint32_t px[FX_PX];
+    uint32_t pos[FX_UNDO];
+    lv_color_t was[FX_UNDO];
+    lv_area_t box[FX_ITEMS], old[FX_ITEMS];
+    float    along[1];                                    // the border's length up to each corner; as many as it has
+};
+Fx   *F = nullptr;
+int   s_border0 = 0, s_borderN = 0;
+float s_loadPhase = 0, s_fxAmp = 0;
+uint32_t s_fxAt = 0;
+bool  s_fxWanted = false;             // set up once the page has grown in: a pause nobody sees, and opening stays quick
+
+uint32_t *polar_build(Polar &p, uint32_t *mem, float r0, float r1, float a0, float a1) {
+    p.px = mem;
+    // Counted first, then filed: two passes over the ring's box.
+    for (int pass = 0; pass < 2; ++pass) {
+        if (!pass) memset(p.at, 0, sizeof(p.at));
+        for (int y = 0; y < SCR; ++y) {
+            const float dy = y + 0.5f - CY;
+            if (fabsf(dy) > r1 + 1) continue;
+            const float in = fabsf(dy) < r0 - 1 ? sqrtf((r0 - 1) * (r0 - 1) - dy * dy) : 0, out = sqrtf((r1 + 1) * (r1 + 1) - dy * dy);
+            for (int side = 0; side < 2; ++side) {
+                const int xa = (int)(side ? CX + in : CX - out), xb = (int)(side ? CX + out : CX - in);
+                for (int x = xa; x < xb; ++x) {
+                    const float dx = x + 0.5f - CX, r = sqrtf(dx * dx + dy * dy);
+                    const float c = clamp01(r1 + 0.5f - r) * clamp01(r - r0 + 0.5f);
+                    if (c < 0.05f || (unsigned)x >= (unsigned)SCR) continue;
+                    float a = atan2f(dx, -dy) / RAD; if (a < 0) a += 360;
+                    if (a < a0 || a > a1) continue;
+                    const int k = (int)(a * (FX_ANG / 360.0f)) & (FX_ANG - 1);
+                    if (!pass) ++p.at[k + 1];
+                    else p.px[p.at[k]++] = (uint32_t)(y * SCR + x) | (uint32_t)(c * 63) << 18;
+                }
+            }
+        }
+        if (!pass) for (int k = 0; k < FX_ANG; ++k) p.at[k + 1] += p.at[k];
+        else { for (int k = FX_ANG; k > 0; --k) p.at[k] = p.at[k - 1]; p.at[0] = 0; }
+        if (!pass && mem + p.at[FX_ANG] > F->px + FX_PX) { memset(p.at, 0, sizeof(p.at)); return mem; }
+    }
+    return mem + p.at[FX_ANG];
+}
+
+void fx_setup() {
+    constexpr int NP = sizeof(DE_POLY_LENS) / sizeof(DE_POLY_LENS[0]);
+    s_borderN = 0;
+    for (int i = 0, b = 0; i < NP; b += DE_POLY_LENS[i++]) if (DE_POLY_LENS[i] > s_borderN) { s_borderN = DE_POLY_LENS[i]; s_border0 = b; }
+    F = (Fx *)heap_caps_malloc(sizeof(Fx) + (s_borderN + 1) * sizeof(float), MALLOC_CAP_SPIRAM);
+    if (!F) return;                                       // no light then; the page itself is whole
+    uint32_t *m = polar_build(F->mix, F->px, DONUT_R0, DONUT_R1, 0, 360);
+    polar_build(F->load, m, RING_R - RING_HW, RING_R + RING_HW, LOAD_A0, LOAD_A1);
+    F->along[0] = 0;
+    for (int i = 0; i < s_borderN; ++i) {
+        const auto *a = DE_POLY_PTS + 2 * (s_border0 + i), *b = DE_POLY_PTS + 2 * (s_border0 + (i + 1) % s_borderN);
+        const float dx = (b[0] - a[0]) / 4.0f, dy = (b[1] - a[1]) / 4.0f;
+        F->along[i + 1] = F->along[i] + sqrtf(dx * dx + dy * dy);
+    }
+    for (int i = 0; i < FX_ITEMS; ++i) F->old[i] = { 1, 1, 0, 0 };
+    s_undo = 0; s_fxAmp = 0; s_fxAt = 0;
+}
+
+// One pixel lit, remembered in the undo list and in its piece's box.
+inline void fx_px(uint32_t pos, lv_color_t c, float a, lv_area_t &b) {
+    if (a <= 0.01f || s_undo >= FX_UNDO) return;
+    F->pos[s_undo] = pos; F->was[s_undo++] = s_pix[pos];
+    s_pix[pos] = lv_color_mix(c, s_pix[pos], (uint8_t)(fminf(1, a) * 255));
+    const lv_coord_t x = pos % SCR, y = pos / SCR;
+    if (b.x1 > b.x2) { b = { x, y, x, y }; return; }
+    if (x < b.x1) b.x1 = x; if (x > b.x2) b.x2 = x;
+    if (y < b.y1) b.y1 = y; if (y > b.y2) b.y2 = y;
+}
+inline void fx_xy(int x, int y, lv_color_t c, float a, lv_area_t &b) {
+    if ((unsigned)x < (unsigned)SCR && (unsigned)y < (unsigned)SCR) fx_px(y * SCR + x, c, a, b);
+}
+// A soft ring of light about a marker; the marker itself stays as it is.
+void fx_halo(float cx, float cy, float r, lv_color_t c, float alpha, lv_area_t &b) {
+    for (int y = (int)(cy - r); y <= (int)(cy + r); ++y)
+        for (int x = (int)(cx - r); x <= (int)(cx + r); ++x) {
+            const float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = sqrtf(dx * dx + dy * dy);
+            if (d > 11 && d < r) { const float q = (r - d) / (r - 11); fx_xy(x, y, c, alpha * q * q, b); }
+        }
+}
+
+void fx_draw(uint32_t now) {
+    const uint32_t t0 = micros();
+    const float dt = s_fxAt ? fminf(0.1f, (now - s_fxAt) / 1000.0f) : 0;
+    s_fxAt = now;
+    s_fxAmp = fminf(1, s_fxAmp + dt * 1.5f);
+    while (s_undo > 0) { --s_undo; s_pix[F->pos[s_undo]] = F->was[s_undo]; }     // backwards: a pixel may be lit twice
+    for (int i = 0; i < FX_ITEMS; ++i) F->box[i] = { 1, 1, 0, 0 };
+    const float sec = (now % 3600000) / 1000.0f, amp = s_fxAmp;
+    const bool data = s_fig.any && !s_fig.stale, mix = data && s_fig.ren + s_fig.fos > 0;
+    const lv_color_t white = lv_color_white();
+    if (s_page == 0 && (mix || !s_fig.any)) {
+        // The mix ring: three pulses going round, green in the green part, embers in the other.
+        // With no figures yet one light circles on the empty ring.
+        const lv_color_t cg = lv_color_mix(white, C_GREEN, 130), cf = LV_COLOR_MAKE(0xFF, 0xA0, 0x58);
+        const lv_color_t cb = lv_color_mix(white, C_BLUE, 90);
+        const int n = mix ? 3 : 1, tail = mix ? 150 : 330, edge = (int)(s_to.renA * (FX_ANG / 360.0f));
+        const int head0 = (int)(fmodf(sec * (mix ? 48.0f : 190.0f), 360.0f) * (FX_ANG / 360.0f));
+        for (int i = 0; i < n; ++i)
+            for (int k = -5; k < tail; ++k) {
+                const int a = (head0 + i * FX_ANG / n - k + 2 * FX_ANG) & (FX_ANG - 1);
+                if (mix && (a < 4 || a > FX_ANG - 5 || abs(a - edge) < 5)) continue;          // the gaps between the parts
+                const float q = k < 0 ? (k + 6) / 6.0f : 1 - k / (float)tail, v = 0.62f * amp * q * q;
+                const lv_color_t c = !mix ? cb : a < edge ? cg : cf;
+                for (uint32_t j = F->mix.at[a]; j < F->mix.at[a + 1]; ++j) fx_px(F->mix.px[j] & 0x3FFFF, c, v * (F->mix.px[j] >> 18) / 63.0f, F->box[i]);
+            }
+    }
+    if (data && S->view.ha) {
+        // The load: pulses from 0 GW to the marker, faster the more the country draws.
+        const float la = l2a(s_to.load), ra = l2a(s_to.ren), span = LOAD_A1 - la - 5;
+        const lv_color_t c = lv_color_mix(white, C_BLUE, 190);
+        s_loadPhase = fmodf(s_loadPhase + dt * (10 + 0.45f * s_fig.load) / fmaxf(20, span), 1.0f);
+        for (int i = 0; span > 8 && i < 3; ++i) {
+            const float f = fmodf(s_loadPhase + i / 3.0f, 1.0f), head = LOAD_A1 - f * span, ends = fminf(1, fminf(f, 1 - f) * 7);
+            for (float d = -1; d < 15; d += 360.0f / FX_ANG) {
+                const float a = head + d;
+                if (a > LOAD_A1 || a < la + 4 || (s_fig.ren > 0 && fabsf(a - ra) < 1.2f)) continue;
+                const float q = d < 0 ? 1 + d : 1 - d / 15, v = 0.8f * amp * ends * q * q;
+                const int k = (int)(a * (FX_ANG / 360.0f));
+                for (uint32_t j = F->load.at[k]; j < F->load.at[k + 1]; ++j) fx_px(F->load.px[j] & 0x3FFFF, c, v * (F->load.px[j] >> 18) / 63.0f, F->box[3 + i]);
+            }
+        }
+        // The two markers breathe, not in step.
+        float x, y;
+        pt(RING_R, la, x, y);
+        fx_halo(x, y, 25, C_BLUE, amp * (0.32f + 0.28f * sinf(sec * 2.1f)), F->box[8]);
+        if (fabsf(s_fig.hz - 50.0f) <= 0.05f) {
+            pt(RING_R, f2a(s_to.hz), x, y);
+            fx_halo(x, y, 25, C_SUN, amp * (0.32f + 0.28f * sinf(sec * 2.1f + 2)), F->box[9]);
+        }
+    }
+    if (data && s_page == 0 && s_borderN > 2) {
+        // Two sparks along the country's border, behind the ring.
+        const float all = F->along[s_borderN];
+        const lv_color_t c = lv_color_mix(white, C_BLUE, 110);
+        for (int i = 0; i < 2; ++i) {
+            const float head = fmodf(sec * 62 + i * all / 2, all);
+            int k = 0;
+            while (k < s_borderN - 1 && F->along[k + 1] < head) ++k;
+            for (int d = 0; d < 95; ++d) {
+                float at = head - d; if (at < 0) at += all;
+                for (int guard = 0; guard < s_borderN && (at < F->along[k] || at > F->along[k + 1]); ++guard) k = k ? k - 1 : s_borderN - 1;
+                const auto *p = DE_POLY_PTS + 2 * (s_border0 + k), *q = DE_POLY_PTS + 2 * (s_border0 + (k + 1) % s_borderN);
+                const float u = (at - F->along[k]) / fmaxf(0.01f, F->along[k + 1] - F->along[k]);
+                const float x = (p[0] + (q[0] - p[0]) * u) / 4.0f, y = (p[1] + (q[1] - p[1]) * u) / 4.0f;
+                const float r = sqrtf((x - CX) * (x - CX) + (y - CY) * (y - CY));
+                if ((r > DONUT_R0 - 4 && r < DONUT_R1 + 4) || r > RING_R - 26) continue;
+                const float v = amp * (1 - d / 95.0f) * (1 - d / 95.0f), w = d < 3 ? 3.4f - 0.5f * d : 1.7f;
+                for (int yy = (int)(y - w); yy <= (int)(y + w); ++yy)
+                    for (int xx = (int)(x - w); xx <= (int)(x + w); ++xx) {
+                        const float ex = xx + 0.5f - x, ey = yy + 0.5f - y, e = 1 - sqrtf(ex * ex + ey * ey) / w;
+                        if (e > 0) fx_xy(xx, yy, c, 0.6f * v * e, F->box[6 + i]);
+                    }
+            }
+        }
+    }
+    if (data && s_page == 1 && s_fig.mix) {
+        // A gleam through every bar, one after the other down the page.
+        float mx = 0.01f;
+        for (int i = 0; i < NSRC; ++i) mx = fmaxf(mx, S->view.src[i]);
+        for (int i = 0; i < NSRC; ++i) {
+            const int w = S->view.src[i] > 0 ? (int)fmaxf(4, 116 * S->view.src[i] / mx) : 0, yc = 150 + 26 * i + (i >= NREN ? 4 : 0);
+            const float head = fmodf(sec * 85 - i * 22 + 2000, 200) - 10;
+            for (int x = (int)fmaxf(0, head - 40); x < w && x < head + 6; ++x) {
+                const float q = x > head ? 1 - (x - head) / 6 : 1 - (head - x) / 40;
+                for (int y = yc - 8; y < yc + 8; ++y) fx_xy(212 + x, y, white, 0.55f * amp * q * q, F->box[10 + i]);
+            }
+        }
+    }
+    for (int i = 0; i < FX_ITEMS; ++i) {
+        lv_area_t a = F->box[i], &o = F->old[i];
+        const bool n = a.x1 <= a.x2, was = o.x1 <= o.x2;
+        const lv_area_t next = a;
+        if (n && was && LV_MAX(a.x2, o.x2) - LV_MIN(a.x1, o.x1) < 200) {      // moved a little: both places in one
+            a = { LV_MIN(a.x1, o.x1), LV_MIN(a.y1, o.y1), LV_MAX(a.x2, o.x2), LV_MAX(a.y2, o.y2) };
+            lv_obj_invalidate_area(s_canvas, &a);
+        } else {
+            if (was) lv_obj_invalidate_area(s_canvas, &o);
+            if (n) lv_obj_invalidate_area(s_canvas, &a);
+        }
+        o = next;
+    }
+    static uint32_t n = 0, us = 0, since = 0, most = 0;
+    ++n; us += micros() - t0; most = LV_MAX(most, (uint32_t)s_undo);
+    if (now - since >= 15000) {
+        if (since && now - since < 17000) Serial.printf("[strom] light %lu fps, %lu us each, up to %lu px\n", (unsigned long)(n * 1000 / (now - since)), (unsigned long)(us / n), (unsigned long)most);
+        since = now; n = us = most = 0;
+    }
 }
 
 // ---- words ---------------------------------------------------------------------------------
@@ -663,13 +863,19 @@ void tick_cb(lv_timer_t *) {
         start_anim(was);
         s_dirty = true;
     }
-    if (s_anim || s_dirty) { s_dirty = false; frame(now); }
+    if (s_anim || s_dirty) { s_dirty = false; frame(now); if (s_anim) return; }
+    if (s_shown && lv_scr_act() == s_scr && !lv_disp_get_scr_prev(NULL) && !orb_screen_covered()) {
+        if (s_fxWanted) { s_fxWanted = false; fx_setup(); Serial.printf("[strom] light ready in %lu ms\n", (unsigned long)(millis() - now)); }
+        else if (F) fx_draw(now);
+    }
 }
 
 void release_all() {
     if (s_canvas) { lv_obj_del(s_canvas); s_canvas = nullptr; }
     if (s_pix)  { heap_caps_free(s_pix);  s_pix = nullptr; }
     if (s_base) { heap_caps_free(s_base); s_base = nullptr; }
+    if (F)      { heap_caps_free(F); F = nullptr; }
+    s_undo = 0;
 }
 
 }  // namespace
@@ -700,6 +906,7 @@ void onEnter() {
     if (!s_pix || !s_base || !s_mask) { release_all(); diag::log("strom: no PSRAM"); return; }
     const uint32_t t0 = millis();
     if (needMask) build_mask();
+    s_fxWanted = true;
     s_canvas = lv_canvas_create(s_scr);
     lv_canvas_set_buffer(s_canvas, s_pix, SCR, SCR, LV_IMG_CF_TRUE_COLOR);
     lv_obj_center(s_canvas);
@@ -731,7 +938,7 @@ void onTurn(int delta) {
     if (!S || !s_active || !delta) return;
     s_page ^= 1;                                       // every detent, either way: the other page
     set_texts();
-    s_dirty = true;
+    s_dirty = true; s_fxAmp = 0;
 }
 
 void setShown(bool shown) { s_shown = shown; }

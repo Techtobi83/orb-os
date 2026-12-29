@@ -60,6 +60,7 @@ them can be taken or left on its own.
 ## Contents
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the Orb, for whoever gets one
+- [New in 3.0](#-new-in-30-major-graphics-improvements): major graphics improvements
 - [At a glance](#at-a-glance)
 - [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
@@ -68,6 +69,25 @@ them can be taken or left on its own.
 - [Settings on the Orb](#-settings-on-the-orb) and [getting around](#getting-around)
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
+
+## ✨ New in 3.0: major graphics improvements
+
+<p align="center"><img src="docs/img/graphics-3.0.jpg" width="900" alt="Four pictures taken from the Orb: the Flight Tracker sliding out to the left and the Weather radar coming in, with a blue and orange light around the edge of the glass; the Flight Tracker with its glowing beam and the card of a Boeing 777; the Satellites page with a glowing tail behind the ISS and a line of light to a home point (a demonstration); and Stromnetz with pulses of light running through the power mix and along the load"></p>
+
+Version 3.0 brings major improvements to the graphics: movement that used to step now flows, and
+the pages have light that means something.
+
+- **Pages follow the finger.** Swiping sideways pulls the next page in under your finger, about 30
+  pictures a second, with a light around the edge of the glass that goes with it. A new page shows its name
+  while it loads.
+- **Radar beams with an afterglow** on the Flight Tracker and the Weather radar, computed for every
+  pixel: aircraft flash up as the beam passes them, rain lights up under it. Tapping an aircraft no longer
+  stops the beam.
+- **Earth and Satellites:** your home sends out radio waves, the globe turns smoothly with the
+  knob, a satellite draws a glowing tail, and a line of light joins it to your home while it is above your horizon.
+- **Radio:** a ring of rays moves with the music.
+- **Stromnetz:** light flows through the power mix, along the load and along Germany's border.
+- **Clock:** the balance wheel of the Tagesring dials swings smoothly.
 
 ## At a glance
 
@@ -227,6 +247,9 @@ three hours still to come. **Each detent of the knob moves one hour** through th
 hour's price; left alone for five seconds it returns to now. The postcode is never typed and never
 shown: the Orb looks it up once from its location (rounded to about 100 m) at OpenStreetMap's
 Nominatim and asks again only when the location moves. Germany only.
+
+When Energy-Charts does not answer, Strompreis takes the hourly prices from [aWATTar](https://www.awattar.de),
+and it keeps the day's prices over a restart (3.0).
 
 Both fetch only while they are open: Stromnetz at most every 5 minutes, Strompreis at most every
 15 minutes (the page moves "now" on by itself). Each has its switch under Settings → Apps and at
@@ -437,7 +460,7 @@ default. Also at `http://theorb.local/night`.
 
 - **Rock the knob** (a quick turn back and forth, as far as you like) or **pull down** on the upper half of the glass
   to open the app menu.
-- **Swipe sideways** on the glass to change app (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
+- **Swipe sideways** on the glass to change app: the page follows your finger, and let go early it springs back (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
 - **Info** in the app menu shows the firmware version, the Orb's IP address, its WiFi with signal
   strength and the theme it is wearing (2.46).
 - **Tap** an aircraft for its card, the podcast notice or the alarm to answer it.
@@ -613,7 +636,7 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation
-and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0),
+and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down,
 Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, credited on the Orb's
 Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.

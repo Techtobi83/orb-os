@@ -3,6 +3,8 @@
 #include "display.h"   // markInput — click-to-pixels timing
 #ifdef ARDUINO
 #include <Arduino.h>
+#include <esp_heap_caps.h>
+#include "page_slide.h"
 #else
 #include <cstdio>
 #include <chrono>
@@ -125,6 +127,9 @@ namespace {
     // reason: at 115200 baud a line of serial per detent is not free either.
     void overlay_art_acquire() {
         bool created = false;
+#ifdef ARDUINO
+        if (!s_overlayPlate) page_slide::makeRoom(1600 * 1024);   // the menu's art takes about 1.3 MB
+#endif
         if (!s_overlayPlate) {
             if (const lv_img_dsc_t *plate = menu_custom_plate()) {
                 s_overlayPlate = lv_img_create(s_overlay);
@@ -278,6 +283,13 @@ namespace {
         const uint32_t t0 = millis();
         if (s_entered && s_count && s_apps[s_cur].onExit) s_apps[s_cur].onExit();
         const uint32_t t1 = millis();
+#ifdef ARDUINO
+        // What the page about to open takes, measured 2026-12-29, so the pictures kept for the
+        // page slide are never what it runs out over.
+        if (idx == app_shell::APP_WEATHER) page_slide::beforeRadar();
+        page_slide::makeRoom((idx == app_shell::APP_WEATHER ? 3000 : idx == app_shell::APP_GLOBE ? 2300 :
+                              idx == app_shell::APP_SATS ? 2200 : 1500) * 1024);
+#endif
         s_cur = idx;
         s_entered = true;
         s_captured = s_apps[idx].capture;   // menu apps grab the knob on entry
@@ -499,12 +511,22 @@ void app_shell::prev() {
     if (s_count) load(next_visible(s_cur, -1), true, false);
 }
 
-void app_shell::stepBrowsable(int dir) {
-    if (!s_count || dir == 0) return;
+int app_shell::neighbour(int dir) {
+    if (!s_count || dir == 0) return -1;
     dir = dir > 0 ? +1 : -1;
     int idx = next_visible(s_cur, dir);
     for (int guard = 0; isDrawer(idx) && guard < s_count; ++guard) idx = next_visible(idx, dir);
-    if (isDrawer(idx) || idx == s_cur) return;   // nothing else to go to
+    return (isDrawer(idx) || idx == s_cur) ? -1 : idx;
+}
+
+void app_shell::open(int idx) { load(idx, false, true); }
+
+void app_shell::stepBrowsable(int dir) {
+    const int idx = neighbour(dir);
+    if (idx < 0) return;                         // nothing else to go to
+#ifdef ARDUINO
+    if (page_slide::step(dir)) return;
+#endif
     load(idx, true, dir > 0);
 }
 

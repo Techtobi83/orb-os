@@ -113,5 +113,9 @@ bool wx_radar_frame(int slot, uint32_t gen, const uint16_t **pixels, uint32_t *f
 
 uint32_t wx_radar_gen(void);              // newest generation any slot holds (0 = nothing yet)
 int      wx_radar_gen_count(uint32_t gen); // how many slots (from 0 up) are filled for that gen
+// Where the current frame shows rain, one bit a pixel in screen order (nullptr before the
+// first), and a number that changes with it. For the beam, which lights the rain up.
+const uint8_t *wx_rain_mask(void);
+uint32_t wx_rain_version(void);
 uint32_t wx_radar_version(void);          // bumps on every commit — UI uses it to drop the "UPDATING" overlay
 bool     wx_radar_center(double *lat, double *lon);   // center of the frames currently held

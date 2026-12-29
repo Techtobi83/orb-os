@@ -21,6 +21,7 @@
 #include "theme_font.h"
 #include "theme_select.h"
 #include "jwst_ephem.h"
+#include "display.h"      // orb_screen_covered()
 
 LV_FONT_DECLARE(font_sat_24b);
 LV_FONT_DECLARE(font_sat_18);
@@ -656,6 +657,132 @@ void draw_frame() {
     lv_obj_invalidate(s_canvas);
 }
 
+// ---- light over the frame (3.0) ---------------------------------------------------------------
+//
+// The frame above is painted once a second. Between two of them only light moves: a tail along
+// the ground track behind the satellite, a breathing glow round it, waves from home, and while
+// the satellite stands above home's horizon a line of light between the two. Positions are the
+// frame's own. The clean frame is kept, and each step puts back and repaints just the rows' spans
+// that had light on them.
+constexpr int FX_BANDS = (BOX + 15) / 16, TAIL_MAX = 190;
+constexpr uint32_t FX_WAVE_MS = 4600, FX_RUN_MS = 2100;
+struct Fx {
+    lv_color_t clean[BOX * BOX];
+    struct { int16_t x, y; } tail[TAIL_MAX];
+    int16_t a[FX_BANDS], b[FX_BANDS], pa[FX_BANDS], pb[FX_BANDS];      // lit columns, now and before
+};
+Fx      *F = nullptr;
+int      s_tailN = 0;
+bool     s_fxOn = false, s_homeSeen = false, s_link = false;
+float    s_hx = 0, s_hy = 0;
+uint32_t s_demoUntil = 0, s_fxAt = 0;
+
+void fx_px(int x, int y, lv_color_t c, float a) {
+    if (a < 0.02f) return;
+    const int bx = x - BOX_X0, by = y - BOX_Y0;
+    if ((unsigned)bx >= (unsigned)BOX || (unsigned)by >= (unsigned)BOX) return;
+    blend(x, y, c, (uint8_t)(255 * (a > 1 ? 1 : a)));
+    const int k = by >> 4;
+    if (bx < F->a[k]) F->a[k] = (int16_t)bx;
+    if (bx > F->b[k]) F->b[k] = (int16_t)bx;
+}
+
+// A soft bead of light, three pixels across.
+void fx_bead(float x, float y, lv_color_t c, float a) {
+    const int xi = (int)lroundf(x), yi = (int)lroundf(y);
+    fx_px(xi, yi, c, a);
+    fx_px(xi + 1, yi, c, a * 0.5f); fx_px(xi - 1, yi, c, a * 0.5f);
+    fx_px(xi, yi + 1, c, a * 0.5f); fx_px(xi, yi - 1, c, a * 0.5f);
+}
+
+void fx_ring(float cx, float cy, float r, float width, lv_color_t c, float a) {
+    const int R1 = (int)ceilf(r + 2 * width);
+    for (int y = (int)cy - R1; y <= (int)cy + R1; ++y)
+        for (int x = (int)cx - R1; x <= (int)cx + R1; ++x) {
+            const float d = (sqrtf((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy)) - r) / width;
+            if (fabsf(d) < 2) fx_px(x, y, c, a * (1 - d * d / 4) * (1 - d * d / 4));
+        }
+}
+
+// After a frame: keep it, and work out where the light goes on it.
+void fx_aim() {
+    if (!F) return;
+    const Pub &v = S->view;
+    for (int r = 0; r < BOX; ++r) memcpy(F->clean + r * BOX, s_pix + (BOX_Y0 + r) * SCR + BOX_X0, BOX * sizeof(lv_color_t));
+    for (int k = 0; k < FX_BANDS; ++k) { F->a[k] = BOX; F->b[k] = -1; }
+    const float lat0 = v.posOk ? v.lat : s_homeLat * RAD, lon0 = v.posOk ? v.lon : s_homeLon * RAD;
+    const float sl = sinf(lat0), cl = cosf(lat0);
+    const Pt h = project(s_homeLat * RAD, s_homeLon * RAD, sl, cl, lon0);
+    s_homeSeen = h.z > 0.05f; s_hx = h.x; s_hy = h.y;
+    s_link = v.posOk && v.el > 0 && s_homeSeen;
+    if ((int32_t)(s_demoUntil - millis()) > 0 && v.posOk) { s_homeSeen = s_link = true; s_hx = GCX - 58; s_hy = GCY + 34; }
+    s_tailN = 0;
+    if (v.posOk && v.trkN == TRK_N) {                       // from the satellite backwards, a step a pixel
+        Pt last = { (float)GCX, (float)GCY, 1 };
+        for (int i = TRK_BACK - 1; i >= 0 && s_tailN < TAIL_MAX; --i) {
+            const Pt p = project(v.trk[i][0], v.trk[i][1], sl, cl, lon0);
+            if (p.z < 0.02f) break;
+            const float dx = p.x - last.x, dy = p.y - last.y, len = sqrtf(dx * dx + dy * dy);
+            for (float t = 0; t < len && s_tailN < TAIL_MAX; t += 1.0f)
+                F->tail[s_tailN++] = { (int16_t)lroundf(last.x + dx * t / len), (int16_t)lroundf(last.y + dy * t / len) };
+            last = p;
+        }
+    }
+    s_fxOn = true;
+}
+
+void fx_draw() {
+    if (!F || !s_fxOn) return;
+    for (int k = 0; k < FX_BANDS; ++k) {
+        F->pa[k] = F->a[k]; F->pb[k] = F->b[k]; F->a[k] = BOX; F->b[k] = -1;
+        if (F->pb[k] < F->pa[k]) continue;
+        for (int r = k * 16; r < k * 16 + 16 && r < BOX; ++r)
+            memcpy(s_pix + (BOX_Y0 + r) * SCR + BOX_X0 + F->pa[k], F->clean + r * BOX + F->pa[k], (F->pb[k] - F->pa[k] + 1) * sizeof(lv_color_t));
+    }
+    const uint32_t now = millis();
+    const lv_color_t white = lv_color_mix(lv_color_white(), C_AMBER, 170);
+    if (S->view.posOk) {
+        // the tail: brightest at the satellite, and a gleam running along it towards it
+        const float gleam = s_tailN * (1.0f - (float)(now % 2400) / 2400.0f);
+        for (int i = 10; i < s_tailN; ++i) {
+            const float left = 1.0f - (float)i / s_tailN, g = (i - gleam) / 7.0f;
+            const float a = 0.80f * left * left + (g > -2 && g < 2 ? 0.55f * expf(-g * g) * left : 0);
+            fx_bead(F->tail[i].x, F->tail[i].y, i < 46 ? white : C_AMBER, a);
+        }
+        const float breath = 0.5f + 0.5f * sinf((float)(now % 2600) * (2 * (float)M_PI / 2600));
+        fx_ring(GCX, GCY, 15.0f + 2.0f * breath, 3.0f, C_AMBER, 0.22f + 0.34f * breath);
+    }
+    if (s_homeSeen) {
+        const uint32_t at = now % FX_WAVE_MS;
+        for (int k = 0; k < 2; ++k) {
+            const int32_t since = (int32_t)at - k * 600;
+            if (since < 0 || since >= (int32_t)FX_RUN_MS) continue;
+            const float t = (float)since / FX_RUN_MS;
+            fx_ring(s_hx, s_hy, 5 + 21 * (1 - (1 - t) * (1 - t)), 1.3f, C_AMBER, 0.9f * (1 - t) * (k ? 0.65f : 1.0f));
+        }
+    }
+    if (s_link) {                                           // home to satellite, pulses going up
+        const float dx = GCX - s_hx, dy = GCY - s_hy, len = sqrtf(dx * dx + dy * dy);
+        const float run = (now % 900) / 900.0f * 26.0f;
+        for (float t = 8; t < len - 12; t += 1.0f) {
+            float p = fmodf(t - run + 260.0f, 26.0f); if (p > 13) p -= 26;
+            fx_bead(s_hx + dx * t / len, s_hy + dy * t / len, white, 0.30f + 0.70f * expf(-p * p / 9.0f));
+        }
+    }
+    for (int k = 0; k < FX_BANDS; ++k) {
+        const int a = LV_MIN(F->a[k], F->pa[k]), b = LV_MAX(F->b[k], F->pb[k]);
+        if (b < a) continue;
+        const lv_area_t r = { (lv_coord_t)(BOX_X0 + a), (lv_coord_t)(BOX_Y0 + k * 16), (lv_coord_t)(BOX_X0 + b), (lv_coord_t)(BOX_Y0 + LV_MIN(k * 16 + 15, BOX - 1)) };
+        lv_obj_invalidate_area(s_canvas, &r);
+    }
+    static uint32_t n = 0, us = 0, since = 0;
+    ++n; us += millis() - now;
+    if (now - since >= 15000) {
+        if (since) Serial.printf("[sat] light %lu fps, %lu ms each\n", (unsigned long)(n * 1000 / (now - since)), (unsigned long)(us / n));
+        since = now; n = us = 0;
+    }
+}
+
 void set_texts(uint32_t now) {
     const Pub &v = S->view;
     const int i = s_sat;
@@ -727,9 +854,14 @@ void tick_cb(lv_timer_t *) {
     if (S->pub.seq != s_drawnSeq) { S->view = S->pub; s_drawnSeq = S->pub.seq; fresh = true; }
     portEXIT_CRITICAL(&s_mux);
     const uint32_t ms = millis();
-    if (!fresh && !s_dirty && ms - s_lastFrameMs < 1000) return;
+    if (!fresh && !s_dirty && ms - s_lastFrameMs < 1000) {
+        if (lv_scr_act() == s_scr && !orb_screen_covered()) fx_draw();
+        return;
+    }
     s_lastFrameMs = ms; s_dirty = false;
     draw_frame();
+    fx_aim();
+    fx_draw();                    // with it, or the light would blink once a second
     set_texts((uint32_t)time(nullptr));
 }
 
@@ -737,6 +869,8 @@ void release_all() {
     if (s_canvas) { lv_obj_del(s_canvas); s_canvas = nullptr; }
     if (s_pix) { heap_caps_free(s_pix); s_pix = nullptr; }
     if (s_box) { heap_caps_free(s_box); s_box = nullptr; }
+    if (F) { heap_caps_free(F); F = nullptr; }
+    s_fxOn = false; s_tailN = 0;
     for (auto &b : s_dayBand)   if (b) { heap_caps_free(b); b = nullptr; }
     for (auto &b : s_nightBand) if (b) { heap_caps_free(b); b = nullptr; }
     for (auto &l : s_lut) if (l) { heap_caps_free(l); l = nullptr; }
@@ -844,7 +978,7 @@ void init() {
     lv_obj_set_style_text_align(s_msg, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_msg, LV_ALIGN_CENTER, 0, -10);
     lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
-    s_timer = lv_timer_create(tick_cb, 40, nullptr);
+    s_timer = lv_timer_create(tick_cb, 30, nullptr);
 
     if (!S) return;
     StackType_t *stack = (StackType_t *)heap_caps_malloc(TASK_STACK, MALLOC_CAP_SPIRAM);
@@ -852,6 +986,7 @@ void init() {
     if (!s_task) Serial.println("[sat] could not create the worker");
 }
 
+void demoLink() { s_demoUntil = millis() + 20000; s_dirty = true; }
 lv_obj_t *screen() { return s_scr; }
 
 void onEnter(double homeLat, double homeLon, const char *homeName) {
@@ -878,6 +1013,7 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
     s_pix = (lv_color_t *)heap_caps_malloc((size_t)SCR * SCR * sizeof(lv_color_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s_box = (lv_color_t *)heap_caps_malloc((size_t)BOX * BOX * sizeof(lv_color_t), MALLOC_CAP_SPIRAM);
     T = (Tables *)heap_caps_calloc(1, sizeof(Tables), MALLOC_CAP_SPIRAM);
+    F = (Fx *)heap_caps_malloc(sizeof(Fx), MALLOC_CAP_SPIRAM);   // without it the page is still, as before
     bool ok = s_pix && s_box && T;
     for (int b = 0; ok && b < NBAND_TEX; ++b) {
         s_dayBand[b]   = (uint16_t *)heap_caps_malloc((size_t)TEX_W * BAND * 2, MALLOC_CAP_SPIRAM);
@@ -988,6 +1124,7 @@ void fetchTle() {
 
 #else
 namespace satview {
+void demoLink() {}
 void init() {}
 lv_obj_t *screen() { return nullptr; }
 void onEnter(double, double, const char *) {}

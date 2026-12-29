@@ -42,6 +42,35 @@ void noteActivity();
 void setRotation(uint16_t degrees);
 uint16_t rotation();
 
+// ---- the direct path to the glass (radar_fx, the page slide) ----
+// The page as LVGL last drew it, 466x466 RGB565. Kept current at rotation 0 only.
+uint16_t *frame();
+// While on, LVGL draws into frame() and marks bands dirty, and nothing reaches the panel.
+void absorb(bool on);
+constexpr int BAND_ROWS = 16;
+bool takeDirty(int band, int16_t *x1, int16_t *x2);   // and clears it
+// Two buffers taking turns: fill one while the other is on its way to the panel. x and w
+// must be even, pixels byte-swapped. Loop task only, never from inside an LVGL draw.
+uint16_t *bandBuffer();
+void bandPush(int x, int y, int w, int h);
+void bandEnd();
+void pushFrame();                                     // all of frame(), as it is
+// Another pair of band buffers, for drawing from a second task while LVGL needs its own.
+// nullptr = back to the usual ones. Only one task may push at a time.
+void bandBuffers(uint16_t *a, uint16_t *b);
+// One more picture's worth of PSRAM (434 KB), taken once at the start and never given back.
+// The radar beam keeps its table in it, the page slide the incoming page; never both at once
+// (radar_fx::freeze() lets go of it). Taking it afresh each time broke the memory into pieces
+// too small for the weather radar's own buffers.
+uint16_t *scratch();
+bool direct();                 // drawing straight to the panel is possible now
+// A box of a full-screen picture straight to the glass, and into frame() so the two agree.
+// x1,y1 even and x2,y2 odd. False = not possible now (turned, or somebody else has the panel).
+bool pushBox(const uint16_t *pic, int x1, int y1, int x2, int y2);
+// The same memory as four slots of half a band, for computing on both cores at once.
+uint16_t *slot(int i);
+void slotPush(uint16_t *buf, int x, int y, int w, int h);
+
 } // namespace display
 
 uint32_t display_frames();   // total rendered frames (for FPS measurement)

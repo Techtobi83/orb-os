@@ -7,9 +7,12 @@
 #include "config.h"
 #include "radar_view.h"
 #include "ui.h"
+#include "radar_fx.h"
+#include "radio_fx.h"
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
+#include <driver/spi_master.h>
 #include <lvgl.h>
 #include <esp_heap_caps.h>
 #include <math.h>
@@ -58,6 +61,10 @@ static int32_t    s_rotCosQ16 = 65536;       // fixed-point values used in the p
 static int32_t    s_rotSinQ16 = 0;
 static lv_color_t *s_rotBuf = nullptr;       // PSRAM scratch for rotated output (see begin())
 static lv_color_t *s_frameBuf = nullptr;     // full logical framebuffer for arbitrary-angle sampling
+
+static bool s_absorb = false;
+static int16_t s_dirtyA[(SCREEN_H + display::BAND_ROWS - 1) / display::BAND_ROWS];
+static int16_t s_dirtyB[(SCREEN_H + display::BAND_ROWS - 1) / display::BAND_ROWS];
 
 static void draw_block(int16_t x, int16_t y, lv_color_t *pixels, uint16_t w, uint16_t h) {
 #if (LV_COLOR_16_SWAP != 0)
@@ -164,7 +171,7 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *px) 
     // on every frame for every user; skipping it keeps those paths exactly as before.
     // Switching TO an arbitrary angle invalidates the whole screen (see setRotation),
     // so the framebuffer is fully repopulated before it is ever sampled.
-    if (arbitrary && s_frameBuf) {
+    if ((arbitrary || angle == 0) && s_frameBuf) {
         for (int row = 0; row < h; ++row) {
             memcpy(s_frameBuf + (area->y1 + row) * SCREEN_W + area->x1,
                    px + row * w, (size_t)w * sizeof(lv_color_t));
@@ -175,6 +182,18 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *px) 
         flush_arbitrary(area);
         if (lv_disp_flush_is_last(drv)) s_frameCount++;
         s_flushUs += micros() - t_flush0;
+        lv_disp_flush_ready(drv);
+        return;
+    }
+
+    if (s_absorb && angle == 0 && s_frameBuf) {
+        for (int b = area->y1 / display::BAND_ROWS; b <= area->y2 / display::BAND_ROWS; ++b) {
+            if (s_dirtyA[b] > s_dirtyB[b]) { s_dirtyA[b] = area->x1; s_dirtyB[b] = area->x2; }
+            else { s_dirtyA[b] = LV_MIN(s_dirtyA[b], area->x1); s_dirtyB[b] = LV_MAX(s_dirtyB[b], area->x2); }
+        }
+        if (lv_disp_flush_is_last(drv)) s_frameCount++;
+        s_flushUs += micros() - t_flush0;
+        radar_fx::keepUp();               // px is in the frame already, so its buffer is free here
         lv_disp_flush_ready(drv);
         return;
     }
@@ -337,6 +356,116 @@ void loop() {
     const uint32_t t0 = micros();
     lv_timer_handler();
     s_lvglUs += micros() - t0;
+    radar_fx::tick();
+    radio_fx::tick();
+}
+
+// ---- the direct path ----
+//
+// Arduino_GFX converts a chunk, sends it, waits, converts the next: the wire idles while the
+// CPU works and the CPU idles while the wire works. Here the next band is computed while the
+// previous one is still going out. The bus and device stay Arduino_GFX's own; only its
+// private handle is borrowed (the explicit-instantiation route C++ allows), so commands and
+// pixels keep going through one device and never overlap.
+namespace {
+struct HandleTag { typedef spi_device_handle_t Arduino_ESP32QSPI::*type; friend type steal(HandleTag); };
+template <typename T, typename T::type M> struct Steal { friend typename T::type steal(T) { return M; } };
+template struct Steal<HandleTag, &Arduino_ESP32QSPI::_handle>;
+
+spi_transaction_ext_t s_tx;
+bool s_txBusy = false;
+int  s_txHalf = 0;
+spi_device_handle_t qspi() { return static_cast<Arduino_ESP32QSPI *>(s_bus)->*steal(HandleTag()); }
+inline void copySwapped(uint16_t *d, const uint16_t *s, int n) {
+    for (int i = 0; i < n; ++i) d[i] = __builtin_bswap16(s[i]);
+}
+}
+
+uint16_t *frame() { return (uint16_t *)s_frameBuf; }
+
+void absorb(bool on) {
+    s_absorb = on;
+    for (auto &a : s_dirtyA) a = 1;
+    for (auto &b : s_dirtyB) b = 0;
+}
+
+bool takeDirty(int b, int16_t *x1, int16_t *x2) {
+    if (s_dirtyA[b] > s_dirtyB[b]) return false;
+    *x1 = s_dirtyA[b]; *x2 = s_dirtyB[b];
+    s_dirtyA[b] = 1; s_dirtyB[b] = 0;
+    return true;
+}
+
+// The two halves of LVGL's own draw buffer, which is idle whenever LVGL is not drawing.
+// Internal RAM is too scarce here to hold a second pair.
+static uint16_t *s_ownBand[2] = { nullptr, nullptr };
+void bandBuffers(uint16_t *a, uint16_t *b) { s_ownBand[0] = a; s_ownBand[1] = b; s_txHalf = 0; }
+uint16_t *bandBuffer() {
+    if (s_ownBand[0]) return s_ownBand[s_txHalf];
+    return (uint16_t *)s_buf1 + (s_txHalf ? SCREEN_W * BAND_ROWS : 0);
+}
+
+void bandEnd() {
+    if (!s_txBusy) return;
+    spi_device_polling_end(qspi(), portMAX_DELAY);
+    digitalWrite(PIN_LCD_CS, HIGH);
+    s_txBusy = false;
+}
+
+bool direct() { return !s_absorb && s_frameBuf && s_rot == 0; }
+
+bool pushBox(const uint16_t *pic, int x1, int y1, int x2, int y2) {
+    if (s_absorb || !s_frameBuf || s_rot != 0) return false;
+    const int w = x2 - x1 + 1;
+    for (int y0 = y1; y0 <= y2; y0 += BAND_ROWS) {
+        const int rows = LV_MIN(BAND_ROWS, y2 - y0 + 1);
+        uint16_t *d = bandBuffer();
+        for (int y = y0; y < y0 + rows; ++y, d += w) {
+            const uint16_t *s = pic + y * SCREEN_W + x1;
+            copySwapped(d, s, w);
+            memcpy(frame() + y * SCREEN_W + x1, s, (size_t)w * 2);
+        }
+        bandPush(x1, y0, w, rows);
+    }
+    bandEnd();
+    return true;
+}
+
+uint16_t *scratch() {
+    static uint16_t *s = (uint16_t *)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2, MALLOC_CAP_SPIRAM);
+    return s;
+}
+uint16_t *slot(int i) { return (uint16_t *)s_buf1 + (size_t)i * SCREEN_W * (BAND_ROWS / 2); }
+
+void bandPush(int x, int y, int w, int h) {
+    slotPush(bandBuffer(), x, y, w, h);
+    s_txHalf ^= 1;
+}
+
+void slotPush(uint16_t *buf, int x, int y, int w, int h) {
+    bandEnd();
+    s_gfx->startWrite();
+    s_gfx->writeAddrWindow(x, y, w, h);
+    s_gfx->endWrite();
+    memset(&s_tx, 0, sizeof(s_tx));
+    s_tx.base.flags = SPI_TRANS_MODE_QIO;
+    s_tx.base.cmd = 0x32;
+    s_tx.base.addr = 0x003C00;
+    s_tx.base.tx_buffer = buf;
+    s_tx.base.length = (size_t)w * h * 16;
+    digitalWrite(PIN_LCD_CS, LOW);
+    if (spi_device_polling_start(qspi(), &s_tx.base, portMAX_DELAY) == ESP_OK) s_txBusy = true;
+    else digitalWrite(PIN_LCD_CS, HIGH);
+}
+
+void pushFrame() {
+    if (!s_frameBuf || s_rot != 0) return;
+    for (int y = 0; y < SCREEN_H; y += BAND_ROWS) {
+        const int rows = LV_MIN(BAND_ROWS, SCREEN_H - y);
+        copySwapped(bandBuffer(), frame() + y * SCREEN_W, rows * SCREEN_W);
+        bandPush(0, y, SCREEN_W, rows);
+    }
+    bandEnd();
 }
 
 void markInput(uint32_t ms) { s_inputAtMs = ms ? ms : 1; s_inputPx0 = s_flushedPx; }

@@ -58,6 +58,7 @@ extern "C" { volatile int orb_lv_psram_scope = 0; }   // declared in lv_psram_al
 #include "knob.h"                    // rotary encoder on the 8-pin header
 #include "app_shell.h"               // "channel changer": knob flips between apps
 #include "input_router.h"            // shared knob->app_shell routing (device + sim)
+#include "page_slide.h"               // the page follows the finger, under a lit rim
 #include "touch_swipe.h"             // sideways swipe on the glass (TOUCH_SWIPE_ENABLED)
 #include "forecast_view.h"           // "Vorhersage", the forecast dial (FORECAST_ENABLED)
 #include "mesh_view.h"               // "MeshCore": the owner's repeater and its neighbours (MESH_ENABLED)
@@ -3017,7 +3018,7 @@ static void handleAppPage() {
              "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Netzentgelt, Steuern und Umlagen nach "
              "Postleitzahl), <a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (B&ouml;rsenpreis, "
              "Bundesnetzagentur / SMARD.de, CC BY 4.0), Postleitzahl: &copy; <a href='https://www.openstreetmap.org/copyright'>"
-             "OpenStreetMap</a>-Mitwirkende (Nominatim).";
+             "OpenStreetMap</a>-Mitwirkende (Nominatim). Ersatzquelle bei St&ouml;rungen: <a href='https://www.awattar.de'>aWATTar</a> (Stundenpreise).";
         en = "Today's household power price where the Orb stands, as it is on a dynamic tariff: the exchange price plus "
              "network fees, taxes, levies and VAT. The place and the price now above, the day's course below with the day's "
              "average; around the edge the 24 hours as bars, longer and redder the dearer, the sun on the time now, the green "
@@ -3028,7 +3029,7 @@ static void handleAppPage() {
              "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (network fees, taxes and levies by postcode), "
              "Fraunhofer ISE's <a href='https://www.energy-charts.info'>Energy-Charts</a> (exchange price, Bundesnetzagentur / "
              "SMARD.de, CC BY 4.0), postcode: &copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> "
-             "contributors (Nominatim).";
+             "contributors (Nominatim). Stand-in during outages: <a href='https://www.awattar.de'>aWATTar</a> (hourly prices).";
     }
     h += de ? dt : en;
     h += "</p></body></html>";
@@ -4596,6 +4597,7 @@ void setup() {
     // so a level set in Settings > Display came back only after the screen had dimmed
     // once. loadSettings() ran above, so the saved value is already in g_brightnessDay.
     applyBrightness();
+    page_slide::begin();
     // The bake, now that there is a screen to narrate it on. Only does real work on the
     // first boot after a theme push; the progress callback puts "Preparing theme, k of n"
     // on update_ui's plain panel while it grinds, which is the second-restart leg of an
@@ -5421,11 +5423,16 @@ void loop() {
     input_router::tick();                                    // a settling rock, resolved without new input
 #if TOUCH_SWIPE_ENABLED
     {   // Face down, the glass is against the table: nothing it reports is a person.
-        const touch_swipe::Result t = touch_swipe::poll(millis());
+        touch_swipe::Result t = touch_swipe::poll(millis());
         if (t != touch_swipe::NONE && !g_asleep) {
             g_lastHandMs = millis();
             display::noteActivity();                   // like the knob: touch keeps it awake
             if (g_idle) { g_idle = false; applyBrightness(); }
+            if (t == touch_swipe::TOUCH) {             // page_slide has the finger until it lifts
+                t = page_slide::stroke();
+                g_lastHandMs = millis();
+                display::noteActivity();
+            }
             if (t == touch_swipe::NEXT || t == touch_swipe::PREV) {
                 diag::log("swipe %s (app %s)", t == touch_swipe::NEXT ? "next" : "prev", app_shell::name());
                 input_router::swipe(t == touch_swipe::NEXT ? +1 : -1);

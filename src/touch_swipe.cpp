@@ -63,14 +63,26 @@ void begin() {
     touch_begin();
 }
 
+bool finger(int &x0, int &y0, int &x, int &y) { x0 = s_x0; y0 = s_y0; x = s_x; y = s_y; return s_down; }
 void lastTap(int &x, int &y) { x = s_x0; y = s_y0; }   // where it landed, not where it lifted
+
+static struct { int x0, y0, x1, y1; uint32_t t0, ms; bool on; } s_play;
+void play(int x0, int y0, int x1, int y1, uint32_t ms) { s_play = { x0, y0, x1, y1, millis(), ms ? ms : 1, true }; }
+static bool read(uint16_t *x, uint16_t *y) {
+    if (!s_play.on) return touch_read(x, y);
+    const uint32_t t = millis() - s_play.t0;
+    if (t >= s_play.ms) { s_play.on = false; return false; }
+    *x = (uint16_t)(s_play.x0 + (s_play.x1 - s_play.x0) * (int)t / (int)s_play.ms);
+    *y = (uint16_t)(s_play.y0 + (s_play.y1 - s_play.y0) * (int)t / (int)s_play.ms);
+    return true;
+}
 
 Result poll(uint32_t nowMs) {
     if (nowMs - s_lastPoll < TOUCH_POLL_MS) return NONE;
     s_lastPoll = nowMs;
 
     uint16_t x, y;
-    if (touch_read(&x, &y)) {
+    if (read(&x, &y)) {
         s_upPolls = 0;
         if (!s_down) {
             s_down = true;

@@ -909,6 +909,37 @@ static void blit_upright(const uint8_t *src, int sw, int sh, int pivotX, int piv
     }
 }
 
+// One row of the rotated sprite over the canvas, normal blend, in whole numbers. The same four
+// texels weighted by the same coverage as the float loop below, without a division: the colour
+// stays multiplied by its alpha all the way to the pixel.
+__attribute__((optimize("O3")))
+static void blend_row_fixed(const uint8_t *src, int sw, int sh, int32_t sx, int32_t sy, int32_t dsx, int32_t dsy,
+                            uint16_t *dst, int n) {
+    const int stride = sw * 3;
+    for (; n > 0; --n, ++dst, sx += dsx, sy += dsy) {
+        const int x = sx >> 16, y = sy >> 16;
+        if (x < 0 || y < 0 || x + 1 >= sw || y + 1 >= sh) continue;
+        const uint8_t *p = src + y * stride + x * 3, *q = p + stride;
+        const uint32_t a0 = p[2], a1 = p[5], a2 = q[2], a3 = q[5];
+        if (!(a0 | a1 | a2 | a3)) continue;
+        const uint32_t fx = (sx >> 8) & 255, fy = (sy >> 8) & 255;
+        const uint32_t w3 = (fx * fy) >> 8, w1 = fx - w3, w2 = fy - w3, w0 = 256 - fx - fy + w3;
+        const uint32_t k0 = a0 * w0, k1 = a1 * w1, k2 = a2 * w2, k3 = a3 * w3;
+        uint32_t sum = k0 + k1 + k2 + k3;                       // 0..65280
+        if (sum < 8 * 256) continue;
+        const uint32_t c0 = p[0] | (p[1] << 8), c1 = p[3] | (p[4] << 8), c2 = q[0] | (q[1] << 8), c3 = q[3] | (q[4] << 8);
+        uint32_t r = (c0 >> 11) * k0 + (c1 >> 11) * k1 + (c2 >> 11) * k2 + (c3 >> 11) * k3;
+        uint32_t g = ((c0 >> 5) & 63) * k0 + ((c1 >> 5) & 63) * k1 + ((c2 >> 5) & 63) * k2 + ((c3 >> 5) & 63) * k3;
+        uint32_t b = (c0 & 31) * k0 + (c1 & 31) * k1 + (c2 & 31) * k2 + (c3 & 31) * k3;
+        sum += sum >> 8; r += r >> 8; g += g >> 8; b += b >> 8;   // 255 * 256 becomes 65535
+        const uint32_t d = *dst, rest = 65536 - sum;
+        r = (r + (d >> 11) * rest + 0x8000) >> 16;
+        g = (g + ((d >> 5) & 63) * rest + 0x8000) >> 16;
+        b = (b + (d & 31) * rest + 0x8000) >> 16;
+        *dst = (uint16_t)((r << 11) | (g << 5) | b);
+    }
+}
+
 static void blend_custom_hand(const uint8_t *src, int sw, int sh, int pivotX, int pivotY, float cx, float cy, float angleDeg, int blend) {
     if (!src || !s_buf) return;
     // The static layers (kinds 3 and 4) are always here, and a hand passing 12 lands here
@@ -963,6 +994,12 @@ static void blend_custom_hand(const uint8_t *src, int sw, int sh, int pivotX, in
         // a row, which turns four multiplies and four adds per pixel into two adds.
         float sxf = (rx0 - cx) * ct + ax;
         float syf = -(rx0 - cx) * st + ay;
+        if (blend == 0) {            // nearly every hand, and the loop that decides how smoothly it moves
+            blend_row_fixed(src, sw, sh, (int32_t)lroundf(sxf * 65536.0f), (int32_t)lroundf(syf * 65536.0f),
+                            (int32_t)lroundf(ct * 65536.0f), (int32_t)lroundf(-st * 65536.0f),
+                            (uint16_t *)&s_buf[dy * SCREEN_W + rx0], rx1 - rx0 + 1);
+            continue;
+        }
         for (int dx = rx0; dx <= rx1; ++dx, sxf += ct, syf -= st) {
             const int sx0 = (int)floorf(sxf), sy0 = (int)floorf(syf), sx1 = sx0 + 1, sy1 = sy0 + 1;
             if (sx0 < 0 || sy0 < 0 || sx1 >= sw || sy1 >= sh) continue;
@@ -1324,7 +1361,11 @@ static uint32_t sweep_period() {
     // QSPI, roughly as much again. Measured: 26 ms of work held 13 frames a second at a 70 ms
     // period, and 52 ms of work could not hold 25 at a 40 ms one.
     float ms = s_sweepMs * 2.0f;
-    if (ms < 33.0f) ms = 33.0f;
+    // With a balance wheel on the dial the hand leaves it room: 20 frames a second is a step of
+    // about one pixel at the hand's tip, and the wheel is what the eye follows.
+    const theme_style::Clock::Swing &sw = theme_style::clock().swing1;
+    const float least = sw.amp > 0.0f && sw.hz > 0.0f ? 50.0f : 33.0f;
+    if (ms < least) ms = least;
     if (ms > 150.0f) ms = 150.0f;
     return (uint32_t)ms;
 }
@@ -1522,23 +1563,61 @@ static bool swing_refresh(lv_area_t &r) {
     return true;
 }
 
+static day_ring::Ring s_ring;                // see ring_refresh()
+static bool           s_ringOn = false;
+
+// A box of the canvas straight to the panel, when nothing but the canvas is there. LVGL would
+// compose and send the same pixels, several times slower.
+static bool box_direct(const lv_area_t &box) {
+#if defined(ESP_PLATFORM)
+    for (lv_obj_t *layer : { s_screen, lv_layer_top(), lv_layer_sys() })
+        for (uint32_t i = 0; i < lv_obj_get_child_cnt(layer); ++i) {
+            lv_obj_t *o = lv_obj_get_child(layer, i);
+            if (o == s_canvas || lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+            if (s_ringOn && o == s_ring.arc) {                 // as wide as the dial, but empty inside its track
+                const int in = day_ring::RING_R - day_ring::RING_W / 2 - 2;
+                const int fx = LV_MAX(LV_ABS(box.x1 - SCREEN_CX), LV_ABS(box.x2 + 1 - SCREEN_CX));
+                const int fy = LV_MAX(LV_ABS(box.y1 - SCREEN_CY), LV_ABS(box.y2 + 1 - SCREEN_CY));
+                if (fx * fx + fy * fy < in * in) continue;
+            }
+            lv_area_t a, both; lv_obj_get_coords(o, &a);
+            if (_lv_area_intersect(&both, &a, &box)) return false;
+        }
+    return display::pushBox((const uint16_t *)s_buf, box.x1 & ~1, box.y1 & ~1,
+                            (box.x2 | 1) < SCREEN_W ? box.x2 | 1 : SCREEN_W - 1, (box.y2 | 1) < SCREEN_H ? box.y2 | 1 : SCREEN_H - 1);
+#else
+    return false;
+#endif
+}
+
 // One frame of sweep: restore the hand's box out of the cache, turn the hand into it, put
 // the glass back over that box, and invalidate only that.
-static void sweep_frame(float secs) {
+//
+// wheelOnly: the same work for the swinging layer's box alone, with the second hand left at the
+// angle it already has. The balance wheel used to be redrawn with the hand, about twelve times a
+// second, and at 110 degrees either side it jumped up to 35 degrees a frame. It also pulled the
+// repainted box from wherever the hand was right across to the wheel. Now each has its own beat
+// and its own box (2.49.0).
+static void sweep_frame(float secs, bool wheelOnly = false) {
 #if defined(ESP_PLATFORM)
     const uint32_t t0 = micros();
 #endif
     const theme_style::Clock &cs = theme_style::clock();
     const theme_style::Hand &hd = cs.hand[2];
-    const float ang = secs * 6.0f;
+    const float ang = wheelOnly ? s_prevAng : secs * 6.0f;
 
-    lv_area_t box = second_box(ang);
-    if (s_prevSecValid) area_join(box, s_prevSec);
-    s_prevSec = second_box(ang);
-    s_prevSecValid = true;
-    lv_area_t swingR;
-    const bool swing = swing_refresh(swingR);
-    if (swing) area_join(box, swingR);
+    lv_area_t box, swingR;
+    bool swing = false;
+    if (wheelOnly) {
+        if (!swing_refresh(swingR)) return;
+        swing = true;
+        box = swingR;
+    } else {
+        box = second_box(ang);
+        if (s_prevSecValid) area_join(box, s_prevSec);
+        s_prevSec = second_box(ang);
+        s_prevSecValid = true;
+    }
 
     s_clipX0 = box.x1; s_clipY0 = box.y1; s_clipX1 = box.x2; s_clipY1 = box.y2;
 
@@ -1558,7 +1637,7 @@ static void sweep_frame(float secs) {
     static int runLo[SCREEN_H], runHi[SCREEN_H];
     for (int y = box.y1; y <= box.y2; ++y) {
         int lo = 1 << 20, hi = -(1 << 20), a, b;
-        if (!s_fullNext && sw > 0) {
+        if (!s_fullNext && sw > 0 && !wheelOnly) {
             const float angs[2] = { s_prevAng, ang };
             for (int i = 0; i < 2; ++i) {
                 if (sprite_span(y, angs[i], (float)hd.centerX, (float)hd.centerY,
@@ -1587,7 +1666,7 @@ static void sweep_frame(float secs) {
         memcpy(&s_buf[y * SCREEN_W + lo], &s_under[y * SCREEN_W + lo],
                (size_t)(hi - lo + 1) * sizeof(lv_color_t));
     }
-    s_fullNext = false;
+    if (!wheelOnly) s_fullNext = false;
     s_prevAng = ang;
     // From here on, every layer is confined to exactly what was wiped.
     s_runLo = runLo; s_runHi = runHi;
@@ -1654,8 +1733,24 @@ static void sweep_frame(float secs) {
     }
     clip_reset();
     // The box only. Invalidating the whole canvas would hand back every pixel this exists to
-    // avoid touching.
-    lv_obj_invalidate_area(s_canvas, &box);
+    // avoid touching. And of the hand's box only strips along the hand: the rectangle round a
+    // thin diagonal is a quarter of the screen, nearly all of it unchanged.
+    if (wheelOnly) {
+        if (!box_direct(box)) lv_obj_invalidate_area(s_canvas, &box);
+    } else {
+        for (int y0 = box.y1; y0 <= box.y2; y0 += 40) {
+            const int y1 = y0 + 39 < box.y2 ? y0 + 39 : box.y2;
+            int lo = 1 << 20, hi = -1;
+            for (int y = y0; y <= y1; ++y) {
+                if (runHi[y] < runLo[y]) continue;
+                if (runLo[y] < lo) lo = runLo[y];
+                if (runHi[y] > hi) hi = runHi[y];
+            }
+            if (hi < lo) continue;
+            const lv_area_t strip = { (lv_coord_t)lo, (lv_coord_t)y0, (lv_coord_t)hi, (lv_coord_t)y1 };
+            if (!box_direct(strip)) lv_obj_invalidate_area(s_canvas, &strip);
+        }
+    }
 
     // THE WORK, not the interval between frames.
     //
@@ -1666,6 +1761,16 @@ static void sweep_frame(float secs) {
     // depend on how often it is asked for, so that is what gets measured.
 #if defined(ESP_PLATFORM)
     {
+        static uint32_t wheelN = 0, wheelUs = 0, since = 0;
+        if (wheelOnly) {
+            ++wheelN; wheelUs += micros() - t0;
+            if (millis() - since >= 15000) {
+                if (since) Serial.printf("[clock] balance wheel %lu fps, %lu us each; second hand %d ms every %d\n",
+                                         (unsigned long)(wheelN * 1000 / (millis() - since)), (unsigned long)(wheelUs / wheelN), (int)s_sweepMs, (int)s_tickPeriod);
+                since = millis(); wheelN = wheelUs = 0;
+            }
+            return;
+        }
         const uint32_t took2 = micros() - t0;
         if (took2 < 400000UL) s_sweepMs += 0.1f * ((float)took2 / 1000.0f - s_sweepMs);
         const uint32_t want = sweep_period();
@@ -1752,8 +1857,6 @@ static void retime(void) {
 // The day ring, when the theme asks for it (clock_style "dayRing"). LVGL objects over the
 // canvas rather than pixels in it: the ring lies outside the hands' reach, so the hands never
 // need to pass over it, and it only changes once a minute.
-static day_ring::Ring s_ring;
-static bool           s_ringOn = false;
 static uint32_t       s_ringAt = 0;
 static void ring_refresh() {
     if (!s_ringOn) return;
@@ -1761,7 +1864,17 @@ static void ring_refresh() {
     s_ringAt = lv_tick_get();
 }
 
+static lv_timer_t *s_wheel = nullptr;
+static bool        s_sweepLive = false;      // the last tick drew the sweep, so its cache is good
+static constexpr uint32_t WHEEL_MS = 20;
+static void wheel_cb(lv_timer_t *) {
+    if (!s_sweepLive || lv_scr_act() != s_screen || !s_buf || !s_under || s_underMin < 0 || s_fullNext) return;
+    if (orb_screen_covered() || !sweep_possible()) return;
+    sweep_frame(0, true);
+}
+
 static void tick_cb(lv_timer_t * /*t*/) {
+    s_sweepLive = false;
     if (lv_scr_act() != s_screen) return;
     // No canvas, nothing to draw into. Not the same test as the one above: leaving the clock
     // runs onExit (which frees s_buf) at the START of the slide to the next app, while LVGL
@@ -1855,6 +1968,7 @@ static void tick_cb(lv_timer_t * /*t*/) {
         }
         sweep_pad_for_shadow();
         sweep_frame(railway_seconds(second_now()));
+        s_sweepLive = true;
         return;
     }
     redraw(&ti);
@@ -1975,6 +2089,7 @@ void clockview::init() {
 
     apply_face();
     s_tick = lv_timer_create(tick_cb, 1000, nullptr);
+    s_wheel = lv_timer_create(wheel_cb, WHEEL_MS, nullptr);
     retime();
 }
 

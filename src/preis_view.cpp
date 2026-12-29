@@ -21,7 +21,10 @@ LV_FONT_DECLARE(font_strom_20b);   // Montserrat 700: the three figures under th
 // The feed task asks, while the page is open and at most every PREIS_REFRESH_MS:
 //   1. once per location, OpenStreetMap's Nominatim for the postcode (kept in NVS, never shown);
 //   2. stromnetz-live for that postcode's net fees, taxes and levies and the place's name;
-//   3. Energy-Charts for today's exchange price of every quarter hour.
+//   3. Energy-Charts for today's exchange price of every quarter hour, or aWATTar for every
+//      hour when Energy-Charts does not answer (it was down on 2026-12-29).
+// The finished day is kept in NVS: the prices were fixed the day before, so a restart shows them
+// at once and an outage later in the day changes nothing.
 // The household price of a quarter hour is then (exchange + fees + taxes and levies) plus VAT,
 // which is exactly how stromnetz-live arrives at its own figures (checked against its minimum,
 // maximum and "now" on 2026-12-27). That gives the whole day's curve, not just the price now.
@@ -64,6 +67,7 @@ struct Data {
     bool     qv[NQ] = {};
     float    fees = 0, vat = 19;     // net fees + taxes and levies (ct), VAT (%)
     bool     haveFees = false;
+    bool     full = false;           // the quarter-hour curve, not the hourly stand-in
 };
 struct Shared { Data pub, work, view; };
 Shared *S = nullptr;
@@ -71,6 +75,7 @@ portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t s_seq = 0;
 volatile bool s_shown = true, s_active = false;
 uint32_t s_lastTry = 0;
+volatile bool s_pubFull = false;
 volatile int s_pubDay = 0;           // the published curve's day, for fetchWanted()
 
 // The postcode, as NVS keeps it, and where it was looked up.
@@ -477,8 +482,57 @@ bool lookup_plz(double lat, double lon) {
 
 void publish(const Data &w) {
     portENTER_CRITICAL(&s_mux);
-    S->pub = w; s_seq = s_seq + 1; s_pubDay = w.day;
+    S->pub = w; s_seq = s_seq + 1; s_pubDay = w.day; s_pubFull = w.full;
     portEXIT_CRITICAL(&s_mux);
+}
+
+// Today's finished curve in NVS, about 400 bytes, written once or twice a day.
+struct Saved {
+    uint32_t ver; int32_t day; float lat, lon, fees, vat; char ort[40]; uint8_t full;
+    int16_t  q[NQ];                  // 1/100 ct; INT16_MIN = no value
+};
+constexpr uint32_t SAVED_VER = 0x50520001;
+float s_curveLat = 1000, s_curveLon = 1000;     // where the published curve is for
+bool same_place(double lat, double lon) { return fabsf(s_curveLat - (float)lat) <= 0.01f && fabsf(s_curveLon - (float)lon) <= 0.01f; }
+
+void save_day(const Data &w, double lat, double lon) {
+    Saved v = {};
+    v.ver = SAVED_VER; v.day = w.day; v.lat = s_curveLat = (float)lat; v.lon = s_curveLon = (float)lon;
+    v.fees = w.fees; v.vat = w.vat; v.full = w.full;
+    snprintf(v.ort, sizeof(v.ort), "%s", w.ort);
+    for (int i = 0; i < NQ; ++i) v.q[i] = w.qv[i] ? (int16_t)lroundf(fmaxf(-300, fminf(300, w.q[i])) * 100) : INT16_MIN;
+    Preferences p;
+    if (!p.begin("capsuleradar", false)) return;
+    Saved old = {};
+    if (p.getBytes("spDay", &old, sizeof(old)) != sizeof(old) || memcmp(&old, &v, sizeof(v))) p.putBytes("spDay", &v, sizeof(v));
+    p.end();
+}
+
+void load_day() {
+    Preferences p;
+    if (!p.begin("capsuleradar", true)) return;
+    Saved v = {};
+    const bool ok = p.isKey("spDay") && p.getBytes("spDay", &v, sizeof(v)) == sizeof(v) && v.ver == SAVED_VER;
+    p.end();
+    if (!ok) return;
+    Data &w = S->work;
+    w.state = ST_OK; w.day = v.day; w.fees = v.fees; w.vat = v.vat; w.haveFees = true; w.full = v.full;
+    v.ort[sizeof(v.ort) - 1] = 0;
+    snprintf(w.ort, sizeof(w.ort), "%s", v.ort);
+    for (int i = 0; i < NQ; ++i) { w.qv[i] = v.q[i] != INT16_MIN; w.q[i] = w.qv[i] ? v.q[i] / 100.0f : 0; }
+    s_curveLat = v.lat; s_curveLon = v.lon;
+    publish(w);
+}
+
+// One price into the quarter hours it covers, if it is for `today`. ct/kWh net in, gross out.
+int put_price(time_t u, int quarters, float eurMwh, int today, const Data &w, float *q, bool *qv) {
+    struct tm lt; localtime_r(&u, &lt);
+    if ((lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday != today) return 0;
+    const float gross = (eurMwh / 10.0f + w.fees) * (1 + w.vat / 100.0f);
+    const int qi = (lt.tm_hour * 60 + lt.tm_min) / 15;
+    int n = 0;
+    for (int k = 0; k < quarters && qi + k < NQ; ++k) { q[qi + k] = gross; qv[qi + k] = true; ++n; }
+    return n;
 }
 
 }  // namespace
@@ -487,7 +541,7 @@ namespace preisview {
 
 void init() {
     void *mem = heap_caps_calloc(1, sizeof(Shared), MALLOC_CAP_SPIRAM);
-    if (mem) S = new (mem) Shared();
+    if (mem) { S = new (mem) Shared(); load_day(); }
     s_scr = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(s_scr, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
@@ -544,9 +598,9 @@ bool fetchWanted() {
     if (!today_key()) return false;
     if (!s_lastTry) return true;
     const uint32_t since = millis() - s_lastTry;
-    if (since >= PREIS_REFRESH_MS) return true;
-    // A curve for yesterday, or none: sooner, but never in a loop.
     const int today = today_key();
+    if (since >= (s_pubFull && s_pubDay == today ? PREIS_FULL_MS : PREIS_REFRESH_MS)) return true;
+    // A curve for yesterday, or none: sooner, but never in a loop.
     return since >= PREIS_RETRY_MS && today && s_pubDay != today;
 }
 
@@ -558,6 +612,8 @@ void fetch(double lat, double lon, bool located) {
     w = S->pub;
     portEXIT_CRITICAL(&s_mux);
     if (!located) { w.state = ST_NOLOC; publish(w); return; }
+    if (w.day && !same_place(lat, lon)) { w.day = 0; w.state = ST_NONE; }                       // the Orb has moved
+    if (w.state == ST_OK && w.full && w.day == today_key() && same_place(lat, lon)) return;   // the day is complete
     load_plz();
     NetTlsPermit tls;
     // 1. The postcode, once per location (moved more than about a kilometre: ask again).
@@ -589,7 +645,7 @@ void fetch(double lat, double lon, bool located) {
     // 3. Energy-Charts: today's exchange price for every quarter hour (about 2 KB), EUR/MWh.
     bool curve = false;
     const int today = today_key();
-    if (w.haveFees && today && net_fetch_psram(PREIS_EC_URL, ADSB_USER_AGENT, &body, &len, 32768, 6000, 15000)) {
+    if (w.haveFees && today && net_fetch_psram(PREIS_EC_URL, ADSB_USER_AGENT, &body, &len, 32768, 5000, 9000)) {
         JsonDocument doc;
         const DeserializationError e = deserializeJson(doc, (const char *)body, len);
         heap_caps_free(body); body = nullptr;
@@ -601,20 +657,38 @@ void fetch(double lat, double lon, bool located) {
             const int step = ts.size() >= 2 ? (int)((ts[1] | 0L) - (ts[0] | 0L)) : 900;
             for (size_t i = 0; i < ts.size(); ++i) {
                 if (pr[i].isNull()) continue;
-                const time_t u = (time_t)(ts[i] | 0L);
-                struct tm lt; localtime_r(&u, &lt);
-                if ((lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday != today) continue;
-                const float gross = (pr[i].as<float>() / 10.0f + w.fees) * (1 + w.vat / 100.0f);
-                const int qi = (lt.tm_hour * 60 + lt.tm_min) / 15;
-                for (int k = 0; k < (step >= 3600 ? 4 : 1) && qi + k < NQ; ++k) { q[qi + k] = gross; qv[qi + k] = true; ++n; }
+                n += put_price((time_t)(ts[i] | 0L), step >= 3600 ? 4 : 1, pr[i].as<float>(), today, w, q, qv);
             }
-            if (n >= 4) { memcpy(w.q, q, sizeof(q)); memcpy(w.qv, qv, sizeof(qv)); w.day = today; curve = true; }
+            if (n >= 4) { memcpy(w.q, q, sizeof(q)); memcpy(w.qv, qv, sizeof(qv)); w.day = today; w.full = true; curve = true; }
         } else Serial.printf("[preis] energy-charts: %s\n", e ? e.c_str() : "no prices");
     }
+    // 4. No answer there: aWATTar has the same auction by the hour, for the asking.
+    if (!curve && w.haveFees && today && !(w.state == ST_OK && w.day == today)) {
+        const time_t t = time(nullptr);
+        struct tm a; localtime_r(&t, &a);
+        a.tm_hour = a.tm_min = a.tm_sec = 0; a.tm_isdst = -1;
+        struct tm b = a; ++b.tm_mday;
+        snprintf(url, sizeof(url), "%s?start=%lld000&end=%lld000", PREIS_AW_URL, (long long)mktime(&a), (long long)mktime(&b));
+        if (net_fetch_psram(url, ADSB_USER_AGENT, &body, &len, 32768, 6000, 12000)) {
+            JsonDocument doc;
+            const DeserializationError e = deserializeJson(doc, (const char *)body, len);
+            heap_caps_free(body); body = nullptr;
+            float q[NQ] = {}; bool qv[NQ] = {};
+            int n = 0;
+            for (JsonObjectConst h : doc["data"].as<JsonArrayConst>())
+                if (!h["marketprice"].isNull())
+                    n += put_price((time_t)(h["start_timestamp"].as<int64_t>() / 1000), 4, h["marketprice"].as<float>(), today, w, q, qv);
+            if (!e && n >= 4) {
+                memcpy(w.q, q, sizeof(q)); memcpy(w.qv, qv, sizeof(qv)); w.day = today; w.full = false; curve = true;
+                Serial.println("[preis] hourly prices from aWATTar");
+            }
+        }
+    }
+    if (curve) save_day(w, lat, lon);
     if (curve) w.state = ST_OK;
     else if (w.state != ST_OK || w.day != today) w.state = ST_FAIL;
     publish(w);
-    Serial.printf("[preis] %s\n", curve ? "updated" : "no answer");
+    Serial.printf("[preis] %s\n", curve ? "updated" : w.state == ST_OK ? "no answer; keeping today's prices" : "no answer");
 }
 
 }  // namespace preisview

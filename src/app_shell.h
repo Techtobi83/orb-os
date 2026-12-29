@@ -124,6 +124,8 @@ namespace app_shell {
     // knob for their lists and are reached from the menu only, so everything that leaves
     // Settings alone (the swipe, Auto page, a podcast notice going up) leaves them alone too.
     bool onSettings();
+    int  neighbour(int dir);  // where stepBrowsable(dir) would go, -1 = nowhere
+    void open(int idx);       // go there without any transition (page_slide has already shown one)
     bool isDrawer(int idx);   // the same question about any slot
     // Knob pushed: run the current app's press handler. Returns whether there WAS one,
     // so the caller can tell a press that did something from a press that vanished. The

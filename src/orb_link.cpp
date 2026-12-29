@@ -26,6 +26,10 @@
 #include <esp_heap_caps.h> // heap_caps_get_info for the "mem" command
 #include "radar_view.h"  // debugHideLayer for the "layer" command
 #include "lang.h"        // the "lang" command
+#include "radar_fx.h"
+#include "page_slide.h"
+#include "sat_view.h"
+#include "touch_swipe.h"
 #include "display.h"     // traceFrames for the "swipe" command
 void host_set_poll_override(uint32_t ms);   // main.cpp
 void host_location_reset();                 // main.cpp
@@ -368,6 +372,31 @@ void cmd_swipe(const char *arg) {
     out_send();
 }
 
+// "touch x0 y0 x1 y1 ms": a stroke without a finger, for measuring the page slide.
+void cmd_touch(const char *arg) {
+    int x0, y0, x1, y1, ms;
+    if (!arg || sscanf(arg, "%d %d %d %d %d", &x0, &y0, &x1, &y1, &ms) != 5 || ms < 1 || ms > 5000 ||
+        min(min(x0, x1), min(y0, y1)) < 0 || max(max(x0, x1), max(y0, y1)) > 465) { reply_error("touch x0 y0 x1 y1 ms"); return; }
+    touch_swipe::play(x0, y0, x1, y1, (uint32_t)ms);
+    out_reset(); out_fmt("{\"ok\":true}"); out_send();
+}
+
+// "fx": how the new radar beam is doing. "fx on|off", "fx ms N", "fx rain 0|1".
+void cmd_fx(const char *arg) {
+    int v = 0;
+    if (arg && !strcmp(arg, "on"))       radar_fx::setEnabled(true);
+    else if (arg && !strcmp(arg, "off")) radar_fx::setEnabled(false);
+    else if (arg && sscanf(arg, "ms %d", &v) == 1)   radar_fx::setPeriodMs((uint32_t)v);
+    else if (arg && sscanf(arg, "rain %d", &v) == 1) radar_fx::demoRain(v != 0);
+    else if (arg && sscanf(arg, "lens %d", &v) == 1) page_slide::setLens(v != 0);
+    const radar_fx::Stats s = radar_fx::stats(true);
+    out_reset();
+    out_fmt("{\"ok\":true,\"active\":%s,\"frames\":%lu,\"avgMs\":%lu,\"maxMs\":%lu,\"workUs\":%lu,\"maxWorkUs\":%lu,\"px\":%lu}",
+            radar_fx::active() ? "true" : "false", (unsigned long)s.frames, (unsigned long)s.avgMs, (unsigned long)s.maxMs,
+            (unsigned long)s.workUs, (unsigned long)s.maxWorkUs, (unsigned long)s.px);
+    out_send();
+}
+
 void cmd_press() {
     app_shell::pressCurrent();
     out_reset();
@@ -630,7 +659,7 @@ bool root_ok(const char *slug, bool *isRoads) {
 // rendered by LVGL into PSRAM and written to /shot/screen.raw on the card, 466 x 466 RGB565,
 // little-endian, no header. "get-begin shot screen.raw" then reads it back like any file.
 // Runs on the LVGL thread (poll() is called from loop()), so the screen cannot change under it.
-void cmd_shot() {
+void cmd_shot(const char *arg) {
     if (!sdcard::mounted()) { reply_error("no SD card"); return; }
     lv_obj_t *scr = lv_scr_act();
     const uint32_t need = lv_snapshot_buf_size_needed(scr, LV_IMG_CF_TRUE_COLOR);
@@ -640,6 +669,9 @@ void cmd_shot() {
     if (lv_snapshot_take_to_buf(scr, LV_IMG_CF_TRUE_COLOR, &dsc, buf, need) != LV_RES_OK) {
         heap_caps_free(buf); reply_error("snapshot failed"); return;
     }
+    int pos, focus;
+    if (arg && sscanf(arg, "slide %d %d", &pos, &focus) == 2) page_slide::snap((uint16_t *)buf, pos, focus);
+    else if (radar_fx::active()) radar_fx::capture((uint16_t *)buf);   // LVGL's picture has no beam
     SD.mkdir("/shot");
     File f = SD.open("/shot/screen.raw", FILE_WRITE);
     const size_t wrote = f ? f.write((const uint8_t *)buf, dsc.data_size) : 0;
@@ -964,9 +996,12 @@ void dispatch(char *line) {
     else if (!strcmp(line, "press"))     cmd_press();
     else if (!strcmp(line, "swipe"))     cmd_swipe(arg);
     else if (!strcmp(line, "poll"))      cmd_poll(arg);
+    else if (!strcmp(line, "fx"))        cmd_fx(arg);
+    else if (!strcmp(line, "touch"))     cmd_touch(arg);
+    else if (!strcmp(line, "sat"))       { satview::demoLink(); out_reset(); out_fmt("{\"ok\":true}"); out_send(); }
     else if (!strcmp(line, "layer"))     cmd_layer(arg);
     else if (!strcmp(line, "mem"))       cmd_mem();
-    else if (!strcmp(line, "shot"))      cmd_shot();
+    else if (!strcmp(line, "shot"))      cmd_shot(arg);
     else if (!strcmp(line, "locreset"))  cmd_locreset();
     else if (!strcmp(line, "setloc"))    cmd_setloc(arg);
     else if (!strcmp(line, "wifisaved")) cmd_wifisaved();

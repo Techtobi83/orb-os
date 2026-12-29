@@ -202,6 +202,12 @@ void input_router::dispatch(int delta, bool pressed) {
 // Only the notices that are waiting for an answer take it instead, and they SWALLOW it the
 // way they swallow a knob turn: the swipe that means "yes, I see it" must not also change
 // the app underneath.
+// The rules of swipe() below, asked without answering any notice.
+bool input_router::swipeFree() {
+    return app_shell::count() > 0 && !alarm_clock::showing() && !update_ui::awaitingAck() && !knob_help::showing() &&
+           !podcast::showing() && !wind_notice::showing() && !app_shell::browsing() && !app_shell::onSettings();
+}
+
 void input_router::swipe(int dir) {
     if (dir == 0 || app_shell::count() == 0) return;   // before the roster: early, not lost
     if (alarm_clock::showing())   { alarm_clock::dismiss(); return; }

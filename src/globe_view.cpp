@@ -1,5 +1,6 @@
 #include "globe_view.h"
 #include "config.h"
+#include "display.h"       // orb_screen_covered()
 #include "lang.h"
 
 #if GLOBE_ENABLED
@@ -10,6 +11,7 @@
 #include <math.h>
 #include <time.h>
 #include "theme_sd.h"
+#include "page_slide.h"    // help(): the second core
 #include "earth_images.h"
 #include "diag_log.h"
 #include "theme_font.h"
@@ -44,7 +46,7 @@ bool s_themed = false;
 constexpr float VIEW_LAT_BELOW_HOME = 3.0f;       // look from a little south of home: more of the south shows
 constexpr int DEG_PER_DETENT = 8;
 constexpr uint32_t HOME_AFTER_MS = 5000;          // stillness before it glides back home
-constexpr uint32_t TICK_MS = 40;
+constexpr uint32_t TICK_MS = 33;
 
 lv_obj_t   *s_scr = nullptr, *s_canvas = nullptr, *s_msg = nullptr;
 // The time, small, in the lower fifth over the globe. Over the bright day side white alone
@@ -81,6 +83,7 @@ struct Tables {
     int16_t   x0[SCR], x1[SCR];                  // disc span per row; x0 > x1 = none
     int16_t   sinLat[TEX_H], cosLat[TEX_H];      // Q14, by picture row
     int16_t   cosLon[TEX_W];                     // Q14, by column difference
+    uint16_t  spare[2][SCR];                     // one row between strips, for each core
     uint8_t   twi[513];                          // cos(zenith) >> 6 (+256) -> daylight 0..255
 };
 Tables *T = nullptr;
@@ -248,18 +251,102 @@ inline void blend(int x, int y, lv_color_t c, uint8_t a) {
     d = lv_color_mix(c, d, a);
 }
 
-// Where home is on the glass for a view turned rotDeg away from it, or hidden.
-void draw_home(float rotDeg) {
+// ---- home sends out waves (2.49.0) ------------------------------------------------------------
+//
+// So the eye finds it: the dot breathes softly, and every few seconds two fine rings run
+// outwards from it. Only this box is repainted: the globe under it is kept as rendered, with
+// each pixel's distance from home beside it, and a frame is a copy and two table lookups a pixel.
+constexpr int WAVE_R = 46, WAVE_D = 2 * WAVE_R + 2;
+constexpr uint32_t WAVE_EVERY_MS = 4600, WAVE_RUN_MS = 2300, WAVE_GAP_MS = 650, BREATH_MS = 2800;
+struct Waves {
+    lv_color_t under[WAVE_D * WAVE_D];
+    uint8_t    dist[WAVE_D * WAVE_D];            // quarter pixels, 255 = beyond the waves
+    uint8_t    light[256], dark[256];            // by distance, this frame
+};
+Waves     *s_waves = nullptr;
+bool       s_wavesOn = false;                    // home is on the near side and `under` is good
+int        s_wx = 0, s_wy = 0;                   // the box's corner
+lv_color_t s_waveInk;
+
+void waves_aim(float x, float y) {
+    s_wavesOn = false;
+    if (!s_waves) return;
+    s_wx = (int)x - WAVE_R; s_wy = (int)y - WAVE_R;
+    if (s_wx < 0 || s_wy < 0 || s_wx + WAVE_D > SCR || s_wy + WAVE_D > SCR) return;
+    for (int j = 0; j < WAVE_D; ++j) {
+        memcpy(s_waves->under + j * WAVE_D, s_pix + (s_wy + j) * SCR + s_wx, WAVE_D * sizeof(lv_color_t));
+        for (int i = 0; i < WAVE_D; ++i) {
+            const float dx = s_wx + i + 0.5f - x, dy = s_wy + j + 0.5f - y, d = sqrtf(dx * dx + dy * dy);
+            s_waves->dist[j * WAVE_D + i] = d >= WAVE_R ? 255 : (uint8_t)(d * 4.0f);
+        }
+    }
+    s_wavesOn = true;
+}
+
+void waves_draw() {
+    if (!s_wavesOn) return;
+    const uint32_t now = millis(), at = now % WAVE_EVERY_MS;
+    const float breath = 0.5f + 0.5f * sinf((float)(now % BREATH_MS) * (2.0f * (float)M_PI / BREATH_MS));
+    float rad[2], amp[2];
+    for (int k = 0; k < 2; ++k) {
+        const int32_t since = (int32_t)at - (int32_t)(k * WAVE_GAP_MS);
+        const float f = since < 0 || since >= (int32_t)WAVE_RUN_MS ? -1.0f : (float)since / WAVE_RUN_MS;
+        rad[k] = 6.0f + (WAVE_R - 9.0f) * (1.0f - (1.0f - f) * (1.0f - f));        // quick at first, then easing out
+        amp[k] = f < 0 ? 0.0f : (f < 0.12f ? f / 0.12f : 1.0f) * (1.0f - f) * (k ? 0.65f : 1.0f);
+    }
+    for (int i = 0; i < 256; ++i) {
+        const float d = i / 4.0f;
+        // The dot itself keeps its colour; the glow starts at its edge.
+        float a = d < 3.4f ? 0.0f : (0.16f + 0.34f * breath) * expf(-(d - 3.4f) / (3.0f + 2.5f * breath)), b = 0.0f;
+        for (int k = 0; k < 2; ++k) {
+            if (amp[k] <= 0) continue;
+            const float w = (d - rad[k]) / 1.5f, o = (d - rad[k] - 2.6f) / 1.8f;
+            if (fabsf(w) < 3) a += 0.90f * amp[k] * expf(-w * w);
+            if (fabsf(o) < 3) b += 0.38f * amp[k] * expf(-o * o);                  // a dark edge, for the day side
+        }
+        s_waves->light[i] = (uint8_t)(255.0f * (a > 1 ? 1 : a));
+        s_waves->dark[i]  = (uint8_t)(255.0f * (b > 1 ? 1 : b));
+    }
+    s_waves->light[255] = s_waves->dark[255] = 0;
+    for (int j = 0; j < WAVE_D; ++j) {
+        lv_color_t *out = s_pix + (s_wy + j) * SCR + s_wx;
+        const lv_color_t *u = s_waves->under + j * WAVE_D;
+        const uint8_t *dist = s_waves->dist + j * WAVE_D;
+        for (int i = 0; i < WAVE_D; ++i) {
+            lv_color_t c = u[i];
+            const uint8_t dk = s_waves->dark[dist[i]], li = s_waves->light[dist[i]];
+            if (dk > 3) c = lv_color_mix(lv_color_black(), c, dk);
+            if (li > 3) c = lv_color_mix(s_waveInk, c, li);
+            out[i] = c;
+        }
+    }
+    const lv_area_t box = { (lv_coord_t)s_wx, (lv_coord_t)s_wy, (lv_coord_t)(s_wx + WAVE_D - 1), (lv_coord_t)(s_wy + WAVE_D - 1) };
+    lv_obj_invalidate_area(s_canvas, &box);
+    static uint32_t n = 0, since = 0;
+    ++n;
+    if (now - since >= 15000) {
+        if (since) Serial.printf("[globe] waves %lu fps, %lu ms each\n", (unsigned long)(n * 1000 / (now - since)), (unsigned long)(millis() - now));
+        since = now; n = 0;
+    }
+}
+
+// Where home is on the glass for a view turned rotDeg away from it. false = on the far side.
+bool home_at(float rotDeg, float &x, float &y) {
     const float D2R = (float)M_PI / 180.0f;
     const float lat0 = (s_homeLat - VIEW_LAT_BELOW_HOME) * D2R, lon0 = (s_homeLon + rotDeg) * D2R;
     const float lat = s_homeLat * D2R, d = s_homeLon * D2R - lon0;
     const float cl = cosf(lat), sl = sinf(lat), cd = cosf(d);
-    const float z = sl * sinf(lat0) + cl * cosf(lat0) * cd;
-    if (z < 0.05f) {
+    x = SCR / 2.0f + R * cl * sinf(d); y = SCR / 2.0f - R * (sl * cosf(lat0) - cl * sinf(lat0) * cd);
+    return sl * sinf(lat0) + cl * cosf(lat0) * cd >= 0.05f;
+}
+
+void draw_home(float rotDeg) {
+    float x, y;
+    if (!home_at(rotDeg, x, y)) {
         lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(s_homeShadow, LV_OBJ_FLAG_HIDDEN);
+        s_wavesOn = false;
         return;
     }
-    const float x = SCR / 2.0f + R * cl * sinf(d), y = SCR / 2.0f - R * (sl * cosf(lat0) - cl * sinf(lat0) * cd);
     const lv_color_t ink = lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA);   // dark ink on the paper globe
     for (int yy = (int)y - 9; yy <= (int)y + 9; ++yy)
         for (int xx = (int)x - 9; xx <= (int)x + 9; ++xx) {
@@ -268,48 +355,254 @@ void draw_home(float rotDeg) {
             else if (r > 5.4f && r < 7.0f) blend(xx, yy, ink, 170);                   // the ring
             else if (r >= 3.4f && r < 7.8f) blend(xx, yy, lv_color_black(), 90);     // a dark edge for the day side
         }
+    waves_aim(x, y);
     lv_obj_set_pos(s_home, (lv_coord_t)(x + 11), (lv_coord_t)(y - 8));
     lv_obj_set_pos(s_homeShadow, (lv_coord_t)(x + 12), (lv_coord_t)(y - 7));
     lv_obj_clear_flag(s_home, LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(s_homeShadow, LV_OBJ_FLAG_HIDDEN);
 }
 
-void render(int rot, int sunCol, int16_t sinS, int16_t cosS) {
-    for (int y = 0; y < SCR; ++y) {
-        if (s_x1[y] < s_x0[y]) continue;
-        lv_color_t *out = s_pix + y * SCR;
-        const uint32_t *row = s_lutRow[y];
-        int k = 0;
+struct View { int rot, fine, sunCol; int16_t sinS, cosS; float hx, hy; bool home; };
+
+__attribute__((always_inline)) inline uint16_t lit(int u, int v, int lz, const View &w) {
+    int du = u - w.sunCol; if (du < 0) du += TEX_W;
+    const int cosz = ((int)s_sinLat[v] * w.sinS + (((int)s_cosLat[v] * ((w.cosS * (int)s_cosLon[du]) >> 14)))) >> 14;
+    const int t = s_twi[(cosz >> 6) + 256];                       // daylight 0..255
+    const uint16_t p = dayRow(v)[u];
+    const int r8 = (p >> 11) << 3, g8 = ((p >> 5) & 0x3F) << 2, b8 = (p & 0x1F) << 3;
+    int r, g, b;
+    if (s_themed) {   // night as candlelight shadow: dimmer and warmer, never black
+        const int f = 92 + ((163 * t) >> 8);
+        r = (((r8 * f) >> 8) * lz) >> 8;
+        g = (((g8 * (f - ((255 - t) * 14 >> 8))) >> 8) * lz) >> 8;
+        b = (((b8 * (f - ((255 - t) * 34 >> 8))) >> 8) * lz) >> 8;
+        if (g < 0) g = 0;
+        if (b < 0) b = 0;
+    } else {
+        const int dg = (t * (90 + ((166 * t) >> 8))) >> 8;        // day: dimmer toward dusk
+        const int nt = 255 - t, L = nt ? nightRow(v)[u] : 0;
+        r = ((r8 * dg) >> 8) + ((((r8 * 13) >> 8) + L) * nt >> 8);
+        g = ((g8 * dg) >> 8) + ((((g8 * 13) >> 8) + ((L * 209) >> 8)) * nt >> 8);
+        b = ((b8 * dg) >> 8) + ((((b8 * 13) >> 8) + ((L * 140) >> 8)) * nt >> 8);
+        r = (r * lz) >> 8; g = (g * lz) >> 8; b = (b * lz) >> 8;
+    }
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+__attribute__((always_inline)) inline uint16_t shade(uint32_t e, const View &w) {
+    int u = (int)(e & 0x3FF) + w.rot; if (u >= TEX_W) u -= TEX_W;
+    return lit(u, (int)((e >> 10) & 0x1FF), 140 + ((115 * (int)(e >> 19)) >> 8), w);   // limb darkening
+}
+
+struct Half { const View *w; int first; };
+__attribute__((optimize("O3")))
+void render_half(void *arg) {
+    const Half &h = *(const Half *)arg;
+    const View w = *h.w;
+    for (int y0 = h.first; y0 < SCR; y0 += 16)
+        for (int y = y0; y < y0 + 8 && y < SCR; ++y) {
+            const uint32_t *row = s_lutRow[y];
+            uint16_t *out = (uint16_t *)s_pix + y * SCR + s_x0[y];
+            for (int k = 0, n = s_x1[y] - s_x0[y]; k <= n; ++k) out[k] = shade(row[k], w);
+        }
+}
+
+void render(const View &w) {
+    Half a = { &w, 0 }, b = { &w, 8 };
+    const bool two = page_slide::help(render_half, &b);
+    render_half(&a);
+    if (two) page_slide::helpDone(); else render_half(&b);
+    lv_obj_invalidate(s_canvas);
+}
+
+// ---- turning ---------------------------------------------------------------------------------
+//
+// A frame in full takes too long to turn with: seven a second, in jumps of a whole detent. While
+// the globe turns every second pixel of every second row is computed and the rest is filled in
+// between, on both cores, strip by strip straight to the panel (as page_slide does it). The name
+// and the time lie over the globe as LVGL labels, so for that long they are kept as masks and
+// laid over each strip. A quarter of a second after it stops, the full picture takes over.
+struct Mask { uint8_t *a = nullptr; int w = 0, h = 0; };
+Mask s_timeMask, s_nameMask;
+int  s_timeX = 0, s_timeY = 0;
+
+void mask_free(Mask &m) { heap_caps_free(m.a); m = Mask(); }
+void mask_make(Mask &m, lv_obj_t *label) {
+    mask_free(m);
+    const char *txt = lv_label_get_text(label);
+    const lv_font_t *font = lv_obj_get_style_text_font(label, 0);
+    const int space = lv_obj_get_style_text_letter_space(label, 0);
+    lv_point_t sz;
+    lv_txt_get_size(&sz, txt, font, space, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (sz.x <= 0 || sz.y <= 0 || sz.x > 400 || sz.y > 60) return;
+    m.a = (uint8_t *)heap_caps_calloc(1, (size_t)sz.x * sz.y, MALLOC_CAP_SPIRAM);
+    if (!m.a) return;
+    m.w = sz.x; m.h = sz.y;
+    int pen = 0;
+    for (uint32_t i = 0;;) {
+        const uint32_t ch = _lv_txt_encoded_next(txt, &i);
+        if (!ch) break;
+        uint32_t peek = i;
+        const uint32_t next = _lv_txt_encoded_next(txt, &peek);
+        lv_font_glyph_dsc_t g;
+        if (!lv_font_get_glyph_dsc(font, &g, ch, next)) continue;
+        const uint8_t *bmp = g.box_w && g.box_h ? lv_font_get_glyph_bitmap(g.resolved_font ? g.resolved_font : font, ch) : nullptr;
+        if (bmp && g.bpp && g.bpp <= 8) {
+            const int top = lv_font_get_line_height(font) - font->base_line - g.box_h - g.ofs_y, full = (1 << g.bpp) - 1;
+            uint32_t bit = 0;
+            for (int y = 0; y < g.box_h; ++y)
+                for (int x = 0; x < g.box_w; ++x, bit += g.bpp) {
+                    const int v = (bmp[bit >> 3] >> (8 - g.bpp - (bit & 7))) & full;
+                    const int px = pen + g.ofs_x + x, py = top + y;
+                    if (v && px >= 0 && py >= 0 && px < m.w && py < m.h) m.a[py * m.w + px] = (uint8_t)(v * 255 / full);
+                }
+        }
+        pen += g.adv_w + space;
+    }
+}
+
+void mask_row(const Mask &m, int mx, int my, int y, uint16_t *row, lv_color_t ink, int opa) {
+    if (!m.a || y < my || y >= my + m.h) return;
+    const uint8_t *a = m.a + (y - my) * m.w;
+    for (int i = 0; i < m.w; ++i) {
+        const int x = mx + i;
+        if (!a[i] || x < 0 || x >= SCR) continue;
+        lv_color_t d; d.full = row[x];
+        row[x] = lv_color_mix(ink, d, (uint8_t)(a[i] * opa / 255)).full;
+    }
+}
+
+// The globe's map at half size with day and night already in it, for turning: the sun does not
+// move meanwhile, and lighting each pixel anew was most of a frame. One more column than the map
+// has, so that the pixel to the right never needs a wrap. 148 KB.
+constexpr int LIT_W = TEX_W / 2, LIT_H = TEX_H / 2;
+uint16_t *s_lit = nullptr;
+int       s_litSun = INT32_MIN;
+
+inline uint16_t mid(uint32_t a, uint32_t b) { return (uint16_t)((a & b) + (((a ^ b) & 0xF7DE) >> 1)); }
+
+__attribute__((optimize("O3")))
+void lit_half(void *arg) {
+    const Half &h = *(const Half *)arg;
+    const View w = *h.w;
+    for (int V = h.first; V < LIT_H; V += 2) {
+        uint16_t *out = s_lit + V * (LIT_W + 1);
+        for (int U = 0; U < LIT_W; ++U) out[U] = mid(lit(2 * U, 2 * V, 256, w), lit(2 * U + 1, 2 * V + 1, 256, w));
+        out[LIT_W] = out[0];
+    }
+}
+void lit_build(const View &w) {
+    if (!s_lit) s_lit = (uint16_t *)heap_caps_malloc((size_t)(LIT_W + 1) * LIT_H * 2, MALLOC_CAP_SPIRAM);
+    s_litSun = w.sunCol;
+    if (!s_lit) return;                                       // turns in full frames then, slower
+    Half a = { &w, 0 }, b = { &w, 1 };
+    const bool two = page_slide::help(lit_half, &b);
+    lit_half(&a);
+    if (two) page_slide::helpDone(); else lit_half(&b);
+}
+
+// A pixel of the turning globe: between two columns of that map, in eighths, so the picture
+// glides by half pixels instead of stepping from column to column.
+__attribute__((always_inline)) inline uint16_t glide(uint32_t e, int fine) {
+    int at = (int)(e & 0x3FF) * 4 + fine; if (at >= LIT_W * 8) at -= LIT_W * 8;
+    const uint16_t *m = s_lit + ((e >> 11) & 0xFF) * (LIT_W + 1) + (at >> 3);
+    const uint32_t f = at & 7, dim = (140 + ((115 * (e >> 19)) >> 8) + 1) >> 3;
+    const uint32_t a = (m[0] | ((uint32_t)m[0] << 16)) & 0x07E0F81Fu, b = (m[1] | ((uint32_t)m[1] << 16)) & 0x07E0F81Fu;
+    const uint32_t x = ((a * (8 - f) + b * f) >> 3) & 0x07E0F81Fu;
+    const uint32_t y = ((x * dim) >> 5) & 0x07E0F81Fu;
+    return (uint16_t)(y | (y >> 16));
+}
+
+// A row at half the width, filled in between, and what lies outside the disc as it is.
+__attribute__((optimize("O3")))
+void row_half(const View &w, int y, uint16_t *out) {
+    const uint16_t *pix = (const uint16_t *)s_pix + y * SCR;
+    const int x0 = s_x0[y], x1 = s_x1[y];
+    if (x1 - x0 < 4) { memcpy(out, pix, SCR * 2); return; }
+    memcpy(out, pix, x0 * 2);
+    memcpy(out + x1 + 1, pix + x1 + 1, (SCR - 1 - x1) * 2);
+    const uint32_t *row = s_lutRow[y] - x0;
+    const int e0 = (x0 + 1) & ~1, e1 = x1 & ~1;
+    const int fine = w.fine;
+    uint16_t last = glide(row[e0], fine);
+    if (e0 > x0) out[x0] = last;
+    out[e0] = last;
+    for (int x = e0 + 2; x <= e1; x += 2) {
+        const uint16_t c = glide(row[x], fine);
+        out[x - 1] = mid(last, c);
+        out[x] = last = c;
+    }
+    if (x1 > e1) out[x1] = last;
+}
+
+struct Strip { const View *w; int y0; uint16_t *d; uint16_t *spare; };
+constexpr int STRIP = display::BAND_ROWS / 2;
+
+__attribute__((optimize("O3")))
+void strip_out(void *arg) {
+    const Strip &s = *(const Strip *)arg;
+    const View w = *s.w;
+    const int rows = LV_MIN(STRIP, SCR - s.y0);
+    for (int j = 0; j < rows; j += 2) row_half(w, s.y0 + j, s.d + j * SCR);
+    for (int j = 1; j < rows; j += 2) {
+        const int y = s.y0 + j;
+        uint16_t *out = s.d + j * SCR;
+        const uint16_t *up = out - SCR, *dn = up;
+        if (j + 1 < rows) dn = out + SCR;
+        else if (y + 1 < SCR) { row_half(w, y + 1, s.spare); dn = s.spare; }
+        const int dy = dn == up ? y - 1 : y + 1;
+        memcpy(out, (const uint16_t *)s_pix + y * SCR, SCR * 2);
         for (int x = s_x0[y]; x <= s_x1[y]; ++x) {
-            const uint32_t e = row[k++];
-            int u = (int)(e & 0x3FF) + rot; if (u >= TEX_W) u -= TEX_W;
-            const int v = (int)((e >> 10) & 0x1FF), z = (int)(e >> 19);
-            int du = u - sunCol; if (du < 0) du += TEX_W;
-            const int cosz = ((int)s_sinLat[v] * sinS + (((int)s_cosLat[v] * ((cosS * (int)s_cosLon[du]) >> 14)))) >> 14;
-            const int t = s_twi[(cosz >> 6) + 256];                       // daylight 0..255
-            const uint16_t p = dayRow(v)[u];
-            const int r8 = (p >> 11) << 3, g8 = ((p >> 5) & 0x3F) << 2, b8 = (p & 0x1F) << 3;
-            if (s_themed) {   // night as candlelight shadow: dimmer and warmer, never black
-                const int f = 92 + ((163 * t) >> 8), lz = 140 + ((115 * z) >> 8);
-                int r = (((r8 * f) >> 8) * lz) >> 8;
-                int g = (((g8 * (f - ((255 - t) * 14 >> 8))) >> 8) * lz) >> 8;
-                int b = (((b8 * (f - ((255 - t) * 34 >> 8))) >> 8) * lz) >> 8;
-                if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-                if (g < 0) g = 0; if (b < 0) b = 0;
-                out[x].full = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-                continue;
-            }
-            const int dg = (t * (90 + ((166 * t) >> 8))) >> 8;           // day: dimmer toward dusk
-            const int nt = 255 - t, L = nightRow(v)[u];
-            int r = ((r8 * dg) >> 8) + ((((r8 * 13) >> 8) + L) * nt >> 8);
-            int g = ((g8 * dg) >> 8) + ((((g8 * 13) >> 8) + ((L * 209) >> 8)) * nt >> 8);
-            int b = ((b8 * dg) >> 8) + ((((b8 * 13) >> 8) + ((L * 140) >> 8)) * nt >> 8);
-            const int lz = 140 + ((115 * z) >> 8);                       // limb darkening
-            r = (r * lz) >> 8; g = (g * lz) >> 8; b = (b * lz) >> 8;
-            if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
-            out[x].full = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+            const bool a = x >= s_x0[y - 1] && x <= s_x1[y - 1], b = x >= s_x0[dy] && x <= s_x1[dy];
+            out[x] = a && b ? mid(up[x], dn[x]) : a ? up[x] : b ? dn[x] : out[x];
         }
     }
-    lv_obj_invalidate(s_canvas);
+    const lv_color_t ink = lv_obj_get_style_text_color(s_time, 0), dark = lv_obj_get_style_text_color(s_timeShadow, 0);
+    const lv_color_t dot = lv_color_hex(s_themed ? 0x1E1610 : 0xF2F0EA);
+    for (int j = 0; j < rows; ++j) {
+        const int y = s.y0 + j;
+        uint16_t *row = s.d + j * SCR;
+        if (w.home) {
+            if (fabsf(y + 0.5f - w.hy) < 9)
+                for (int x = LV_MAX(0, (int)w.hx - 9); x <= LV_MIN(SCR - 1, (int)w.hx + 9); ++x) {
+                    const float d = sqrtf((x + 0.5f - w.hx) * (x + 0.5f - w.hx) + (y + 0.5f - w.hy) * (y + 0.5f - w.hy));
+                    lv_color_t c; c.full = row[x];
+                    if (d <= 3.4f) c = dot;
+                    else if (d > 5.4f && d < 7.0f) c = lv_color_mix(dot, c, 170);
+                    else if (d < 7.8f) c = lv_color_mix(lv_color_black(), c, 90);
+                    row[x] = c.full;
+                }
+            mask_row(s_nameMask, (int)(w.hx + 12), (int)(w.hy - 7), y, row, dark, LV_OPA_70);
+            mask_row(s_nameMask, (int)(w.hx + 11), (int)(w.hy - 8), y, row, ink, 255);
+        }
+        mask_row(s_timeMask, s_timeX + 1, s_timeY + 1, y, row, dark, LV_OPA_70);
+        mask_row(s_timeMask, s_timeX, s_timeY, y, row, ink, 255);
+    }
+    uint32_t *q = (uint32_t *)s.d;
+    for (int i = 0; i < rows * SCR / 2; ++i) { const uint32_t v = q[i]; q[i] = ((v & 0x00FF00FFu) << 8) | ((v >> 8) & 0x00FF00FFu); }
+}
+
+void turn_frame(const View &w) {
+    int k = 0;
+    for (int y0 = 0; y0 < SCR; y0 += 2 * STRIP, k ^= 2) {
+        Strip a = { &w, y0, display::slot(k), T->spare[0] }, b = { &w, y0 + STRIP, display::slot(k + 1), T->spare[1] };
+        const bool two = b.y0 < SCR, helped = two && page_slide::help(strip_out, &b);
+        strip_out(&a);
+        display::slotPush(a.d, 0, a.y0, SCR, LV_MIN(STRIP, SCR - a.y0));
+        if (!two) break;
+        if (helped) page_slide::helpDone(); else strip_out(&b);
+        display::slotPush(b.d, 0, b.y0, SCR, LV_MIN(STRIP, SCR - b.y0));
+    }
+    display::bandEnd();
+}
+
+bool can_turn() {
+    if (!s_lit || !display::direct() || lv_scr_act() != s_scr || lv_disp_get_scr_prev(NULL) || orb_screen_covered()) return false;
+    for (uint32_t i = 0; i < lv_obj_get_child_cnt(lv_layer_top()); ++i)
+        if (!lv_obj_has_flag(lv_obj_get_child(lv_layer_top(), i), LV_OBJ_FLAG_HIDDEN)) return false;
+    return true;
 }
 
 void update_time() {
@@ -326,22 +619,66 @@ void update_time() {
     lv_label_set_text(s_timeShadow, b);
 }
 
+// s_offsetDeg is where the knob wants the globe, s_viewDeg where it is: it follows softly, so a
+// detent is a push and not a jump. Neither is wrapped while it turns, or a quick spin past the
+// far side would run back the short way.
+float    s_viewDeg = 0;
+bool     s_homing = false, s_turning = false;
+uint32_t s_tickAt = 0, s_movedAt = 0;
+
 void tick_cb(lv_timer_t *) {
-    if (s_active) update_time();
     if (!s_active || !s_lutReady) return;
-    // Glide home: after a few seconds of stillness the spin decays to zero, the short way.
-    if (s_offsetDeg != 0 && millis() - s_lastTurnMs > HOME_AFTER_MS) {
-        s_offsetDeg *= 0.90f;
-        if (fabsf(s_offsetDeg) < 0.3f) s_offsetDeg = 0;
+    const uint32_t now = millis();
+    const float dt = LV_MIN(now - s_tickAt, 100u);
+    s_tickAt = now;
+    // Glide home after a few seconds of stillness, the short way round.
+    if (s_offsetDeg != 0 && now - s_lastTurnMs > HOME_AFTER_MS) {
+        s_viewDeg -= 360.0f * roundf(s_offsetDeg / 360.0f);
+        s_offsetDeg = 0; s_homing = true;
     }
-    int rot = (int)lroundf(s_offsetDeg / 360.0f * TEX_W) % TEX_W; if (rot < 0) rot += TEX_W;
-    int sunCol; int16_t sinS, cosS;
-    sun_now(sunCol, sinS, cosS);
-    if (rot == s_drawnRot && sunCol == s_drawnSun) return;
-    s_drawnRot = rot; s_drawnSun = sunCol;
+    const bool moving = s_viewDeg != s_offsetDeg;
+    if (moving) {
+        s_viewDeg += (s_offsetDeg - s_viewDeg) * (1.0f - expf(-dt / (s_homing ? 380.0f : 110.0f)));
+        if (fabsf(s_offsetDeg - s_viewDeg) < 0.25f) s_viewDeg = s_offsetDeg;
+    }
+    View w;
+    w.rot = (int)lroundf(s_viewDeg / 360.0f * TEX_W) % TEX_W; if (w.rot < 0) w.rot += TEX_W;
+    w.fine = (int)lroundf(s_viewDeg / 360.0f * (LIT_W * 8)) % (LIT_W * 8); if (w.fine < 0) w.fine += LIT_W * 8;
+    sun_now(w.sunCol, w.sinS, w.cosS);
+    if (moving && can_turn()) {
+        if (!s_turning) {
+            s_turning = true; s_wavesOn = false;
+            mask_make(s_timeMask, s_time); mask_make(s_nameMask, s_home);
+            lv_area_t a; lv_obj_get_coords(s_time, &a);
+            s_timeX = a.x1; s_timeY = a.y1;
+            lv_timer_set_period(s_timer, 10);
+        }
+        w.home = home_at((float)w.fine * 360.0f / (LIT_W * 8), w.hx, w.hy);
+        const uint32_t t0 = micros();
+        turn_frame(w);
+        static uint32_t n = 0, us = 0, since = 0;
+        if (now - s_movedAt > 500) { n = us = 0; since = now; }
+        ++n; us += micros() - t0;
+        if (n == 30) { Serial.printf("[globe] turning %lu fps, %lu us each\n", (unsigned long)(29000 / LV_MAX(1u, now - since)), (unsigned long)(us / n)); n = us = 0; since = now; }
+        s_movedAt = now;
+        return;
+    }
+    if (s_turning) {
+        if (now - s_movedAt < 250 && can_turn()) return;      // perhaps the next detent is on its way
+        s_turning = false; s_drawnRot = INT32_MIN;            // now in full
+        mask_free(s_timeMask); mask_free(s_nameMask);
+        lv_timer_set_period(s_timer, TICK_MS);
+    }
+    update_time();
+    if (w.rot == s_drawnRot && w.sunCol == s_drawnSun) {
+        if (s_litSun != w.sunCol) lit_build(w);
+        if (lv_scr_act() == s_scr && !orb_screen_covered()) waves_draw();
+        return;
+    }
+    s_drawnRot = w.rot; s_drawnSun = w.sunCol;
     const uint32_t t0 = micros();
-    render(rot, sunCol, sinS, cosS);
-    draw_home((float)rot * 360.0f / TEX_W);
+    render(w);
+    draw_home((float)w.rot * 360.0f / TEX_W);
     static uint32_t s_logged = 0;
     if (millis() - s_logged > 3000) { s_logged = millis(); Serial.printf("[globe] frame %lu us\n", (unsigned long)(micros() - t0)); }
 }
@@ -354,6 +691,11 @@ void release_all() {
     for (auto &b : s_lutBand)   if (b) { heap_caps_free(b); b = nullptr; }
     s_lutReady = false;
     if (T) { heap_caps_free(T); T = nullptr; }
+    if (s_waves) { heap_caps_free(s_waves); s_waves = nullptr; }
+    s_wavesOn = false;
+    if (s_turning) { s_turning = false; lv_timer_set_period(s_timer, TICK_MS); }
+    mask_free(s_timeMask); mask_free(s_nameMask);
+    heap_caps_free(s_lit); s_lit = nullptr; s_litSun = INT32_MIN;
 }
 
 void show_msg(const char *t) {
@@ -414,7 +756,7 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
     lv_label_set_text(s_homeShadow, s_homeName);
     const uint32_t t0 = millis();
     lv_obj_add_flag(s_msg, LV_OBJ_FLAG_HIDDEN);
-    s_offsetDeg = 0; s_drawnRot = s_drawnSun = INT32_MIN;
+    s_offsetDeg = s_viewDeg = 0; s_homing = false; s_tickAt = millis(); s_drawnRot = s_drawnSun = INT32_MIN;
     s_shownMinute = -1;                           // the time is set on the first tick
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(s_homeShadow, LV_OBJ_FLAG_HIDDEN);   // until drawn
     s_pix   = (lv_color_t *)heap_caps_malloc((size_t)SCR * SCR * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -470,6 +812,8 @@ void onEnter(double homeLat, double homeLon, const char *homeName) {
     lv_obj_center(s_canvas);
     lv_obj_move_background(s_canvas);
     draw_glow();
+    s_waves = (Waves *)heap_caps_malloc(sizeof(Waves), MALLOC_CAP_SPIRAM);   // without it: the still dot
+    s_waveInk = lv_color_hex(theme_style::radar().sweepColor);
     s_active = true;
     tick_cb(nullptr);
     Serial.printf("[globe] ready in %lu ms, home %.2f %.2f\n", (unsigned long)(millis() - t0), homeLat, homeLon);
@@ -483,8 +827,7 @@ void onExit() {
 void onTurn(int delta) {
     if (!s_active) return;
     s_offsetDeg += delta * DEG_PER_DETENT;
-    while (s_offsetDeg > 180) s_offsetDeg -= 360;     // so the way home is always the short one
-    while (s_offsetDeg <= -180) s_offsetDeg += 360;
+    s_homing = false;
     s_lastTurnMs = millis();
 }
 

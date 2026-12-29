@@ -38,3 +38,4 @@ void ui_set_wx_zoom(int tier);               // 0 = 50mi · 1 = 100mi — Weathe
 void ui_set_large_text(bool on);             // accessibility: bigger fonts everywhere. Call BEFORE ui_create()
 void ui_set_weather_forecast(bool forecast); // false = WX radar, true = 3-day forecast
 bool ui_weather_is_forecast(void);           // current weather sub-view, for the knob-push cycle
+bool ui_weather_radar_showing(void);         // the radar map itself is the page on the glass

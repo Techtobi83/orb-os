@@ -16,6 +16,7 @@ namespace input_router {
     void tick();
     // A sideways swipe on the glass: +1 = next app, -1 = previous. Here rather than at the
     // touch driver so it passes the same modal checks a knob turn does.
+    bool swipeFree();             // a swipe would change the page: no notice, menu, wind or Settings in the way
     void swipe(int dir);
     // A pull down on the glass: the app menu, exactly as the rock opens it.
     void swipeMenu();

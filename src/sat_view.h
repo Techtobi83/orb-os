@@ -12,6 +12,7 @@
 #include <lvgl.h>
 
 namespace satview {
+    void demoLink();   // ?orb sat: the pass overhead for 20 s, from a made-up place, to see it on a quiet day
 void      init();                     // build the screen, read the saved elements, start the worker
 lv_obj_t *screen();
 void      onEnter(double homeLat, double homeLon, const char *homeName);

@@ -10,5 +10,6 @@ namespace radioview {
     void onExit();
     void onPress();
     void onTurn(int delta);
+    bool showing();     // this page is the one on the glass
     void tick();        // loop(): redraws when the stream's status or title changed
 }
