@@ -81,7 +81,7 @@ def main(version, rel_dir, wt=None):
     if '--no-push' in sys.argv:
         print('built', version, 'in', wt, '(not committed)'); return
     git(wt, 'add', '-A')
-    git(wt, 'commit', '-m', 'Install page: The Orb OS %s' % version)
+    git(wt, 'commit', '-m', 'Install page: IronOrb %s' % version)
     git(wt, 'push', 'origin', 'gh-pages')
     print('published', version, 'to', wt)
 

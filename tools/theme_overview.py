@@ -175,7 +175,7 @@ if __name__ == '__main__':
     g = Image.radial_gradient('L').resize(canvas.size)
     canvas = Image.composite(canvas, Image.new('RGBA', canvas.size, (30, 31, 35, 255)), g)
     d = ImageDraw.Draw(canvas)
-    d.text((WID // 2, 62), 'The Orb OS themes', font=font(52, 600), fill=(0xF2, 0xF0, 0xEA), anchor='mm')
+    d.text((WID // 2, 62), 'IronOrb themes', font=font(52, 600), fill=(0xF2, 0xF0, 0xEA), anchor='mm')
     d.text((WID // 2, 112), 'Clock  ·  Flight radar  ·  Splash  ·  Night dial, where the theme has one', font=font(26, 300), fill=(0xA8, 0xA3, 0x99), anchor='mm')
     for r, (t, title, line) in enumerate(THEMES):
         if not os.path.isdir(os.path.join(TH, t)): print('missing', t); continue

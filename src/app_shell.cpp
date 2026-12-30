@@ -34,6 +34,7 @@ namespace {
         app_action_t  onExit;
         bool          hidden;    // registered but skipped when cycling the menu (the theme's say)
         bool          off;       // switched off by the owner, Settings > Apps (2.45.0)
+        bool          absent;    // has nothing to show at the moment (3.2.0)
     };
 
     // Sized from the slot table, never by hand. It was a bare 8, and the ninth app (MeshCore,
@@ -322,6 +323,7 @@ void app_shell::add(lv_obj_t *screen, const char *name,
         s_apps[s_count].onExit  = onExit;
         s_apps[s_count].hidden  = hidden;
         s_apps[s_count].off     = false;
+        s_apps[s_count].absent  = false;
         s_count++;
     } else if (screen) {
         Serial.printf("[shell] NO ROOM FOR APP \"%s\": the table holds %d (MAX_APPS)\n", name ? name : "?", MAX_APPS);
@@ -516,8 +518,9 @@ int app_shell::neighbour(int dir, int from) {
     dir = dir > 0 ? +1 : -1;
     if (from < 0) from = s_cur;
     int idx = next_visible(from, dir);
-    for (int guard = 0; isDrawer(idx) && guard < s_count; ++guard) idx = next_visible(idx, dir);
-    return (isDrawer(idx) || idx == from) ? -1 : idx;
+    auto pass = [](int i) { return isDrawer(i) || s_apps[i].absent; };
+    for (int guard = 0; pass(idx) && guard < s_count; ++guard) idx = next_visible(idx, dir);
+    return (pass(idx) || idx == from) ? -1 : idx;
 }
 
 void app_shell::open(int idx) { load(idx, false, true); }
@@ -544,13 +547,15 @@ int         app_shell::index() { return s_cur; }
 const char *app_shell::name()  { return s_count ? s_apps[s_cur].name : ""; }
 const char *app_shell::nameAt(int idx)  { return (idx >= 0 && idx < s_count) ? s_apps[idx].name : ""; }
 bool        app_shell::hiddenAt(int idx){ return (idx >= 0 && idx < s_count) ? (s_apps[idx].hidden || s_apps[idx].off) : true; }
+bool        app_shell::leftOutAt(int idx){ return (idx >= 0 && idx < s_count) ? s_apps[idx].hidden : true; }
+void        app_shell::setAbsent(int idx, bool absent) { if (idx >= 0 && idx < s_count) s_apps[idx].absent = absent; }
 void        app_shell::setHidden(int idx, bool hidden) { if (idx >= 0 && idx < s_count) s_apps[idx].hidden = hidden; }
 
 bool app_shell::offAt(int idx) { return (idx >= 0 && idx < s_count) ? s_apps[idx].off : true; }
 
 int app_shell::home() {
     for (int i = 0; i < s_count; ++i)
-        if (!isDrawer(i) && !s_apps[i].hidden && !s_apps[i].off) return i;
+        if (!isDrawer(i) && !s_apps[i].hidden && !s_apps[i].off && !s_apps[i].absent) return i;
     return APP_SETTINGS;
 }
 

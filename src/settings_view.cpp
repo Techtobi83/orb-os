@@ -1379,7 +1379,7 @@ namespace {
         const int hlRow = s_wifiSel - top;
         lv_obj_clear_flag(s_wifiHl, LV_OBJ_FLAG_HIDDEN);
         lv_obj_align(s_wifiHl, LV_ALIGN_CENTER, 0, -(WIFI_VISIBLE - 1) * WIFI_ROW_DY / 2 + hlRow * WIFI_ROW_DY);
-        lv_label_set_text(s_wifiListHint, s_firstBootPrompt ? tr("Start by connecting to your local Wi-Fi", "Verbinde den Orb zuerst mit deinem WLAN")
+        lv_label_set_text(s_wifiListHint, s_firstBootPrompt ? tr("Start by connecting to your local Wi-Fi", "Verbinde den IronOrb zuerst mit deinem WLAN")
                                                              : tr("turn to choose, push to select", "drehen zum Wählen, drücken zum Öffnen"));
     }
 
@@ -1968,8 +1968,8 @@ void settingsview::onPress() {
     } else if (s_mode == MODE_LANGUAGE) {
         if (s_langSel < LNG_BACK && s_langSel != lang::get()) {
             // In the language being chosen: it is the one the person can read.
-            lv_label_set_text(s_noticeMsg, s_langSel == LNG_DE ? "Der Orb startet jetzt\nauf Deutsch neu."
-                                                               : "The Orb will now\nrestart in English.");
+            lv_label_set_text(s_noticeMsg, s_langSel == LNG_DE ? "Der IronOrb startet jetzt\nauf Deutsch neu."
+                                                               : "The IronOrb will now\nrestart in English.");
             show_page(MODE_THEME_NOTICE);
             lv_refr_now(NULL);           // the notice onto the panel before the restart below
             lang::set(s_langSel);        // restarts on the device; never returns there
@@ -2246,7 +2246,7 @@ void settingsview::init() {
     lv_obj_set_style_bg_opa(s_fbPage, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_fbPage, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *fbTitle = lv_label_create(s_fbPage);
-    lv_label_set_text(fbTitle, tr("The Orb needs WiFi", "Der Orb braucht WLAN"));
+    lv_label_set_text(fbTitle, tr("IronOrb needs WiFi", "IronOrb braucht WLAN"));
     lv_obj_set_style_text_color(fbTitle, lv_color_white(), 0);
     lv_obj_set_style_text_font(fbTitle, &font_de_28, 0);
     lv_obj_align(fbTitle, LV_ALIGN_CENTER, 0, -146);
@@ -2302,7 +2302,7 @@ void settingsview::init() {
     // The network name is the one thing on this screen a person has to copy correctly, so
     // it is the one thing set larger than everything around it.
     lv_obj_t *fpSsid = lv_label_create(s_fbPhonePage);
-    lv_label_set_text(fpSsid, "The Orb Setup");
+    lv_label_set_text(fpSsid, "IronOrb Setup");
     lv_obj_set_style_text_color(fpSsid, lv_color_white(), 0);
     lv_obj_set_style_text_font(fpSsid, &font_de_32, 0);   // 36 left the binary in 2.48.0
     lv_obj_align(fpSsid, LV_ALIGN_CENTER, 0, -36);
@@ -2332,7 +2332,7 @@ void settingsview::init() {
     lv_obj_t *sdTitle = lv_label_create(s_noSdPage);
     // The same voice as "The Orb needs WiFi", on purpose: these are the two things it can
     // be missing, and a person who meets both should not have to learn two tones.
-    lv_label_set_text(sdTitle, tr("The Orb needs\nan SD card", "Der Orb braucht\neine SD-Karte"));
+    lv_label_set_text(sdTitle, tr("IronOrb needs\nan SD card", "IronOrb braucht\neine SD-Karte"));
     lv_obj_set_style_text_color(sdTitle, lv_color_white(), 0);
     lv_obj_set_style_text_font(sdTitle, &font_de_28, 0);
     lv_obj_set_style_text_align(sdTitle, LV_TEXT_ALIGN_CENTER, 0);
@@ -2525,7 +2525,7 @@ void settingsview::init() {
     lv_obj_clear_flag(s_themeNoticePage, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *noticeMsg = lv_label_create(s_themeNoticePage);
     s_noticeMsg = noticeMsg;
-    lv_label_set_text(noticeMsg, tr("The Orb will now\nrestart under the\nnew theme.", "Der Orb startet jetzt\nmit dem neuen\nDesign neu."));
+    lv_label_set_text(noticeMsg, tr("The IronOrb will now\nrestart under the\nnew theme.", "Der IronOrb startet jetzt\nmit dem neuen\nDesign neu."));
     lv_obj_set_style_text_align(noticeMsg, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(noticeMsg, C_WHITE, 0);
     lv_obj_set_style_text_font(noticeMsg, &font_de_20, 0);
@@ -2568,7 +2568,7 @@ void settingsview::init() {
     lv_obj_set_style_bg_opa(s_designNoticePage, LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_designNoticePage, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *designNoticeMsg = lv_label_create(s_designNoticePage);
-    lv_label_set_text(designNoticeMsg, tr("The Orb will now\nrestart under the\nnew design.", "Der Orb startet jetzt\nmit dem neuen\nDesign neu."));
+    lv_label_set_text(designNoticeMsg, tr("The IronOrb will now\nrestart under the\nnew design.", "Der IronOrb startet jetzt\nmit dem neuen\nDesign neu."));
     lv_obj_set_style_text_align(designNoticeMsg, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(designNoticeMsg, C_WHITE, 0);
     lv_obj_set_style_text_font(designNoticeMsg, &font_de_20, 0);
@@ -2661,8 +2661,8 @@ void settingsview::init() {
     lv_obj_set_style_text_font(s_mshState, &font_de_16, 0);
     lv_obj_align(s_mshState, LV_ALIGN_CENTER, 0, -98);
     lv_obj_t *mshhint = s_mshHow = lv_label_create(s_mshPage);
-    lv_label_set_text(mshhint, tr("Set the node in a browser:\ntheorb.local/meshcore\nor the Orb's IP address /meshcore",
-                                  "Knoten im Browser eintragen:\ntheorb.local/meshcore\noder IP-Adresse des Orbs /meshcore"));
+    lv_label_set_text(mshhint, tr("Set the node in a browser:\ntheorb.local/meshcore\nor the IronOrb's IP address /meshcore",
+                                  "Knoten im Browser eintragen:\ntheorb.local/meshcore\noder IP-Adresse des IronOrbs /meshcore"));
     lv_obj_set_style_text_align(mshhint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(mshhint, C_DIM, 0);
     lv_obj_set_style_text_font(mshhint, &font_de_14, 0);
@@ -2700,8 +2700,8 @@ void settingsview::init() {
     // Not reg_hint(): the stock hints are hidden under a theme, and on a themed Orb this page
     // then showed nothing but Back (found on the owner's Adventsring, 2.36.0 before release).
     lv_obj_t *pcnhint = s_pcnHow = lv_label_create(s_pcnPage);
-    lv_label_set_text(pcnhint, tr("Set the feed (RSS) in a browser:\ntheorb.local/podcast\nor the Orb's IP address /podcast",
-                                  "Feed (RSS) im Browser eintragen:\ntheorb.local/podcast\noder IP-Adresse des Orbs /podcast"));
+    lv_label_set_text(pcnhint, tr("Set the feed (RSS) in a browser:\ntheorb.local/podcast\nor the IronOrb's IP address /podcast",
+                                  "Feed (RSS) im Browser eintragen:\ntheorb.local/podcast\noder IP-Adresse des IronOrbs /podcast"));
     lv_obj_set_style_text_align(pcnhint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(pcnhint, C_DIM, 0);
     lv_obj_set_style_text_font(pcnhint, &font_de_14, 0);

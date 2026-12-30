@@ -1,5 +1,5 @@
-The Orb OS: lineage and attribution
-===================================
+IronOrb: lineage and attribution
+================================
 
 This file exists because the LICENSE cannot hold it. GitHub identifies a
 licence by matching the file against the exact text of a known one, and prose
@@ -12,7 +12,8 @@ lives here instead, still travelling with the software exactly as before.
 Origin
 ------
 
-The Orb OS began as a fork of Quique Tortosa's Capsule Radar, and was called
+IronOrb was called The Orb OS up to version 3.1.0. It began as a fork of
+Quique Tortosa's Capsule Radar, and was called
 Capsule Radar itself until August 2026. The original copyright is retained in
 LICENSE, as MIT requires.
 

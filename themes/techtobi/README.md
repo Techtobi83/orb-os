@@ -1,6 +1,6 @@
 # Tagesring theme (folder: techtobi)
 
-By TechTobi. An Orb theme folder, ready to copy to the SD card as `/themes/techtobi/`. Built by hand rather
+By TechTobi. An IronOrb theme folder, ready to copy to the SD card as `/themes/techtobi/`. Built by hand rather
 than in Orb Studio, because it uses firmware features Studio has no controls for yet:
 
 - `clock_style.json`: `"dayRing"`, `"dateDE"` and `"swing1"` (firmware 2.22.3 or later).
@@ -39,5 +39,5 @@ firmware lists a theme only once `_installed` exists. Then choose it under Setti
 or send `?orb theme techtobi` over USB.
 
 After changing any picture, recompute `assetsHash` in `theme.json` (FNV-1a over the bytes of
-every file in `assets`, in that order). The Orb keys its baked copy of the art on that number,
+every file in `assets`, in that order). The IronOrb keys its baked copy of the art on that number,
 and an unchanged number means it keeps showing the old pictures.

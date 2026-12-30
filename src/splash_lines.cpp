@@ -73,7 +73,7 @@ void repaint() {
     memset(s_buf, 0, CANVAS_BYTES);          // fully transparent; the picture shows through
     const theme_style::Splash &sp = theme_style::splash();
     char ver[48];
-    snprintf(ver, sizeof(ver), "The Orb OS v%s", FW_VERSION);
+    snprintf(ver, sizeof(ver), "IronOrb v%s", FW_VERSION);
     one_line(sp.version, ver);
     // The theme's name and who made it, THEME_CAPS 35. UX-028 puts these beside the version
     // and the credits, and CUT-07 says so by number; the splash carried neither. Live like

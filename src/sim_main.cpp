@@ -950,7 +950,7 @@ int main(int argc, char **argv) {
     }
     // Open in the top-left corner (small margin so the title bar clears the macOS
     // menu bar) rather than centred, so it doesn't hide behind the browser.
-    s_win = SDL_CreateWindow("The Orb OS (sim)",
+    s_win = SDL_CreateWindow("IronOrb (sim)",
                              24, 44,
                              reqW, reqH, SDL_WINDOW_ALLOW_HIGHDPI);
     s_ren = SDL_CreateRenderer(s_win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
@@ -1075,7 +1075,7 @@ int main(int argc, char **argv) {
     if (interactive) app_shell::selectApp(app_shell::APP_FLIGHT);
 #endif
     if (interactive) build_updating_overlay();
-    printf("[sim] The Orb OS simulator running (%dx%d) with 6 mock aircraft.\n", SIM_W, SIM_H);
+    printf("[sim] IronOrb simulator running (%dx%d) with 6 mock aircraft.\n", SIM_W, SIM_H);
     if (interactive)
         printf("[sim] controls: click Scroll left / Select / Scroll right (or arrows + Enter). T = theme, Esc = quit\n");
 

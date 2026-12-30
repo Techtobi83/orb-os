@@ -11,7 +11,7 @@ wallpaper becomes a night sky, deep blue with the red dimmed to crimson and a vi
 the glass a cool silver, still light enough for the same black text: the firmware swaps
 pictures at night, not colours. Until December 2026 this was two themes, Funk Hell and Funk
 Dunkel; the dark one is gone and this is the light one, renamed. The folder keeps its old
-name, so an Orb with Funk Hell installs Apfelfunk over it.
+name, so an IronOrb with Funk Hell installs Apfelfunk over it.
 
 A special edition in the colours of a podcast; no wordmark or logo is drawn.
 

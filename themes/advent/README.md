@@ -36,4 +36,4 @@ snowflake's pivot (36, 36).
 Copy every file to `/themes/advent/` on the card, `theme.json` and `_installed` last, then choose
 "Adventsring" under Settings > Theme, or send `?orb theme advent` over USB. After changing a
 picture, recompute `assetsHash` in `theme.json` (FNV-1a over the bytes of every file in `assets`, in
-that order). The Orb re-prepares the art when the number changes.
+that order). The IronOrb re-prepares the art when the number changes.

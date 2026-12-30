@@ -81,6 +81,7 @@ namespace app_shell {
         APP_STROM,       // Germany's power grid (2.48.0, strom_view.cpp), shown as "Stromnetz"
         APP_PREIS,       // today's household power price where the Orb stands (2.48.0, preis_view.cpp)
         APP_AKTIEN,      // up to four shares, funds or indices (3.1.0, aktien_view.cpp)
+        APP_DRUCKER,     // the 3D printer, only while it prints (3.2.0, drucker_view.cpp)
         // The alarm clock's page (2.46.0), beside Settings in the menu at the owner's wish. It
         // is a drawer like Settings, not an app to browse: the swipe and Auto page pass it by,
         // it is never the start app and it has no on/off switch. It shares Settings' screen.
@@ -166,6 +167,11 @@ namespace app_shell {
     // on screen moves to home() at once.
     void        setOff(int idx, bool off);
     bool        offAt(int idx);
+    // The app's own say (3.2.0): nothing to show right now, so the swipe and Auto page
+    // pass it by until there is, and it is not the start app. The menu keeps it: somebody who
+    // picks it there wants to know, and the page says how things stand.
+    void        setAbsent(int idx, bool absent);
+    bool        leftOutAt(int idx);                         // the theme's say alone
     // Where the Orb starts: the first app neither hidden nor off, in menu order. The clock
     // as long as it is on; Settings only if nothing else is left.
     int         home();

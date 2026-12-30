@@ -793,6 +793,8 @@ touch_swipe::Result goOn(touch_swipe::Result r) {
 }   // namespace
 
 bool step(int dir) {
+    if (!dir) return false;
+    dir = dir > 0 ? 1 : -1;                              // one page: the distance is worked out from it, and "swipe 380" over USB wrote far outside the picture
     s_at = -1; s_landed = false; s_queued = 0;
     if (!possible() || !oneStep(dir)) return false;
     goOn(touch_swipe::NONE);

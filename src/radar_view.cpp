@@ -3645,7 +3645,7 @@ void setFeedStatus(bool wifiUp, uint32_t staleSec, bool locationKnown) {
     //
     // UX-039's test is whether the owner can tell a dead internet connection from one dead
     // feed by reading the screen. With one message for both, they could not.
-    if (!wifiUp)             msg = tr("No WiFi\nYour Orb is fine", "Kein WLAN\nDein Orb ist in Ordnung");
+    if (!wifiUp)             msg = tr("No WiFi\nYour IronOrb is fine", "Kein WLAN\nDein IronOrb ist in Ordnung");
     else if (!locationKnown) msg = tr("Location not set\nSettings " LV_SYMBOL_RIGHT " Location",
                                       "Standort nicht gesetzt\nEinstellungen " LV_SYMBOL_RIGHT " Standort");
     else if (staleSec >= ADSB_NO_DATA_MS / 1000) msg = tr("No aircraft data\n" ADSB_SOURCE_NAME " is not answering",

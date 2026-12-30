@@ -217,7 +217,7 @@ def splash():
     td.text((233 * S, 238 * S), 'RUSTY IRON', font=ImageFont.truetype(STENCIL, 50 * S), fill=255, anchor='mm')
     t = np.asarray(tm).astype(np.float32) / 255
     rost.paint(img, t, np.zeros((N, N), np.float32), 630, col=(226, 210, 172), wear=0.1)
-    stencil_text(img, h, 'THE ORB', 233, 140, 26, wear=0.1, seed=640)
+    stencil_text(img, h, 'IRONORB', 233, 140, 26, wear=0.1, seed=640)
     streaks(img, [(x0 + 14, y1 - 10, 40, 2.5), (x1 - 14, y1 - 10, 55, 2.5), (233, y1, 30, 3)], 650)
     return finish(img, h)
 

@@ -328,7 +328,7 @@ void show(lv_obj_t *o, bool on) {
 // not asked yet, and the device knows which it is.
 const char *empty_reason() {
 #ifdef ARDUINO
-    if (WiFi.status() != WL_CONNECTED) return "No WiFi\nYour Orb is fine";
+    if (WiFi.status() != WL_CONNECTED) return "No WiFi\nYour IronOrb is fine";
 #endif
     // Three full stops, not "…": Montserrat has no glyph at U+2026 and draws an empty box
     // for it. Same reason the gateway sends ASCII in the headlines themselves.
@@ -830,7 +830,7 @@ void render_brief() {
         default:
 #ifdef ARDUINO
             lv_label_set_text(s_briefBody, WiFi.status() == WL_CONNECTED
-                ? "The service is not answering. Your Orb is fine."
+                ? "The service is not answering. Your IronOrb is fine."
                 : "No WiFi, so the story cannot be fetched.");
 #else
             lv_label_set_text(s_briefBody, "The service is not answering.");

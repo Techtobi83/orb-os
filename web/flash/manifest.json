@@ -1,5 +1,5 @@
 {
-  "name": "The Orb OS",
+  "name": "IronOrb",
   "version": "__FWVER__",
   "new_install_prompt_erase": true,
   "builds": [

@@ -204,7 +204,7 @@ def radar_rings(v):
 def splash(v):
     im = glass(v.dark, 214); d = ImageDraw.Draw(im)
     waves(d, C - 22 * S, C - 22 * S, 5.2 * S, RED, 7 * S)
-    d.text((C, C + 72 * S), 'The Orb', font=font(46, 650), fill=v.ink, anchor='mm')
+    d.text((C, C + 72 * S), 'IronOrb', font=font(46, 650), fill=v.ink, anchor='mm')
     return final(im)
 
 

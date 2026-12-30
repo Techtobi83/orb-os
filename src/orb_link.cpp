@@ -29,6 +29,7 @@
 #include "radar_fx.h"
 #include "page_slide.h"
 #include "sat_view.h"
+#include "drucker.h"       // the "printer" command
 #include "touch_swipe.h"
 #include "display.h"     // traceFrames for the "swipe" command
 void host_set_poll_override(uint32_t ms);   // main.cpp
@@ -243,7 +244,7 @@ void cmd_theme(const char *slug) {
     // does not switch here. theme_select::set() restarts the chip, and restarting before
     // this reply is flushed would leave the browser watching a port that just vanished
     // with no answer, which is indistinguishable from a crash.
-    if (!s_themeHook(slug)) { reply_error("no such theme on this Orb"); return; }
+    if (!s_themeHook(slug)) { reply_error("no such theme on this IronOrb"); return; }
     out_reset();
     out_str("{\"ok\":true,\"switching\":");
     out_json_string(slug);
@@ -838,7 +839,7 @@ void cmd_delete(const char *slug) {
     if (!sdcard::mounted())          { reply_error("no SD card");      return; }
     if (s_putOpen)                   { reply_error("install in progress"); return; }
     if (!strcmp(slug, theme_select::activeSlug())) {
-        reply_error("that is the theme this Orb is wearing — switch to another one first");
+        reply_error("that is the theme this IronOrb is wearing — switch to another one first");
         return;
     }
     if (!theme_select::removeInstalled(slug)) { reply_error("no such theme"); return; }
@@ -999,6 +1000,21 @@ void dispatch(char *line) {
     else if (!strcmp(line, "fx"))        cmd_fx(arg);
     else if (!strcmp(line, "touch"))     cmd_touch(arg);
     else if (!strcmp(line, "sat"))       { satview::demoLink(); out_reset(); out_fmt("{\"ok\":true}"); out_send(); }
+    // "printer": what the 3D printer app knows. "printer demo 1+N" cuts the real printer off and
+    // pretends drucker::Say N (4 = connected) until "demo 0";
+    // "printer feed {json}" is a report as if it had sent it, for testing without printing.
+    else if (!strcmp(line, "printer")) {
+        bool ok = true;
+        if (arg && !strncmp(arg, "demo ", 5)) drucker::demo(atoi(arg + 5));
+        else if (arg && !strncmp(arg, "feed ", 5)) ok = drucker::feed(arg + 5, strlen(arg + 5));
+        static drucker::State st;
+        drucker::get(st);
+        out_reset();
+        out_fmt("{\"ok\":%s,\"say\":%d,\"job\":%d,\"known\":%s,\"printing\":%s,\"percent\":%d,\"layer\":%d,\"unit\":%d,\"tray\":%d}",
+                ok ? "true" : "false", (int)drucker::say(), (int)st.job, st.known ? "true" : "false", drucker::printing() ? "true" : "false",
+                st.percent, st.layer, st.nowUnit, st.nowTray);
+        out_send();
+    }
     else if (!strcmp(line, "layer"))     cmd_layer(arg);
     else if (!strcmp(line, "mem"))       cmd_mem();
     else if (!strcmp(line, "shot"))      cmd_shot(arg);

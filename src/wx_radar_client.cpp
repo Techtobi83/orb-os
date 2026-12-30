@@ -1,4 +1,5 @@
 #include "wx_radar_client.h"
+#include "drucker.h"
 #include "wx_radar.h"
 #include "net_fetch.h"
 #include "config.h"
@@ -659,6 +660,12 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
     if (WiFi.status() != WL_CONNECTED) return -1;
 #endif
     if (!wx_radar_back_buffer() || !ensure_decoder()) return -1;
+#ifdef ARDUINO
+    // 424 KB in one piece. The 3D printer's open connection sits in the middle of the free memory
+    // and splits it, and the radar then never came (measured 2026-12-30): it steps aside first and
+    // connects again afterwards, in what is left. Same task, so nothing can come in between.
+    if (!s_nativeBuf) drucker::pause("room for the weather radar");
+#endif
     if (!s_nativeBuf) s_nativeBuf = (uint16_t *)heap_caps_malloc(WX_RADAR_SIZE * WX_RADAR_SIZE * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
     if (!s_nativeBuf) { Serial.println("[wxradar] PSRAM native buffer allocation failed"); return -1; }
 

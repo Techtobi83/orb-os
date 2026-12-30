@@ -131,7 +131,7 @@ bool fetch_manifest() {
     if (!http.begin(client, url)) { fail("could not reach the account"); return false; }
     http.addHeader("User-Agent", ADSB_USER_AGENT);
     const int status = http.GET();
-    if (status == 401 || status == 403) { http.end(); fail("this Orb's claim was not accepted"); return false; }
+    if (status == 401 || status == 403) { http.end(); fail("this IronOrb's claim was not accepted"); return false; }
     if (status != 200) { http.end(); fail("the account did not answer"); return false; }
     String body = http.getString();
     http.end();
@@ -240,7 +240,7 @@ void setSwitchHook(bool (*hook)(const char *)) { s_switch = hook; }
 
 bool start() {
     if (active()) { snprintf(s_err, sizeof(s_err), "a sync is already running"); return false; }
-    if (!claimed()) { snprintf(s_err, sizeof(s_err), "this Orb has not been claimed by an account"); return false; }
+    if (!claimed()) { snprintf(s_err, sizeof(s_err), "this IronOrb has not been claimed by an account"); return false; }
 #ifdef ARDUINO
     if (WiFi.status() != WL_CONNECTED) { snprintf(s_err, sizeof(s_err), "no WiFi"); return false; }
     if (!sdcard::mounted()) { snprintf(s_err, sizeof(s_err), "no SD card"); return false; }

@@ -41,6 +41,8 @@
 #include "radio.h"         // internet radio (2.47.0): stations from theorb.local/radio
 #include "radio_view.h"
 #include "strom_view.h"     // "Stromnetz" (2.48.0): Germany's grid, frequency, load and generation
+#include "drucker.h"
+#include "drucker_view.h"
 #include "aktien_view.h"    // "Aktien" (3.1.0): up to four shares, funds or indices
 #include "preis_view.h"     // "Strompreis" (2.48.0): today's household power price where the Orb stands
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
@@ -517,6 +519,7 @@ static void adsb_task(void*) {
         // task reads the stream itself, on its own stack, which costs no internal RAM extra.
         if (conn && radio::busy()) {
             net_stage("radio");
+            drucker::pause("the radio plays");
             radio::serviceNet([]() { net_stage("radio"); });
         }
         if (conn && !radio::busy()) {
@@ -683,6 +686,8 @@ static void adsb_task(void*) {
             if (preisview::fetchWanted()) { net_stage("preis"); preisview::fetch(g_settings.homeLat, g_settings.homeLon, g_locationSet); }
             // The Aktien page: one request a pass, at most every 15 minutes a share, only while it is open.
             if (aktienview::fetchWanted()) { net_stage("aktien"); aktienview::fetch(); }
+            // The 3D printer keeps one connection open: read what it has said since the last pass.
+            net_stage("drucker"); drucker::service();
             // Is there a newer firmware: one small HTTPS request a day, or at once when asked.
             if (update_check::fetchWanted()) { net_stage("update"); update_check::fetch(); }
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
@@ -697,6 +702,7 @@ static void adsb_task(void*) {
             if (g_wxOpened) {
                 g_wxOpened = false;
                 wx_phase_set(WX_PHASE_BUFFERS);
+                drucker::pause("room for the weather radar");   // see wx_radar_client.cpp
 #if WEATHER_ENABLED
                 if (theme_style::apps().weather) { net_stage("radar begin"); wx_radar_begin(); }
 #endif
@@ -1224,7 +1230,7 @@ static void seed_page_switches() {
         if (p.isKey(k)) continue;
         p.putBool(k, on);
         Serial.printf("[pages] %s not saved yet: %s (%s)\n", k, on ? "on" : "off",
-                      on ? "kept as it was before this firmware" : "new Orb or after Reset");
+                      on ? "kept as it was before this firmware" : "new IronOrb or after Reset");
     }
     p.end();
 }
@@ -1326,6 +1332,7 @@ static const AppSwitch APP_SW[] = {
     { app_shell::APP_STROM,    "strShow",  true  },
     { app_shell::APP_PREIS,    "prShow",   true  },
     { app_shell::APP_AKTIEN,   "akShow",   true  },
+    { app_shell::APP_DRUCKER,  "drShow",   true  },   // shows itself only while a printer prints
 };
 constexpr int APP_SW_N = sizeof(APP_SW) / sizeof(APP_SW[0]);
 static bool g_appOn[APP_SW_N];
@@ -1354,7 +1361,7 @@ int host_app_slot(int i) { return (i >= 0 && i < APP_SW_N) ? APP_SW[i].slot : -1
 bool host_app_listed(int slot) {
     if (app_sw_index(slot) < 0) return false;
     // The theme's own hiding, i.e. hidden without the owner's switch being off.
-    return !(app_shell::hiddenAt(slot) && !app_shell::offAt(slot));
+    return !app_shell::leftOutAt(slot) || app_shell::offAt(slot);
 }
 bool host_app_on(int slot) {
     apps_load();
@@ -1369,7 +1376,8 @@ bool host_app_set_on(int slot, bool on) {
     if (!on) {
         bool other = false;
         for (int k = 0; k < APP_SW_N; ++k)
-            if (k != i && g_appOn[k] && host_app_listed(APP_SW[k].slot)) other = true;
+            // The printer does not count: most of the time it is not there.
+            if (k != i && g_appOn[k] && APP_SW[k].slot != app_shell::APP_DRUCKER && host_app_listed(APP_SW[k].slot)) other = true;
         if (!other) return false;
     }
     g_appOn[i] = on;
@@ -1384,6 +1392,7 @@ bool host_app_set_on(int slot, bool on) {
     if (slot == app_shell::APP_STROM) stromview::setShown(on);
     if (slot == app_shell::APP_PREIS) preisview::setShown(on);
     if (slot == app_shell::APP_AKTIEN) aktienview::setShown(on);
+    if (slot == app_shell::APP_DRUCKER) drucker::setShown(on);
     app_shell::setOff(slot, !on);
     diag::log("app %s %s", app_shell::nameAt(slot), on ? "on" : "off");
     return true;
@@ -1392,6 +1401,7 @@ bool host_app_set_on(int slot, bool on) {
 static void apps_apply_saved() {
     apps_load();
     for (int i = 0; i < APP_SW_N; ++i) app_shell::setOff(APP_SW[i].slot, !g_appOn[i]);
+    drucker::setShown(host_app_on(app_shell::APP_DRUCKER));
     // A card from an older Orb, or a theme that hides the rest, could leave nothing on.
     if (app_shell::home() == app_shell::APP_SETTINGS) {
         for (int i = 0; i < APP_SW_N; ++i)
@@ -2757,7 +2767,7 @@ static WebServer g_web(80);
 static const char ROOT_HEAD[] PROGMEM =
     "<!DOCTYPE html><html><head><meta charset=utf-8>"
     "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>The Orb</title><style>"
+    "<title>IronOrb</title><style>"
     "body{background:#f5f5f4;color:#2a2622;font-family:system-ui,-apple-system,sans-serif;margin:0 auto;padding:28px 20px;max-width:520px}"
     "h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:#7a7570;margin:0 0 22px}"
     "h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a65e3f;margin:24px 0 8px 4px}"
@@ -2805,6 +2815,7 @@ static void app_web_href(int slot, char *out, size_t n) {
 #endif
     if (slot == app_shell::APP_RADIO) { snprintf(out, n, "/radio"); return; }
     if (slot == app_shell::APP_AKTIEN) { snprintf(out, n, "/aktien"); return; }
+    if (slot == app_shell::APP_DRUCKER) { snprintf(out, n, "/drucker"); return; }
     snprintf(out, n, "/app?s=%d", slot);
 }
 
@@ -2821,8 +2832,8 @@ static void handleRoot() {
     g_web.send(200, "text/html", "");
     g_web.sendContent_P(ROOT_HEAD);
     char row[260];
-    snprintf(row, sizeof(row), "<h1>The Orb</h1><p class=sub>%s</p><div class=card><dl>",
-             de ? "Dieser Orb, &uuml;ber dein WLAN" : "This Orb, over your WiFi");
+    snprintf(row, sizeof(row), "<h1>IronOrb</h1><p class=sub>%s</p><div class=card><dl>",
+             de ? "Dieser IronOrb, &uuml;ber dein WLAN" : "This IronOrb, over your WiFi");
     g_web.sendContent(row, strlen(row));
     // The (ptr, len) overloads throughout, never the String ones: sendContent(const char *)
     // converts through an Arduino String, which is an internal-heap allocation and exactly
@@ -2854,7 +2865,7 @@ static void handleRoot() {
         const bool on = host_podcast_enabled();
         root_link("/podcast", "Podcast-Info", on ? (de ? "an" : "on") : (de ? "aus" : "off"), !on);
     }
-    snprintf(row, sizeof(row), "</div><h2>%s</h2><div class=card>", de ? "Der Orb" : "The Orb");
+    snprintf(row, sizeof(row), "</div><h2>%s</h2><div class=card>", de ? "Ger&auml;t" : "Device");
     g_web.sendContent(row, strlen(row));
     root_link("/install", "Theme-Manager", theme_style::themeLabel());
     root_link("/language", de ? "Sprache" : "Language", de ? "Deutsch" : "English");
@@ -2890,10 +2901,10 @@ static void handleRoot() {
           "<li><b>Settings</b> are at the end of the app menu. Turn to choose, push to open, &ldquo;Back&rdquo; to leave.</li>"
           "<li><b>Inside an app</b> the knob does what the app offers: spin the Earth, step through the satellites or MeshCore neighbours.</li>"
           "<li><b>Tap</b> an aircraft for its card, empty sky to close it. The podcast notice closes with OK or a push of the knob.</li></ul>");
-    g_web.sendContent(de ? "</div><small>Alles andere stellst du am Orb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
+    g_web.sendContent(de ? "</div><small>Alles andere stellst du am IronOrb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
                            "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
                            "das Theme.</small></body></html>"
-                         : "</div><small>Everything else is set on the Orb itself, with the knob, under Settings: location, "
+                         : "</div><small>Everything else is set on the IronOrb itself, with the knob, under Settings: location, "
                            "units, range, brightness, when the screen dims, sound. What the screens look like is up to the "
                            "theme.</small></body></html>");
     g_web.sendContent("", 0);    // the zero-length chunk that ends a chunked body
@@ -2921,7 +2932,7 @@ static void app_switch_html(String &h, int slot, const char *back) {
     if (on) h += " checked";
     h += "><span>";
     if (slot < 0) h += on ? (de ? "Hinweis an" : "Notice on") : (de ? "Hinweis aus" : "Notice off");
-    else          h += on ? (de ? "App an: im Men&uuml; des Orbs" : "App on: in the Orb's menu")
+    else          h += on ? (de ? "App an: im Men&uuml; des IronOrbs" : "App on: in the IronOrb's menu")
                           : (de ? "App aus: nicht im Men&uuml;, ruht" : "App off: not in the menu, resting");
     h += "</span></form>";
     if (g_web.hasArg("last"))
@@ -2958,28 +2969,28 @@ static void handleAppPage() {
     const char *en = "", *dt = "";
     if (slot == app_shell::APP_CLOCK) {
         dt = "Die analoge Uhr. Wie das Zifferblatt aussieht, bestimmt das Theme (<a href='/install'>Theme-Manager</a>). "
-             "Ist die Uhr aus, startet der Orb mit der ersten App, die an ist.";
+             "Ist die Uhr aus, startet der IronOrb mit der ersten App, die an ist.";
         en = "The analogue clock. What the dial looks like is up to the theme (<a href='/install'>Theme manager</a>). "
-             "With the clock off, the Orb starts on the first app that is on.";
+             "With the clock off, the IronOrb starts on the first app that is on.";
     } else if (slot == app_shell::APP_FLIGHT) {
-        dt = "Flugzeuge in der N&auml;he, live. Ist das Flugradar aus, fragt der Orb keine Flugdaten ab, auch nicht im Hintergrund, "
+        dt = "Flugzeuge in der N&auml;he, live. Ist das Flugradar aus, fragt der IronOrb keine Flugdaten ab, auch nicht im Hintergrund, "
              "und die Sonder-Warnung (Notfall, seltene Typen, Rettungshubschrauber) schweigt.</p><p>"
              "<a href='/legacy'>Flugradar-Einstellungen</a>: Mittelpunkt, Reichweite, Flugh&auml;fen, Spuren, Filter.";
-        en = "Aircraft nearby, live. With the flight radar off the Orb asks for no flight data, not even in the background, "
+        en = "Aircraft nearby, live. With the flight radar off the IronOrb asks for no flight data, not even in the background, "
              "and the special alert (emergencies, rare types, rescue helicopters) stays silent.</p><p>"
              "<a href='/legacy'>Flight radar settings</a>: centre, range, airports, trails, filters.";
     }
 #if WEATHER_ENABLED
     else if (slot == app_shell::APP_WEATHER) {
-        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der Orb nur, solange die App offen ist.";
-        en = "The last hour's rain around your location, 40 km. The Orb loads the pictures only while the app is open.";
+        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der IronOrb nur, solange die App offen ist.";
+        en = "The last hour's rain around your location, 40 km. The IronOrb loads the pictures only while the app is open.";
     }
 #endif
 #if FORECAST_ENABLED
     else if (slot == app_shell::APP_FORECAST) {
-        dt = "Die Vorhersage als 24-Stunden-Zifferblatt. Die Wetterdaten holt der Orb auch, wenn diese App aus ist: "
+        dt = "Die Vorhersage als 24-Stunden-Zifferblatt. Die Wetterdaten holt der IronOrb auch, wenn diese App aus ist: "
              "die Uhr braucht sie f&uuml;r Sonnenauf- und -untergang und die Nacht-Zifferbl&auml;tter.";
-        en = "The forecast as a 24-hour dial. The Orb fetches the weather even with this app off: "
+        en = "The forecast as a 24-hour dial. The IronOrb fetches the weather even with this app off: "
              "the clock needs it for sunrise, sunset and the night dials.";
     }
 #endif
@@ -2992,45 +3003,45 @@ static void handleAppPage() {
 #if SAT_ENABLED
     else if (slot == app_shell::APP_SATS) {
         dt = "ISS, Tiangong, Hubble und James Webb &uuml;ber dem Globus, mit dem n&auml;chsten &Uuml;berflug &uuml;ber dein Zuhause. "
-             "Die Bahndaten holt der Orb einmal am Tag von CelesTrak, nur solange die App an ist.";
+             "Die Bahndaten holt der IronOrb einmal am Tag von CelesTrak, nur solange die App an ist.";
         en = "The ISS, Tiangong, Hubble and James Webb over the globe, with the next pass over your home. "
-             "The Orb fetches the orbits from CelesTrak once a day, only while the app is on.";
+             "The IronOrb fetches the orbits from CelesTrak once a day, only while the app is on.";
     }
 #endif
     else if (slot == app_shell::APP_STROM) {
         dt = "Deutschlands Stromnetz: oben die Netzfrequenz, unten die Netzlast mit einem gr&uuml;nen Strich, wo die erneuerbare "
              "Erzeugung steht, in der Mitte der Strommix (erneuerbar gegen fossil, der gr&ouml;&szlig;te Erzeuger, Export oder Import). "
-             "Den Knopf drehen wechselt zur Seite mit allen Erzeugern und zur&uuml;ck. Der Orb holt die Daten h&ouml;chstens alle "
+             "Den Knopf drehen wechselt zur Seite mit allen Erzeugern und zur&uuml;ck. Der IronOrb holt die Daten h&ouml;chstens alle "
              "5 Minuten und nur, solange die App offen ist; die Erzeugung meldet die Bundesnetzagentur mit 2 bis 3 Stunden Verzug.</p><p>"
              "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Frequenz, Last, Handel) und "
              "<a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (Erzeugung, CC BY 4.0). "
              "Umriss: Natural Earth.";
         en = "Germany's power grid: the grid frequency above, the grid load below with a green mark where renewable generation "
              "stands, the power mix in the middle (renewable against fossil, the largest source, export or import). "
-             "Turning the knob changes to the page with every source and back. The Orb fetches at most every 5 minutes and only "
+             "Turning the knob changes to the page with every source and back. The IronOrb fetches at most every 5 minutes and only "
              "while the app is open; generation is reported by the Bundesnetzagentur 2 to 3 hours late.</p><p>"
              "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (frequency, load, trade) and Fraunhofer ISE's "
              "<a href='https://www.energy-charts.info'>Energy-Charts</a> (generation, CC BY 4.0). Outline: Natural Earth.";
     }
     else if (slot == app_shell::APP_PREIS) {
-        dt = "Der heutige Strompreis f&uuml;r Haushalte am Standort des Orbs, wie er mit einem dynamischen Tarif gilt: "
+        dt = "Der heutige Strompreis f&uuml;r Haushalte am Standort des IronOrbs, wie er mit einem dynamischen Tarif gilt: "
              "B&ouml;rsenpreis plus Netzentgelt, Steuern, Umlagen und Mehrwertsteuer. Oben der Ort und der Preis jetzt, darunter "
              "der Verlauf des Tages mit dem Tagesschnitt; au&szlig;en die 24 Stunden als Balken, je teurer, desto l&auml;nger und "
              "r&ouml;ter, die Sonne steht auf der Uhrzeit, der gr&uuml;ne Bogen &uuml;ber den g&uuml;nstigsten drei Stunden, die "
              "noch kommen. Wer einen festen Tarif hat, zahlt den ganzen Tag dasselbe; f&uuml;r ihn zeigt die App, wann Strom "
              "gerade billig und meist auch gr&uuml;n ist. Nur f&uuml;r Deutschland.</p><p>"
-             "Die Postleitzahl ermittelt der Orb einmal aus seinem Standort (auf etwa 100 m gerundet) und fragt erst wieder, "
+             "Die Postleitzahl ermittelt der IronOrb einmal aus seinem Standort (auf etwa 100 m gerundet) und fragt erst wieder, "
              "wenn der Standort wechselt. Die Preise holt er h&ouml;chstens alle 15 Minuten und nur, solange die App offen ist.</p><p>"
              "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Netzentgelt, Steuern und Umlagen nach "
              "Postleitzahl), <a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (B&ouml;rsenpreis, "
              "Bundesnetzagentur / SMARD.de, CC BY 4.0), Postleitzahl: &copy; <a href='https://www.openstreetmap.org/copyright'>"
              "OpenStreetMap</a>-Mitwirkende (Nominatim). Ersatzquelle bei St&ouml;rungen: <a href='https://www.awattar.de'>aWATTar</a> (Stundenpreise).";
-        en = "Today's household power price where the Orb stands, as it is on a dynamic tariff: the exchange price plus "
+        en = "Today's household power price where the IronOrb stands, as it is on a dynamic tariff: the exchange price plus "
              "network fees, taxes, levies and VAT. The place and the price now above, the day's course below with the day's "
              "average; around the edge the 24 hours as bars, longer and redder the dearer, the sun on the time now, the green "
              "arc over the cheapest three hours still to come. On a fixed tariff the price is the same all day; there the app "
              "shows when power is cheap and usually green. Germany only.</p><p>"
-             "The Orb looks up the postcode once from its location (rounded to about 100 m) and asks again only when the "
+             "The IronOrb looks up the postcode once from its location (rounded to about 100 m) and asks again only when the "
              "location changes. Prices are fetched at most every 15 minutes and only while the app is open.</p><p>"
              "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (network fees, taxes and levies by postcode), "
              "Fraunhofer ISE's <a href='https://www.energy-charts.info'>Energy-Charts</a> (exchange price, Bundesnetzagentur / "
@@ -3049,8 +3060,8 @@ static void handleLanguage() {
         const int l = g_web.arg("l") == "de" ? lang::DE : lang::EN;
         if (l != lang::get()) {
             g_web.send(200, "text/html", l == lang::DE
-                ? "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>Der Orb startet jetzt auf Deutsch neu &hellip;"
-                : "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>The Orb is restarting in English &hellip;");
+                ? "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>Der IronOrb startet jetzt auf Deutsch neu &hellip;"
+                : "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='12;url=/'><body style='font-family:system-ui;background:#f5f5f4;color:#2a2622;padding:2em'>The IronOrb is restarting in English &hellip;");
             delay(300);
             lang::set(l);       // restarts
             return;
@@ -3072,8 +3083,8 @@ static void handleLanguage() {
     h += ">English</button><button name=l value=de";
     if (!de) h += " class=alt";
     h += ">Deutsch</button></form><p><small>";
-    h += de ? "F&uuml;r den Orb und diese Seiten. Ein Wechsel startet den Orb neu. Am Orb: Einstellungen &gt; Sprache."
-            : "For the Orb and these pages. A change restarts the Orb. On the Orb: Settings &gt; Language.";
+    h += de ? "F&uuml;r den IronOrb und diese Seiten. Ein Wechsel startet den IronOrb neu. Am IronOrb: Einstellungen &gt; Sprache."
+            : "For the IronOrb and these pages. A change restarts the IronOrb. On the IronOrb: Settings &gt; Language.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -3103,21 +3114,21 @@ static void handleUpdateCheck() {
         h += "<p><a class=b href='https://" ORB_UPDATE_PAGE "/'>";
         h += de ? "Zur Installationsseite" : "To the install page";
         h += "</a></p>";
-        h += de ? "<p><small>So geht's: Die Seite am PC in <b>Chrome</b> oder <b>Edge</b> &ouml;ffnen, den Orb mit einem USB-C-Kabel "
-                  "an den PC stecken, &bdquo;Orb aktualisieren&ldquo; klicken, im Fenster den Anschluss w&auml;hlen "
+        h += de ? "<p><small>So geht's: Die Seite am PC in <b>Chrome</b> oder <b>Edge</b> &ouml;ffnen, den IronOrb mit einem USB-C-Kabel "
+                  "an den PC stecken, &bdquo;IronOrb aktualisieren&ldquo; klicken, im Fenster den Anschluss w&auml;hlen "
                   "(&bdquo;USB JTAG/serial debug unit&ldquo;) und &bdquo;Installieren&ldquo;. Nach ein bis zwei Minuten startet der "
-                  "Orb neu. WLAN, Einstellungen und Designs bleiben erhalten.</small></p>"
-                : "<p><small>How: open the page on a PC in <b>Chrome</b> or <b>Edge</b>, connect the Orb with a USB-C cable, "
-                  "click &ldquo;Update the Orb&rdquo;, pick the port in the window (&ldquo;USB JTAG/serial debug unit&rdquo;) and "
-                  "&ldquo;Install&rdquo;. The Orb restarts after a minute or two. WiFi, settings and themes are kept.</small></p>";
+                  "IronOrb neu. WLAN, Einstellungen und Designs bleiben erhalten.</small></p>"
+                : "<p><small>How: open the page on a PC in <b>Chrome</b> or <b>Edge</b>, connect the IronOrb with a USB-C cable, "
+                  "click &ldquo;Update the IronOrb&rdquo;, pick the port in the window (&ldquo;USB JTAG/serial debug unit&rdquo;) and "
+                  "&ldquo;Install&rdquo;. The IronOrb restarts after a minute or two. WiFi, settings and themes are kept.</small></p>";
     }
     h += "</div><p><a href='/updatecheck?go=1'>";
     h += de ? "Jetzt pr&uuml;fen" : "Check now";
     h += "</a> &middot; <a href='/'>";
     h += de ? "Zur&uuml;ck" : "Back";
     h += "</a></p><p><small>";
-    h += de ? "Der Orb fragt einmal am Tag selbst nach. Am Orb: Einstellungen &gt; Update pr&uuml;fen."
-            : "The Orb asks once a day by itself. On the Orb: Settings &gt; Check for update.";
+    h += de ? "Der IronOrb fragt einmal am Tag selbst nach. Am IronOrb: Einstellungen &gt; Update pr&uuml;fen."
+            : "The IronOrb asks once a day by itself. On the IronOrb: Settings &gt; Check for update.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -3240,7 +3251,7 @@ static void handleLegacyConfig() {
     snprintf(buf, BUFSZ,
         "<!DOCTYPE html><html><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
-        "<title>The Orb OS</title>"
+        "<title>IronOrb</title>"
         "<link rel=stylesheet href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
         "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script>"
         "<style>"
@@ -3267,7 +3278,7 @@ static void handleLegacyConfig() {
         ".sec{background:#fff!important;color:#a65e3f!important;border:1px solid #d0d0cf!important}"
         "#map{height:220px;border-radius:10px;margin:6px 0 8px;border:1px solid #d0d0cf;z-index:0}"
         "</style></head><body>"
-        "<div class=hd><div class=dot></div><div><h1>The Orb OS</h1><p class=sub>Live ADS-B radar &middot; configuration</p></div></div>"
+        "<div class=hd><div class=dot></div><div><h1>IronOrb</h1><p class=sub>Live ADS-B radar &middot; configuration</p></div></div>"
         "<div class=card><div class=t>Location &amp; range</div><form method=POST action=/save>"
         "<label>Center point &mdash; tap the map or drag the pin</label>"
         "<div id=map></div>"
@@ -3415,7 +3426,7 @@ static void handleSave() {
 static void handleWifi() {
     g_web.send(200, "text/html",
         "<body style='background:#f5f5f4;color:#b0452e;font-family:sans-serif;padding:24px'>"
-        "WiFi reset. Connect to the <b>The Orb Setup</b> network to reconfigure.</body>");
+        "WiFi reset. Connect to the <b>IronOrb Setup</b> network to reconfigure.</body>");
     delay(400);                     // let the response reach the browser
     // The driver stores the saved AP in its own NVS namespace ("nvs.net80211"). On Arduino
     // core 3.x both wm.resetSettings() and WiFi.disconnect(true,true) can silently no-op
@@ -3509,7 +3520,7 @@ static void handleLivestream() {
     app_switch_html(h, app_shell::APP_LIVECAM, "/livestream");
 #endif
     h += "<h2>Livestream</h2>";
-    if (saved) h += de ? "<p class=s>Gespeichert. Der Orb nutzt sie jetzt.</p>" : "<p class=s>Saved. The Orb uses it now.</p>";
+    if (saved) h += de ? "<p class=s>Gespeichert. Der IronOrb nutzt sie jetzt.</p>" : "<p class=s>Saved. The IronOrb uses it now.</p>";
     h += "<form method=post action=/livestream><label>";
     h += de ? "Kamera-Adresse" : "Camera URL";
     h += "<input name=url value=\"";
@@ -3568,14 +3579,14 @@ static void handleRadio() {
     h += de ? "Speichern" : "Save";
     h += "</button></form><p><small>";
     h += de ? "MP3-Streams (die meisten Radiosender bieten einen an, oft mit &bdquo;mp3&ldquo; und der Bitrate in der Adresse). "
-              "Am Orb in der App Radio: gestoppt w&auml;hlt Drehen den Sender und Dr&uuml;cken spielt ab; "
+              "Am IronOrb in der App Radio: gestoppt w&auml;hlt Drehen den Sender und Dr&uuml;cken spielt ab; "
               "w&auml;hrend er spielt, regelt Drehen die Lautst&auml;rke und Dr&uuml;cken stoppt. "
-              "Solange das Radio spielt, holt der Orb keine anderen Daten (Wetter, Flugzeuge, News); "
+              "Solange das Radio spielt, holt der IronOrb keine anderen Daten (Wetter, Flugzeuge, News); "
               "wer die Radio-App verl&auml;sst, beendet den Stream. Leere Adresse l&ouml;scht den Sender."
             : "MP3 streams (most stations offer one, often with \"mp3\" and the bitrate in the address). "
-              "On the Orb, in the Radio app: stopped, turning chooses the station and pushing plays it; "
+              "On the IronOrb, in the Radio app: stopped, turning chooses the station and pushing plays it; "
               "while it plays, turning sets the volume and pushing stops. "
-              "While the radio plays the Orb fetches nothing else (weather, aircraft, news); "
+              "While the radio plays the IronOrb fetches nothing else (weather, aircraft, news); "
               "leaving the Radio app ends the stream. An empty address removes the station.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
@@ -3616,7 +3627,7 @@ static void handleAktien() {
         h += row;
         html_escape_into(h, symbol(i));
         snprintf(row, sizeof(row), "\" placeholder='%s'></label><label>%s<input name=n%d maxlength=31 value=\"",
-                 de ? "z. B. DE0007164600" : "e.g. US0378331005", de ? "Anzeigename (darf leer bleiben)" : "Name on the Orb (may stay empty)", i);
+                 de ? "z. B. DE0007164600" : "e.g. US0378331005", de ? "Anzeigename (darf leer bleiben)" : "Name on the IronOrb (may stay empty)", i);
         h += row;
         html_escape_into(h, label(i));
         h += "\"></label><p><small>";
@@ -3641,15 +3652,97 @@ static void handleAktien() {
               "Seite ein. Genauso gehen die ISIN (steht in jedem Depot), ein Link, in dem sie vorkommt (z. B. von onvista), oder der Name. "
               "Schau danach, ob das Richtige gefunden wurde: Eine ISIN kann an einer anderen B&ouml;rse landen, dann hilft der Link von "
               "Yahoo Finance. Leeres Feld entfernt den Eintrag.</small></p><p><small>"
-              "Am Orb wechselt Drehen die Aktie. Au&szlig;en l&auml;uft der B&ouml;rsentag: gr&uuml;n nach au&szlig;en &uuml;ber dem Schlusskurs "
+              "Am IronOrb wechselt Drehen die Aktie. Au&szlig;en l&auml;uft der B&ouml;rsentag: gr&uuml;n nach au&szlig;en &uuml;ber dem Schlusskurs "
               "vom Vortag, rot nach innen darunter. Geholt wird nur, solange die App offen ist, h&ouml;chstens alle 15 Minuten und nicht bei "
               "geschlossener B&ouml;rse. Kurse von Yahoo Finance, nur f&uuml;r den privaten Gebrauch, ohne Gew&auml;hr und m&ouml;glicherweise verz&ouml;gert."
             : "Find the share, fund or index on <a href='https://finance.yahoo.com'>Yahoo Finance</a> and paste the page's link. The ISIN works "
               "too, as does a link that contains it, or the name. Then check that the right one was found: an ISIN can lead to another "
               "exchange, and Yahoo Finance's link settles that. An empty box removes the entry.</small></p><p><small>"
-              "On the Orb, turning changes the share. The trading day runs round the edge: green and outwards above yesterday's close, red and "
+              "On the IronOrb, turning changes the share. The trading day runs round the edge: green and outwards above yesterday's close, red and "
               "inwards below it. Prices are fetched only while the app is open, at most every 15 minutes and not while the exchange is "
               "closed. Prices from Yahoo Finance, for private use, without guarantee and possibly delayed.";
+    h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/drucker: the 3D printer (3.2.0). Its address and access code, and what came
+// of them; the code itself is never sent back to the browser.
+static void handleDrucker() {
+    const bool de = lang::de();
+    using namespace drucker;
+    if (g_web.hasArg("ip")) {
+        String ip = g_web.arg("ip"), code = g_web.arg("code"), sn = g_web.arg("sn");
+        ip.trim(); code.trim(); sn.trim(); sn.toUpperCase();
+        if (ip.startsWith("http://")) ip.remove(0, 7);
+        while (ip.endsWith("/")) ip.remove(ip.length() - 1);
+        drucker::configure(ip.c_str(), code.c_str(), sn.c_str());
+        g_web.sendHeader("Location", "/drucker?s=1"); g_web.send(303); return;
+    }
+    char ip[48], sn[24]; bool has;
+    drucker::config(ip, sizeof(ip), has, sn, sizeof(sn));
+    const drucker::Say w = drucker::say();
+    String h;
+    h.reserve(5200);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'>";
+    if (w == SAY_CONNECTING) h += "<meta http-equiv=refresh content='3;url=/drucker'>";
+    h += de ? "<title>3D-Drucker</title>" : "<title>3D printer</title>";
+    h += "<style>" WEB_CSS "</style></head><body>";
+    app_switch_html(h, app_shell::APP_DRUCKER, "/drucker");
+    h += de ? "<h2>3D-Drucker</h2>" : "<h2>3D printer</h2>";
+    const char *m = "";
+    bool good = false;
+    switch (w) {
+        case SAY_NOT_SET:     m = de ? "Noch kein Drucker eingetragen." : "No printer set up yet."; good = true; break;
+        case SAY_OFF:         m = de ? "Die App ist aus, der Drucker wird nicht abgefragt." : "The app is off; the printer is not asked."; break;
+        case SAY_CONNECTING:  m = de ? "Verbinde mit dem Drucker &hellip;" : "Connecting to the printer &hellip;"; good = true; break;
+        case SAY_UNREACHABLE: m = de ? "Der Drucker antwortet nicht. Ist er eingeschaltet, stimmt die IP-Adresse, und darf der IronOrb ihn erreichen (gleiches Netz, Port 8883)?"
+                                     : "The printer does not answer. Is it switched on, is the IP address right, and may the IronOrb reach it (same network, port 8883)?"; break;
+        case SAY_CODE:        m = de ? "Der Drucker lehnt den Zugangscode ab. Er steht am Drucker und kann sich &auml;ndern." : "The printer refuses the access code. It is shown on the printer and can change."; break;
+        case SAY_NO_SERIAL:   m = de ? "Verbunden, aber die Seriennummer war nicht zu erkennen. Bitte unten eintragen." : "Connected, but the serial number could not be read. Please enter it below."; break;
+        case SAY_SILENT:      m = de ? "Verbunden, aber es kommen keine Daten. Stimmt die Seriennummer?" : "Connected, but no data arrives. Is the serial number right?"; break;
+        case SAY_RADIO:       m = de ? "Das Radio spielt; so lange ruht die Abfrage." : "The radio is playing; the printer waits until it stops."; good = true; break;
+        case SAY_OK:          m = de ? "&#10003; Verbunden." : "&#10003; Connected."; good = true; break;
+    }
+    h += good ? "<p class=s>" : "<p class=w>";
+    h += m;
+    if (w == SAY_OK) {
+        drucker::State *s = new (std::nothrow) drucker::State;
+        if (s) {
+            drucker::get(*s);
+            char t[180] = "";
+            if (!s->known) snprintf(t, sizeof(t), "%s", de ? " Warte auf den Stand &hellip;" : " Waiting for its state &hellip;");
+            else if (drucker::printing()) snprintf(t, sizeof(t), de ? " Er druckt: %d&nbsp;%%, noch %d&nbsp;min." : " It is printing: %d&nbsp;%%, %d&nbsp;min left.", s->percent, max(0, s->remain));
+            else snprintf(t, sizeof(t), "%s", de ? " Gerade druckt er nicht, darum &uuml;berspringen Wischen und automatischer Seitenwechsel die App." : " It is not printing now, so the swipe and Auto page pass the app by.");
+            h += t;
+            delete s;
+        }
+    }
+    h += "</p><form method=post action=/drucker autocomplete=off><label>";
+    h += de ? "IP-Adresse des Druckers" : "The printer's IP address";
+    h += "<input name=ip maxlength=47 inputmode=url placeholder='192.168.1.60' value=\"";
+    html_escape_into(h, ip);
+    h += "\"></label><label>";
+    h += de ? "Zugangscode (Access Code)" : "Access code";
+    h += "<input name=code maxlength=23 autocapitalize=off autocomplete=off placeholder='";
+    h += has ? (de ? "gespeichert &ndash; leer lassen beh&auml;lt ihn" : "saved &ndash; leave empty to keep it") : (de ? "8 Zeichen" : "8 characters");
+    h += "'></label><label>";
+    h += de ? "Seriennummer (erkennt der IronOrb meist selbst)" : "Serial number (usually found by itself)";
+    h += "<input name=sn maxlength=23 autocapitalize=characters value=\"";
+    html_escape_into(h, sn);
+    h += "\"></label><button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><p><small>";
+    h += de ? "F&uuml;r Drucker von Bambu Lab. IP-Adresse und Zugangscode zeigt der Drucker selbst an: in den Einstellungen unter WLAN oder Netzwerk. "
+              "Der Nur-LAN-Modus muss daf&uuml;r nicht an sein.</small></p><p><small>"
+              "Beim Wischen und beim automatischen Seitenwechsel erscheint die App nur, solange gedruckt wird, auch bei einer Pause. Im App-Men&uuml; kannst du sie immer &ouml;ffnen.</small></p><p><small>"
+              "Der IronOrb spricht direkt mit dem Drucker, ohne Bambu-Cloud und ohne Konto, und liest nur mit. Der Zugangscode bleibt im IronOrb. "
+              "Leeres Adressfeld l&ouml;scht alles."
+            : "For Bambu Lab printers. The printer shows its IP address and access code itself: in the settings under WLAN or Network. "
+              "LAN-only mode need not be on.</small></p><p><small>"
+              "The swipe and Auto page show the app only while something is being printed, a pause included. The app menu always opens it.</small></p><p><small>"
+              "The IronOrb talks to the printer directly, without the Bambu cloud and without an account, and only reads. The access code stays in the IronOrb. "
+              "An empty address box removes everything.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -3678,7 +3771,7 @@ static void handleNight() {
          "p.s{color:#2f7d4f}small{color:#7a7570}a{color:#a65e3f}</style></head><body><h1>";
     h += de ? "Nachtmodus" : "Night mode";
     h += "</h1>";
-    if (saved) h += de ? "<p class=s>Gespeichert. Der Orb verwendet es ab sofort.</p>" : "<p class=s>Saved. The Orb uses it now.</p>";
+    if (saved) h += de ? "<p class=s>Gespeichert. Der IronOrb verwendet es ab sofort.</p>" : "<p class=s>Saved. The IronOrb uses it now.</p>";
     h += "<form class=card method=post action=/night><label>";
     h += de ? "Modus" : "Mode";
     h += "</label><select name=mode>";
@@ -3704,12 +3797,12 @@ static void handleNight() {
     h += "<br><button type=submit>";
     h += de ? "Speichern" : "Save";
     h += "</button></form><p><small>";
-    h += de ? "Solange der Nachtmodus aktiv ist, leuchtet das Display mit halber Helligkeit und der Orb bleibt stumm (nur der Wecker klingelt). "
+    h += de ? "Solange der Nachtmodus aktiv ist, leuchtet das Display mit halber Helligkeit und der IronOrb bleibt stumm (nur der Wecker klingelt). "
               "&bdquo;Nach Uhrzeit&ldquo; gilt von der ersten bis zur zweiten Stunde, auch &uuml;ber Mitternacht (22 bis 07 Uhr). "
-              "Sind beide gleich, ist es nie Nacht. Am Orb: Einstellungen &gt; Anzeige."
-            : "While night mode is active the screen runs at half brightness and the Orb is silent (only the alarm rings). "
+              "Sind beide gleich, ist es nie Nacht. Am IronOrb: Einstellungen &gt; Anzeige."
+            : "While night mode is active the screen runs at half brightness and the IronOrb is silent (only the alarm rings). "
               "&ldquo;By the clock&rdquo; runs from the first hour to the second, across midnight too (22 to 07). "
-              "If both are the same it is never night. On the Orb: Settings &gt; Display.";
+              "If both are the same it is never night. On the IronOrb: Settings &gt; Display.";
     h += "</small></p><p><a href='/'>";
     h += de ? "Zur&uuml;ck" : "Back";
     h += "</a></p></body></html>";
@@ -3750,7 +3843,7 @@ static void handleAlarm() {
     h += de ? "Wecker" : "Alarm";
     h += "</h1>";
     if (saved)  h += de ? "<p class=s>Gespeichert.</p>" : "<p class=s>Saved.</p>";
-    if (tested) h += de ? "<p class=s>Der Orb klingelt jetzt. Mit OK am Orb beenden.</p>" : "<p class=s>The Orb is ringing now. Answer it with OK on the Orb.</p>";
+    if (tested) h += de ? "<p class=s>Der IronOrb klingelt jetzt. Mit OK am IronOrb beenden.</p>" : "<p class=s>The IronOrb is ringing now. Answer it with OK on the IronOrb.</p>";
     h += "<form class=card method=post action=/alarm><label class=c><input type=checkbox name=on";
     if (alarm_clock::enabled()) h += " checked";
     h += ">";
@@ -3768,12 +3861,12 @@ static void handleAlarm() {
     h += "</button></form><form method=post action=/alarm><button class=alt name=test value=1>";
     h += de ? "Jetzt testen" : "Test now";
     h += "</button></form><p><small>";
-    h += de ? "Jeden Tag zur Weckzeit erscheint auf dem Orb ein Hinweis mit OK, und eine Minute lang ert&ouml;nt ein Signal, "
+    h += de ? "Jeden Tag zur Weckzeit erscheint auf dem IronOrb ein Hinweis mit OK, und eine Minute lang ert&ouml;nt ein Signal, "
               "auch im Nachtmodus und wenn der Ton aus ist. OK (Knopf dr&uuml;cken oder auf das Glas tippen) beendet beides. "
-              "Am Orb: im App-Men&uuml; (Knopf kurz hin und her drehen) &gt; Wecker, die Zeit mit dem Knopf in Viertelstunden."
-            : "Every day at the set time the Orb shows a notice with OK and sounds a signal for a minute, "
+              "Am IronOrb: im App-Men&uuml; (Knopf kurz hin und her drehen) &gt; Wecker, die Zeit mit dem Knopf in Viertelstunden."
+            : "Every day at the set time the IronOrb shows a notice with OK and sounds a signal for a minute, "
               "in night mode and with sound off too. OK (press the knob or tap the glass) ends both. "
-              "On the Orb: the app menu (rock the knob) &gt; Alarm, the time with the knob in quarter hours.";
+              "On the IronOrb: the app menu (rock the knob) &gt; Alarm, the time with the knob in quarter hours.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -3824,21 +3917,21 @@ a{color:#a65e3f}small.n{color:#7a7570;display:block;margin-top:12px;line-height:
 <p><a href="/" id=t7></a></p>
 <script>
 const $=i=>document.getElementById(i);let L,st,base=0;
-const T={en:{t2:'Move this Orb to another network',t3:'Network name',t4:'Password',t5:'Show password',
+const T={en:{t2:'Move this IronOrb to another network',t3:'Network name',t4:'Password',t5:'Show password',
  scan:'Search for networks',scanning:'Searching…',none:'No networks found.',join:'Connect',back:'Back',
  net:'Network',sig:'Signal',addr:'Address',known:'known',open:'open',
- t6:'The Orb tries the new network for up to 20 seconds. If that works it saves it and restarts there; this page is then only reachable from that network. If not, it goes back to the current one by itself and saves nothing.',
- trying:n=>'The Orb is trying “'+n+'” now. It is not reachable for up to 20 seconds…',
- done:n=>'Done: the Orb is restarting in “'+n+'”. Open theorb.local from a device in that network.',
- fail:w=>'That did not work ('+w+'). The Orb is back in its previous network, nothing was saved.',
+ t6:'The IronOrb tries the new network for up to 20 seconds. If that works it saves it and restarts there; this page is then only reachable from that network. If not, it goes back to the current one by itself and saves nothing.',
+ trying:n=>'The IronOrb is trying “'+n+'” now. It is not reachable for up to 20 seconds…',
+ done:n=>'Done: the IronOrb is restarting in “'+n+'”. Open theorb.local from a device in that network.',
+ fail:w=>'That did not work ('+w+'). The IronOrb is back in its previous network, nothing was saved.',
  busy:'A change is already running.',noname:'Enter the network name.'},
- de:{t2:'Diesen Orb in ein anderes Netz bringen',t3:'Netzwerkname',t4:'Passwort',t5:'Passwort zeigen',
+ de:{t2:'Diesen IronOrb in ein anderes Netz bringen',t3:'Netzwerkname',t4:'Passwort',t5:'Passwort zeigen',
  scan:'Netze suchen',scanning:'Suche…',none:'Keine Netze gefunden.',join:'Verbinden',back:'Zurück',
  net:'Netz',sig:'Signal',addr:'Adresse',known:'bekannt',open:'offen',
- t6:'Der Orb probiert das neue Netz bis zu 20 Sekunden lang. Klappt es, speichert er es und startet dort neu; diese Seite ist dann nur aus diesem Netz erreichbar. Klappt es nicht, geht er von selbst ins bisherige Netz zurück und speichert nichts.',
- trying:n=>'Der Orb versucht jetzt „'+n+'“. Bis zu 20 Sekunden ist er nicht erreichbar…',
- done:n=>'Fertig: Der Orb startet in „'+n+'“ neu. theorb.local von einem Gerät in diesem Netz öffnen.',
- fail:w=>'Das hat nicht geklappt ('+w+'). Der Orb ist wieder im bisherigen Netz, gespeichert wurde nichts.',
+ t6:'Der IronOrb probiert das neue Netz bis zu 20 Sekunden lang. Klappt es, speichert er es und startet dort neu; diese Seite ist dann nur aus diesem Netz erreichbar. Klappt es nicht, geht er von selbst ins bisherige Netz zurück und speichert nichts.',
+ trying:n=>'Der IronOrb versucht jetzt „'+n+'“. Bis zu 20 Sekunden ist er nicht erreichbar…',
+ done:n=>'Fertig: Der IronOrb startet in „'+n+'“ neu. theorb.local von einem Gerät in diesem Netz öffnen.',
+ fail:w=>'Das hat nicht geklappt ('+w+'). Der IronOrb ist wieder im bisherigen Netz, gespeichert wurde nichts.',
  busy:'Es läuft schon ein Wechsel.',noname:'Bitte den Netzwerknamen eingeben.'}};
 const say=(m,c)=>{$('msg').textContent=m;$('msg').className=c||''};
 async function get(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||4000);
@@ -3961,8 +4054,8 @@ static void handleMeshcore() {
     app_switch_html(h, app_shell::APP_MESH, "/meshcore");
 #endif
     h += "<h2>MeshCore</h2>";
-    if (saved) h += id[0] ? (de ? "<p class=s>Gespeichert. Der Orb holt die Daten dieses Knotens jetzt.</p>"
-                                : "<p class=s>Saved. The Orb fetches this node now.</p>")
+    if (saved) h += id[0] ? (de ? "<p class=s>Gespeichert. Der IronOrb holt die Daten dieses Knotens jetzt.</p>"
+                                : "<p class=s>Saved. The IronOrb fetches this node now.</p>")
                           : (de ? "<p class=e>Darin war kein Knoten-Schl&uuml;ssel; der Knoten ist gel&ouml;scht.</p>"
                                 : "<p class=e>No node key found in that; the node is cleared.</p>");
     h += "<form method=post action=/meshcore><label>";
@@ -3980,10 +4073,10 @@ static void handleMeshcore() {
     h += "</dd></dl>";
     h += de ? "<p><small>So geht's: Deinen Repeater auf <a href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a> "
               "suchen und &ouml;ffnen, die Adresse aus der Adresszeile des Browsers kopieren und hier einf&uuml;gen. "
-              "Der Orb zeigt dann diesen Repeater in der Mitte und seine Nachbarn drumherum, und fragt alle 4 Stunden nach, "
+              "Der IronOrb zeigt dann diesen Repeater in der Mitte und seine Nachbarn drumherum, und fragt alle 4 Stunden nach, "
               "nur solange die Seite offen ist. Leer lassen l&ouml;scht den Knoten.</small></p>"
             : "<p><small>How: find your repeater on <a href='https://corescope.meshrheinland.de'>corescope.meshrheinland.de</a>, "
-              "open it, copy the address from the browser's address bar and paste it here. The Orb then shows that repeater at the centre "
+              "open it, copy the address from the browser's address bar and paste it here. The IronOrb then shows that repeater at the centre "
               "with its neighbours around it, and asks every 4 hours, only while the page is open. Leave it empty to clear the node.</small></p>";
     h += "</body></html>";
     g_web.send(200, "text/html", h);
@@ -4005,11 +4098,11 @@ static void handlePodcast() {
          "<title>Podcast</title><style>" WEB_CSS "</style></head><body>";
     app_switch_html(h, -1, "/podcast");
     h += "<h2>Podcast-Info</h2>";
-    if (saved) h += feed[0] ? (de ? "<p class=s>Gespeichert. Der Orb liest den Feed jetzt.</p>" : "<p class=s>Saved. The Orb reads the feed now.</p>")
+    if (saved) h += feed[0] ? (de ? "<p class=s>Gespeichert. Der IronOrb liest den Feed jetzt.</p>" : "<p class=s>Saved. The IronOrb reads the feed now.</p>")
                             : (de ? "<p class=e>Kein Feed (die Adresse muss mit http:// oder https:// beginnen). Der Hinweis ist aus.</p>"
                                   : "<p class=e>No feed (the address must start with http:// or https://). The notice is off.</p>");
-    if (again) h += de ? "<p class=s>Die neueste Folge erscheint gleich noch einmal auf dem Orb.</p>"
-                       : "<p class=s>The newest episode goes up on the Orb again in a moment.</p>";
+    if (again) h += de ? "<p class=s>Die neueste Folge erscheint gleich noch einmal auf dem IronOrb.</p>"
+                       : "<p class=s>The newest episode goes up on the IronOrb again in a moment.</p>";
     h += "<form method=post action=/podcast><label>";
     h += de ? "Feed-Adresse (RSS) des Podcasts" : "The podcast's feed address (RSS)";
     h += "<input name=feed value=\"";
@@ -4042,10 +4135,10 @@ static void handlePodcast() {
             h += "</button></form>";
         }
     }
-    h += de ? "<p><small>Der Orb liest alle 4 Stunden nur die neueste Folge. Erscheint eine neue, zeigt er sie mit dem Bild des Podcasts, "
+    h += de ? "<p><small>Der IronOrb liest alle 4 Stunden nur die neueste Folge. Erscheint eine neue, zeigt er sie mit dem Bild des Podcasts, "
               "bis du den Knopf dr&uuml;ckst oder auf OK tippst. Mit Ton, wenn der Ton an ist und kein Nachtmodus. "
               "Die Feed-Adresse steht meist auf der Seite des Podcasts (RSS). Leer lassen schaltet den Hinweis aus.</small></p>"
-            : "<p><small>The Orb reads only the newest episode, every 4 hours. When a new one appears it shows it with the podcast's picture "
+            : "<p><small>The IronOrb reads only the newest episode, every 4 hours. When a new one appears it shows it with the podcast's picture "
               "until you press the knob or tap OK, with a sound when sound is on and night mode is not. "
               "The feed address (RSS) is usually on the podcast's own page. Leave it empty to switch the notice off.</small></p>";
     h += "</body></html>";
@@ -4081,7 +4174,7 @@ void host_update_lines(char *state, size_t n, char *how, size_t m) {
     else if (u.latest[0])  snprintf(state, n, de ? "Aktuell: %s" : "Up to date: %s", FW_VERSION);
     else                   snprintf(state, n, de ? "%s  (GitHub nicht erreicht)" : "%s  (GitHub not reached)", FW_VERSION);
     if (u.newer) snprintf(how, m, "%s", de ? "Am PC in Chrome oder Edge öffnen:\n" ORB_UPDATE_PAGE "\nOrb per USB anstecken"
-                                            : "Open on a PC in Chrome or Edge:\n" ORB_UPDATE_PAGE "\nconnect the Orb by USB");
+                                            : "Open on a PC in Chrome or Edge:\n" ORB_UPDATE_PAGE "\nconnect the IronOrb by USB");
     else         snprintf(how, m, "%s", de ? "Updates am PC in Chrome oder Edge:\n" ORB_UPDATE_PAGE
                                             : "Updates on a PC in Chrome or Edge:\n" ORB_UPDATE_PAGE);
 }
@@ -4270,7 +4363,7 @@ static void handleUpdatePage() {
     g_web.send(200, "text/html",
         "<!DOCTYPE html><html><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
-        "<title>The Orb OS - Update</title><style>"
+        "<title>IronOrb - Update</title><style>"
         "body{background:radial-gradient(circle at 50% -10%,#0a1f15,#04100a 70%);color:#cdd6d1;"
         "font-family:system-ui,sans-serif;margin:0 auto;padding:20px;max-width:480px;min-height:100vh}"
         "h1{color:#1dff86;font-size:20px}.card{background:rgba(10,20,14,.85);border:1px solid #1f3a2b;border-radius:14px;padding:16px}"
@@ -4344,7 +4437,7 @@ static bool sd_put_path_ok(const String &p) {
 // streams to the card. So a device with 320 KB of RAM never parses an archive, never holds a
 // theme in memory, and this whole feature costs one static page and no new upload code.
 static const char INSTALL_PAGE[] PROGMEM = R"HTML(<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>My Orb</title><style>
+<title>My IronOrb</title><style>
 *{box-sizing:border-box}
 body{font:16px system-ui;margin:0 auto;max-width:520px;padding:28px 20px 60px;background:#f5f5f4;color:#2a2622}
 h1{font-size:20px;margin:0 0 2px}h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#a65e3f;margin:26px 0 10px}
@@ -4361,7 +4454,7 @@ label.btn{display:inline-block}input[type=file]{display:none}
 .ok{color:#2f7d4f}.bad{color:#b0452e}a.bk{color:#7a7570;text-decoration:none;font-size:14px}
 </style>
 <a class=bk href='/'>&lsaquo; Overview</a>
-<h1>My Orb</h1>
+<h1>My IronOrb</h1>
 <p id=sub>Loading…</p>
 
 <h2>Theme manager</h2>
@@ -4369,7 +4462,7 @@ label.btn{display:inline-block}input[type=file]{display:none}
 <label class=btn>Choose a .orb file<input type=file accept=".orb" id=f></label>
 <div id=log></div>
 
-<h2>On this Orb</h2>
+<h2>On this IronOrb</h2>
 <div id=list></div>
 
 <script>
@@ -4388,7 +4481,7 @@ async function refresh(){
    const w=document.createElement('button'); w.textContent='Wear'; w.onclick=async()=>{
     w.disabled=true; await fetch('/theme?slug='+encodeURIComponent(t.slug));
     // The Orb reboots into the theme, so there is nothing useful to wait for here.
-    nm.textContent=t.name+' — switching, the Orb is restarting';
+    nm.textContent=t.name+' — switching, the IronOrb is restarting';
    }; row.appendChild(w);
    const x=document.createElement('button'); x.textContent='Delete'; x.onclick=async()=>{
     if(x.textContent==='Delete'){ x.textContent='Really delete?'; return; }
@@ -4408,7 +4501,7 @@ $('#f').onchange=async e=>{
  try{
   const buf=new Uint8Array(await file.arrayBuffer());
   const v=new DataView(buf.buffer),dec=new TextDecoder();
-  if(dec.decode(buf.subarray(0,8))!=='ORBTHM01') throw new Error('That is not an Orb theme file.');
+  if(dec.decode(buf.subarray(0,8))!=='ORBTHM01') throw new Error('That is not an .orb theme file.');
   let at=8;
   const sl=v.getUint16(at,true);at+=2;
   const slug=dec.decode(buf.subarray(at,at+sl));at+=sl;
@@ -4602,7 +4695,7 @@ void setup() {
     Serial.begin(115200);
     lang::init();   // before any screen builds its words; see lang.h
     delay(200);
-    Serial.println("\nThe Orb OS boot");
+    Serial.println("\nIronOrb boot");
     orb_link::begin();
     orb_link::setThemeRequestHook(request_theme_switch);
     orb_link::setWifiJoinHooks(serial_wifi_join, serial_wifi_join_status);
@@ -4877,6 +4970,11 @@ void setup() {
     aktienview::init();
     app_shell::add(aktienview::screen(), lang::de() ? "Aktien" : "Stocks", nullptr, aktienview::onTurn, false,
                    aktienview::onEnter, aktienview::onExit, false);   // turn: the next share
+    drucker::begin();
+    druckerview::init();
+    app_shell::add(druckerview::screen(), lang::de() ? "3D-Drucker" : "3D printer", nullptr, nullptr, false,
+                   druckerview::onEnter, druckerview::onExit, false);
+    app_shell::setAbsent(app_shell::APP_DRUCKER, true);                 // until a print runs, see loop()
     {
         OrbLvPsramScope psram;   // 48 KB of internal RAM otherwise, for a page rarely open (lv_psram_alloc.h)
         settingsview::init();
@@ -5007,7 +5105,7 @@ void setup() {
     // First boot opens the "The Orb Setup" AP to enter WiFi creds. Non-blocking
     // so the radar keeps animating while you configure WiFi from your phone.
     g_wm.setConfigPortalBlocking(false);
-    g_wm.setTitle("The Orb OS");
+    g_wm.setTitle("IronOrb");
     // The captive portal wears the web interface's light look (WEB_CSS's colours), so the
     // first page a new owner sees matches theorb.local. Injected after WiFiManager's own
     // stylesheet, so these rules win; its signal icons stay as they are.
@@ -5104,9 +5202,9 @@ void setup() {
     // and is the number the boot screen can honestly stand behind. Missing it is no longer
     // costly (see above), so it is not worth stretching for a slow router.
     g_wm.setConnectTimeout(12);
-    const bool wifiUp = g_wm.autoConnect("The Orb Setup");
+    const bool wifiUp = g_wm.autoConnect("IronOrb Setup");
     if (wifiUp)                          Serial.println("[wifi] connected");
-    else if (g_wm.getConfigPortalActive()) Serial.println("[wifi] config portal open - join 'The Orb Setup' to set WiFi; UI stays live");
+    else if (g_wm.getConfigPortalActive()) Serial.println("[wifi] config portal open - join 'IronOrb Setup' to set WiFi; UI stays live");
     else                                 Serial.printf("[wifi] '%s' did not come up in time; the station side stays on and keeps trying\n", storedSsid);
 
     // No network means the first thing anyone should see is how to give it one, not a
@@ -5323,7 +5421,7 @@ void setup() {
         // removeInstalled refuses the theme being worn: every screen is drawing from that
         // folder right now. Switch first, then delete.
         if (!theme_select::removeInstalled(slug.c_str())) {
-            g_web.send(409, "text/plain", "cannot delete the theme the Orb is wearing");
+            g_web.send(409, "text/plain", "cannot delete the theme the IronOrb is wearing");
             return;
         }
         Serial.printf("[theme] deleted '%s' by request\n", slug.c_str());
@@ -5343,6 +5441,7 @@ void setup() {
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
     g_web.on("/alarm", handleAlarm);             // the alarm clock (2.46.0)
+    g_web.on("/drucker", handleDrucker);         // the 3D printer's address and access code (3.2.0)
     g_web.on("/aktien", handleAktien);           // the Aktien app's shares (3.1.0)
     g_web.on("/radio", handleRadio);             // the Radio app's stations (2.47.0)
     g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
@@ -5457,6 +5556,7 @@ void loop() {
     // moved: two frames of latency on every turn, which is what made the knob feel
     // sluggish. Handling it first means a turn is acted on by the very next render.
     knob::poll();                   // drain detents/presses accumulated by the ISR
+    app_shell::setAbsent(app_shell::APP_DRUCKER, !druckerview::present());   // swiped to only while it prints
     // Before the input is routed, so a clock that ran out one second ago is already asking
     // by the time the next detent arrives rather than one frame later. Cheap: it compares
     // two integers unless the answer has actually changed.
@@ -5826,7 +5926,7 @@ void loop() {
             snprintf(net, sizeof(net), "Configure at " ORB_MDNS_ADDR "\n%s",
                      WiFi.localIP().toString().c_str());
         else if (g_wm.getConfigPortalActive())
-            snprintf(net, sizeof(net), "WiFi setup:\njoin \"The Orb Setup\"");
+            snprintf(net, sizeof(net), "WiFi setup:\njoin \"IronOrb Setup\"");
         else {
             // The portal is not up, so "join The Orb Setup" would send somebody looking for
             // an access point that does not exist. What is true instead: a network is

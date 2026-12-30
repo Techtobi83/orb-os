@@ -1,5 +1,5 @@
 #pragma once
-// The Orb OS — build & user configuration.
+// IronOrb — build & user configuration.
 
 // Bump this whenever a build goes out that a device could be BEHIND. That is not only
 // releases: 1.4.2 sat still through the Intel screen being rebuilt, an app being deleted,
@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.1.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.2.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -370,7 +370,7 @@ static_assert(WX_RADAR_RANGE_KM <= WX_RADAR_FETCH_KM, "the weather map would cro
 #define ORB_MDNS_HOST       "theorb"
 #define ORB_MDNS_ADDR       ORB_MDNS_HOST ".local"
 
-#define ORB_USER_AGENT      "TheOrbOS/" FW_VERSION " (ESP32-S3 hobby; +https://zionbrock.com/orb)"
+#define ORB_USER_AGENT      "IronOrb/" FW_VERSION " (ESP32-S3 hobby; +https://github.com/Techtobi83/orb-os)"
 // Named after one feed and used by nine clients: aircraft, weather, weather radar, cloud
 // imagery, route lookup, photos and the news gateway. Kept as an alias rather than renamed
 // at all nine call sites, which would be a large diff to say one small thing.
@@ -390,7 +390,7 @@ static_assert(WX_RADAR_RANGE_KM <= WX_RADAR_FETCH_KM, "the weather map would cro
 // The gateway, not a publisher. Plain HTTP for the same reason as everything else here:
 // no TLS on this board. See the long note above intel_fetch.
 #define INTEL_GATEWAY_HOST  "buildtheorb.zionbrock.workers.dev"
-#define INTEL_SOURCE_NAME   "the Orb gateway"      // the same, for the News screen. See ADSB_SOURCE_NAME.
+#define INTEL_SOURCE_NAME   "the news gateway"      // the same, for the News screen. See ADSB_SOURCE_NAME.
 // The poll interval is theme data now (theme_style::Intel::pollMinutes, THEME_CAPS 11),
 // defaulting to the ten minutes that used to be welded here as INTEL_POLL_MS.
 // A failed poll should not leave the screen empty for the rest of the interval.
