@@ -19,5 +19,5 @@ namespace touch_swipe {
     Result poll(uint32_t nowMs);    // every loop pass; reads the chip every TOUCH_POLL_MS
     bool   finger(int &x0, int &y0, int &x, int &y);   // where it landed and is now; false = lifted
     void   lastTap(int &x, int &y);
-    void   play(int x0, int y0, int x1, int y1, uint32_t ms);   // ?orb touch: a finger that is not there   // screen position of the last TAP
+    void   play(int x0, int y0, int x1, int y1, uint32_t ms, int times = 1, uint32_t gap = 0);   // ?orb touch: a finger that is not there   // screen position of the last TAP
 }

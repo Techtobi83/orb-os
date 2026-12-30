@@ -410,6 +410,17 @@ StaticTask_t s_orbitTcb;
 SemaphoreHandle_t s_orbitDone = nullptr;
 volatile bool s_orbitStop = false;
 Scene s_orbitScene;
+
+// Leafing on (3.1.0). A page used to be loaded as soon as it had slid in, and until it was there
+// (0.4 to 2 s) the glass was deaf. Now it rests as a picture for a moment first: a finger that
+// lands meanwhile takes that picture and pulls the next one in, and only the page somebody stops
+// at is loaded. While one loads, the other core keeps reading the glass.
+constexpr uint32_t REST_MS = 300, REST_ON_MS = 450;   // the second once somebody is leafing
+int  s_at = -1;                        // the page on the glass as a picture only; -1 = the real one
+bool s_landed = false;                 // a finger is down and its stroke is still to be handled
+volatile int s_queued = 0;             // a swipe that came and went while a page loaded
+volatile bool s_listen = false;        // loading: the rim's task reads the glass
+int here() { return s_at >= 0 ? s_at : app_shell::index(); }
 Light s_orbitLight;
 float s_orbitDir = 1;
 uint16_t *s_orbitBuf[2] = { nullptr, nullptr };
@@ -439,6 +450,11 @@ void orbitTask(void *) {
             s_orbitLight.tail = s_orbitDir * 70.0f;
             s_orbitLight.amp += (0.9f - s_orbitLight.amp) * min(1.0f, dt * 8);
             renderRim(s_orbitScene, *s_shadeB, s_orbitLight, 0, ORBIT_BAND);
+            if (s_listen) {                              // the loop task is busy: nobody else is on the I2C bus
+                const touch_swipe::Result q = touch_swipe::poll(millis());
+                if (q == touch_swipe::NEXT) s_queued = 1;
+                else if (q == touch_swipe::PREV) s_queued = -1;
+            }
             const uint32_t took = millis() - now;
             vTaskDelay(pdMS_TO_TICKS(took < 28 ? 30 - took : 2));
         }
@@ -475,16 +491,35 @@ float angleOf(int x, int y) {
 }
 float turn(float from, float to) { return fmodf(to - from + 540.0f, 360.0f) - 180.0f; }
 
-// The page has arrived as a picture: make it real behind the picture, then dissolve into it.
-void arrive(int idx, uint16_t *pic, Light l, float dir) {
+// The page has arrived as a picture. Rest there for a moment, unless `now`; if no finger wants it
+// further, make it real behind the picture and dissolve into it.
+void arrive(int idx, uint16_t *pic, Light l, float dir, bool now = false) {
     const uint32_t t0 = millis();
-    const bool orbit = orbitStart(pic, l, dir);
-    const int from = app_shell::index();
-    radar_fx::thaw(false);
-    keepPic(from, display::frame());
+    const bool first = s_at < 0;
+    if (!s_landed || first) {
+        const bool lit = !s_landed && orbitStart(pic, l, dir);
+        if (first) {                                        // display::frame() still holds the page we came from
+            radar_fx::thaw(false);
+            keepPic(app_shell::index(), display::frame());
+        }
+        s_at = idx;
+        while (!now && !s_landed && millis() - t0 < (first ? REST_MS : REST_ON_MS)) {
+            feedLoopWDT();
+            if (touch_swipe::poll(millis()) == touch_swipe::TOUCH) s_landed = true;
+            else delay(2);
+        }
+        if (lit) { orbitEnd(); l = s_orbitLight; }
+    }
+    s_at = idx;
+    if (s_landed) { memcpy(display::frame(), pic, PX_BYTES); return; }   // the next stroke starts from the picture
     const uint32_t t1 = millis();
+    const bool orbit = orbitStart(pic, l, dir);
+    s_queued = 0; s_listen = orbit;
+    const int from = app_shell::index();
     display::absorb(true);
     app_shell::open(idx);
+    s_at = -1;
+    if (idx == from) lv_obj_invalidate(lv_scr_act());       // all the way round, or back: LVGL has nothing new to draw
     // Pages that finish their art on a timer get two rounds of it, with the drawing held back:
     // each round used to paint the whole page, three times in all.
     lv_timer_t *paint = lv_disp_get_default()->refr_timer;
@@ -495,13 +530,16 @@ void arrive(int idx, uint16_t *pic, Light l, float dir) {
     lv_refr_now(NULL);
     const uint32_t t2 = millis();
     if (orbit) {
-        while (millis() - t0 < 420) delay(2);               // let the lap finish
         orbitEnd();
         l = s_orbitLight;
     }
+    s_listen = false;
+    int fx, fy;
+    s_landed = !s_queued && touch_swipe::finger(fx, fy, fx, fy);
     // Dissolve in place: the picture walks towards the live page, the light goes out.
     const uint16_t *live = display::frame();
-    for (int k = 1; k <= 5; ++k) {
+    for (int k = s_landed || s_queued ? 5 : 1; k <= 5; ++k) {
+        if (k < 5 && touch_swipe::poll(millis()) == touch_swipe::TOUCH) { s_landed = true; k = 5; }
         const uint32_t w = k == 5 ? 32 : (uint32_t)k * 32 / 5;
         if (w == 32) memcpy(pic, live, PX_BYTES);
         else {
@@ -520,10 +558,9 @@ void arrive(int idx, uint16_t *pic, Light l, float dir) {
         renderAll({ pic, nullptr, 0 }, l, 0);
     }
     display::absorb(false);
-    int kept = findPic(from);
-    Serial.printf("[slide] kept %u KB in %lu ms, page ready %lu ms (paint %lu), pictures %d/%u KB\n",
-                  kept >= 0 ? (unsigned)(s_pics[kept].len / 1024) : 0, (unsigned long)(t1 - t0), (unsigned long)(t2 - t1), (unsigned long)(t2 - tp),
-                  s_picN, (unsigned)((s_used[0] + s_used[1]) / 1024));
+    Serial.printf("[slide] rested %lu ms, page ready %lu ms (paint %lu)%s, pictures %d/%u KB\n",
+                  (unsigned long)(t1 - t0), (unsigned long)(t2 - t1), (unsigned long)(t2 - tp),
+                  s_landed ? ", finger waiting" : s_queued ? ", swipe waiting" : "", s_picN, (unsigned)((s_used[0] + s_used[1]) / 1024));
 }
 
 bool possible() {
@@ -550,6 +587,13 @@ void settle(Scene s, float pos, float vel, float goal, Light &l, float lens, Fps
         renderAll(s, l, done ? 0 : (int)lens);
         fps.tick();
         if (done) return;
+        // The next finger is there already: the page jumps the rest of the way.
+        if (goal != 0 && touch_swipe::poll(millis()) == touch_swipe::TOUCH) {
+            s_landed = true;
+            s.o = (int)goal;
+            renderAll(s, l, 0);
+            return;
+        }
     }
 }
 
@@ -574,8 +618,8 @@ void begin() {
     if (!s_sin) return;
     if (s_shadeA && s_shadeB) { shadeOnce(*s_shadeA); shadeOnce(*s_shadeB); }
     s_orbitDone = xSemaphoreCreateBinary();
-    StackType_t *stack = (StackType_t *)psram(4096);
-    if (stack && s_orbitDone) s_orbit = xTaskCreateStaticPinnedToCore(orbitTask, "rim", 4096, nullptr, 2, stack, &s_orbitTcb, 0);
+    StackType_t *stack = (StackType_t *)psram(6144);
+    if (stack && s_orbitDone) s_orbit = xTaskCreateStaticPinnedToCore(orbitTask, "rim", 6144, nullptr, 2, stack, &s_orbitTcb, 0);
     const uint32_t t = millis();
     const bool ok = buildRim();
     Serial.printf("[slide] rim %s in %lu ms\n", ok ? "ready" : "FAILED", (unsigned long)(millis() - t));
@@ -622,9 +666,10 @@ void beforeRadar() {
     if (!s_home[0]) dropBlock(0);
 }
 
-bool step(int dir) {
-    const int idx = app_shell::neighbour(dir);
-    if (idx < 0 || !possible()) return false;
+namespace {
+bool oneStep(int dir) {
+    const int idx = app_shell::neighbour(dir, here());
+    if (idx < 0) return false;
     uint16_t *pic = display::scratch();
     if (!pic) return false;
     radar_fx::freeze();
@@ -637,9 +682,8 @@ bool step(int dir) {
     return true;
 }
 
-touch_swipe::Result stroke() {
+touch_swipe::Result oneStroke() {
     using namespace touch_swipe;
-    if (!possible()) return NONE;
     int x0, y0, x, y;
     finger(x0, y0, x, y);
     Light l; l.focus = angleOf(x, y);
@@ -668,7 +712,7 @@ touch_swipe::Result stroke() {
         renderRim({ display::frame(), nullptr, 0 }, *s_shadeA, l, 0, BAND);
     }
     if (!drag) {
-        if (r == NEXT || r == PREV) { if (step(r == NEXT ? 1 : -1)) return NONE; }   // quicker than the first look
+        if (r == NEXT || r == PREV) { if (oneStep(r == NEXT ? 1 : -1)) return NONE; }   // quicker than the first look
         if (!beam) letGo(l);
         return r == TAP || r == MENU ? r : NONE;
     }
@@ -697,7 +741,7 @@ touch_swipe::Result stroke() {
         const float want = (float)(xLock - x);           // to the left: the next page comes in
         if (fabsf(want) > 3 && (want > 0 ? 1 : -1) != side) {
             side = want > 0 ? 1 : -1;
-            idx = app_shell::neighbour(side);
+            idx = app_shell::neighbour(side, here());
             if (idx >= 0) pictureOf(idx, pic);
         }
         pos += (want - pos) * 0.65f;
@@ -729,6 +773,36 @@ touch_swipe::Result stroke() {
     if (go) arrive(idx, pic, l, side > 0 ? -1 : 1);
     else { radar_fx::thaw(true); if (!radar_fx::active()) display::pushFrame(); }
     return NONE;
+}
+
+// Whatever is still waiting: the next finger, a swipe made while a page loaded, or a picture that
+// nobody pulled any further and that now has to become its page.
+touch_swipe::Result goOn(touch_swipe::Result r) {
+    for (;;) {
+        if (s_at < 0 && (s_landed || s_queued) && !possible()) { s_landed = false; s_queued = 0; return touch_swipe::NONE; }
+        if (s_landed) { s_landed = false; r = oneStroke(); continue; }
+        if (s_queued) { const int d = s_queued; s_queued = 0; r = touch_swipe::NONE; oneStep(d); continue; }
+        if (s_at < 0) return r;
+        uint16_t *pic = display::scratch();
+        memcpy(pic, display::frame(), PX_BYTES);
+        Light l; l.focus = 0; l.amp = 0.3f; l.base = 0.3f;
+        arrive(s_at, pic, l, 1, true);
+        if (r == touch_swipe::TAP) r = touch_swipe::NONE;       // it stopped the leafing, it was not for the page
+    }
+}
+}   // namespace
+
+bool step(int dir) {
+    s_at = -1; s_landed = false; s_queued = 0;
+    if (!possible() || !oneStep(dir)) return false;
+    goOn(touch_swipe::NONE);
+    return true;
+}
+
+touch_swipe::Result stroke() {
+    if (!possible()) return touch_swipe::NONE;
+    s_at = -1; s_landed = false; s_queued = 0;
+    return goOn(oneStroke());
 }
 
 }   // namespace page_slide

@@ -80,6 +80,7 @@ namespace app_shell {
         APP_RADIO,       // internet radio (2.47.0, radio_view.cpp)
         APP_STROM,       // Germany's power grid (2.48.0, strom_view.cpp), shown as "Stromnetz"
         APP_PREIS,       // today's household power price where the Orb stands (2.48.0, preis_view.cpp)
+        APP_AKTIEN,      // up to four shares, funds or indices (3.1.0, aktien_view.cpp)
         // The alarm clock's page (2.46.0), beside Settings in the menu at the owner's wish. It
         // is a drawer like Settings, not an app to browse: the swipe and Auto page pass it by,
         // it is never the start app and it has no on/off switch. It shares Settings' screen.
@@ -124,7 +125,7 @@ namespace app_shell {
     // knob for their lists and are reached from the menu only, so everything that leaves
     // Settings alone (the swipe, Auto page, a podcast notice going up) leaves them alone too.
     bool onSettings();
-    int  neighbour(int dir);  // where stepBrowsable(dir) would go, -1 = nowhere
+    int  neighbour(int dir, int from = -1);  // where stepBrowsable(dir) would go, -1 = nowhere
     void open(int idx);       // go there without any transition (page_slide has already shown one)
     bool isDrawer(int idx);   // the same question about any slot
     // Knob pushed: run the current app's press handler. Returns whether there WAS one,

@@ -511,12 +511,13 @@ void app_shell::prev() {
     if (s_count) load(next_visible(s_cur, -1), true, false);
 }
 
-int app_shell::neighbour(int dir) {
+int app_shell::neighbour(int dir, int from) {
     if (!s_count || dir == 0) return -1;
     dir = dir > 0 ? +1 : -1;
-    int idx = next_visible(s_cur, dir);
+    if (from < 0) from = s_cur;
+    int idx = next_visible(from, dir);
     for (int guard = 0; isDrawer(idx) && guard < s_count; ++guard) idx = next_visible(idx, dir);
-    return (isDrawer(idx) || idx == s_cur) ? -1 : idx;
+    return (isDrawer(idx) || idx == from) ? -1 : idx;
 }
 
 void app_shell::open(int idx) { load(idx, false, true); }

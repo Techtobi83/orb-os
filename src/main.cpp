@@ -41,6 +41,7 @@
 #include "radio.h"         // internet radio (2.47.0): stations from theorb.local/radio
 #include "radio_view.h"
 #include "strom_view.h"     // "Stromnetz" (2.48.0): Germany's grid, frequency, load and generation
+#include "aktien_view.h"    // "Aktien" (3.1.0): up to four shares, funds or indices
 #include "preis_view.h"     // "Strompreis" (2.48.0): today's household power price where the Orb stands
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
 #include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
@@ -680,6 +681,8 @@ static void adsb_task(void*) {
             // The Strompreis page: the postcode once per location, then two small HTTPS requests at
             // most every 15 minutes, only while it is open.
             if (preisview::fetchWanted()) { net_stage("preis"); preisview::fetch(g_settings.homeLat, g_settings.homeLon, g_locationSet); }
+            // The Aktien page: one request a pass, at most every 15 minutes a share, only while it is open.
+            if (aktienview::fetchWanted()) { net_stage("aktien"); aktienview::fetch(); }
             // Is there a newer firmware: one small HTTPS request a day, or at once when asked.
             if (update_check::fetchWanted()) { net_stage("update"); update_check::fetch(); }
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
@@ -1322,6 +1325,7 @@ static const AppSwitch APP_SW[] = {
     { app_shell::APP_RADIO,    "radShow",  true  },
     { app_shell::APP_STROM,    "strShow",  true  },
     { app_shell::APP_PREIS,    "prShow",   true  },
+    { app_shell::APP_AKTIEN,   "akShow",   true  },
 };
 constexpr int APP_SW_N = sizeof(APP_SW) / sizeof(APP_SW[0]);
 static bool g_appOn[APP_SW_N];
@@ -1379,6 +1383,7 @@ bool host_app_set_on(int slot, bool on) {
 #endif
     if (slot == app_shell::APP_STROM) stromview::setShown(on);
     if (slot == app_shell::APP_PREIS) preisview::setShown(on);
+    if (slot == app_shell::APP_AKTIEN) aktienview::setShown(on);
     app_shell::setOff(slot, !on);
     diag::log("app %s %s", app_shell::nameAt(slot), on ? "on" : "off");
     return true;
@@ -2799,6 +2804,7 @@ static void app_web_href(int slot, char *out, size_t n) {
     if (slot == app_shell::APP_LIVECAM) { snprintf(out, n, "/livestream"); return; }
 #endif
     if (slot == app_shell::APP_RADIO) { snprintf(out, n, "/radio"); return; }
+    if (slot == app_shell::APP_AKTIEN) { snprintf(out, n, "/aktien"); return; }
     snprintf(out, n, "/app?s=%d", slot);
 }
 
@@ -3571,6 +3577,79 @@ static void handleRadio() {
               "while it plays, turning sets the volume and pushing stops. "
               "While the radio plays the Orb fetches nothing else (weather, aircraft, news); "
               "leaving the Radio app ends the stream. An empty address removes the station.";
+    h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/aktien: the Aktien app's shares (3.1.0). A link, an ISIN or a name; the
+// network task looks it up, and the page comes back by itself until it can say what was found.
+static void handleAktien() {
+    const bool de = lang::de();
+    using namespace aktienview;
+    if (g_web.hasArg("u0")) {
+        for (int i = 0; i < MAX; ++i) {
+            char kn[4], ku[4];
+            snprintf(kn, sizeof(kn), "n%d", i);
+            snprintf(ku, sizeof(ku), "u%d", i);
+            String nm = g_web.arg(kn); nm.trim();
+            String u  = g_web.arg(ku); u.trim();
+            if (u != symbol(i) || nm != label(i)) aktienview::set(i, nm.c_str(), u.c_str());
+        }
+        g_web.sendHeader("Location", "/aktien?s=1"); g_web.send(303); return;
+    }
+    char found[MAX][120]; Say say_[MAX]; bool wait = false;
+    for (int i = 0; i < MAX; ++i) { say_[i] = say(i, found[i], sizeof(found[i])); wait |= say_[i] == SAY_SEARCHING || say_[i] == SAY_LOADING; }
+    String h;
+    h.reserve(5600);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'>";
+    if (wait) h += "<meta http-equiv=refresh content='3;url=/aktien?s=1'>";
+    h += de ? "<title>Aktien</title>" : "<title>Stocks</title>";
+    h += "<style>" WEB_CSS "</style></head><body>";
+    app_switch_html(h, app_shell::APP_AKTIEN, "/aktien");
+    h += de ? "<h2>Aktien</h2>" : "<h2>Stocks</h2>";
+    if (g_web.hasArg("s") && !wait) h += de ? "<p class=s>Gespeichert.</p>" : "<p class=s>Saved.</p>";
+    h += "<form method=post action=/aktien>";
+    for (int i = 0; i < MAX; ++i) {
+        char row[220];
+        snprintf(row, sizeof(row), "<label>%d. %s<input name=u%d maxlength=250 value=\"", i + 1, de ? "Link, ISIN oder Name" : "Link, ISIN or name", i);
+        h += row;
+        html_escape_into(h, symbol(i));
+        snprintf(row, sizeof(row), "\" placeholder='%s'></label><label>%s<input name=n%d maxlength=31 value=\"",
+                 de ? "z. B. DE0007164600" : "e.g. US0378331005", de ? "Anzeigename (darf leer bleiben)" : "Name on the Orb (may stay empty)", i);
+        h += row;
+        html_escape_into(h, label(i));
+        h += "\"></label><p><small>";
+        const char *m = "";
+        switch (say_[i]) {
+            case SAY_OK:        if (found[i][0]) { h += de ? "&#10003; Gefunden: " : "&#10003; Found: "; html_escape_into(h, found[i]); } break;
+            case SAY_SEARCHING: m = de ? "Wird gesucht &hellip;" : "Searching &hellip;"; break;
+            case SAY_LOADING:   m = de ? "Kurs wird geholt &hellip;" : "Fetching the price &hellip;"; break;
+            case SAY_NOT_FOUND: m = de ? "&#9888; Nichts gefunden, der alte Eintrag bleibt." : "&#9888; Nothing found; the old entry stays."; break;
+            case SAY_WKN:       m = de ? "&#9888; Eine WKN geht leider nicht, bitte die ISIN nehmen (12 Zeichen)." : "&#9888; A WKN does not work; please use the ISIN (12 characters)."; break;
+            case SAY_NO_ISIN:   m = de ? "&#9888; In diesem Link steht keine ISIN. Nimm die ISIN selbst oder den Link von Yahoo Finance." : "&#9888; There is no ISIN in that link. Use the ISIN itself or Yahoo Finance's link."; break;
+            case SAY_NO_ANSWER: m = de ? "&#9888; Die Kursquelle hat nicht geantwortet." : "&#9888; The price source did not answer."; break;
+            case SAY_EMPTY:     m = de ? "Leer" : "Empty"; break;
+        }
+        h += m;
+        h += "</small></p>";
+    }
+    h += "<button type=submit>";
+    h += de ? "Speichern" : "Save";
+    h += "</button></form><p><small>";
+    h += de ? "Such die Aktie, den ETF oder den Index auf <a href='https://de.finance.yahoo.com'>Yahoo Finance</a> und f&uuml;ge den Link der "
+              "Seite ein. Genauso gehen die ISIN (steht in jedem Depot), ein Link, in dem sie vorkommt (z. B. von onvista), oder der Name. "
+              "Schau danach, ob das Richtige gefunden wurde: Eine ISIN kann an einer anderen B&ouml;rse landen, dann hilft der Link von "
+              "Yahoo Finance. Leeres Feld entfernt den Eintrag.</small></p><p><small>"
+              "Am Orb wechselt Drehen die Aktie. Au&szlig;en l&auml;uft der B&ouml;rsentag: gr&uuml;n nach au&szlig;en &uuml;ber dem Schlusskurs "
+              "vom Vortag, rot nach innen darunter. Geholt wird nur, solange die App offen ist, h&ouml;chstens alle 15 Minuten und nicht bei "
+              "geschlossener B&ouml;rse. Kurse von Yahoo Finance, nur f&uuml;r den privaten Gebrauch, ohne Gew&auml;hr und m&ouml;glicherweise verz&ouml;gert."
+            : "Find the share, fund or index on <a href='https://finance.yahoo.com'>Yahoo Finance</a> and paste the page's link. The ISIN works "
+              "too, as does a link that contains it, or the name. Then check that the right one was found: an ISIN can lead to another "
+              "exchange, and Yahoo Finance's link settles that. An empty box removes the entry.</small></p><p><small>"
+              "On the Orb, turning changes the share. The trading day runs round the edge: green and outwards above yesterday's close, red and "
+              "inwards below it. Prices are fetched only while the app is open, at most every 15 minutes and not while the exchange is "
+              "closed. Prices from Yahoo Finance, for private use, without guarantee and possibly delayed.";
     h += "</small></p></body></html>";
     g_web.send(200, "text/html", h);
 }
@@ -4795,6 +4874,9 @@ void setup() {
     preisview::init();
     app_shell::add(preisview::screen(), "Strompreis", nullptr, preisview::onTurn, false,
                    preisview::onEnter, preisview::onExit, false);   // turn: an hour of today, back to now by itself
+    aktienview::init();
+    app_shell::add(aktienview::screen(), lang::de() ? "Aktien" : "Stocks", nullptr, aktienview::onTurn, false,
+                   aktienview::onEnter, aktienview::onExit, false);   // turn: the next share
     {
         OrbLvPsramScope psram;   // 48 KB of internal RAM otherwise, for a page rarely open (lv_psram_alloc.h)
         settingsview::init();
@@ -5261,6 +5343,7 @@ void setup() {
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
     g_web.on("/alarm", handleAlarm);             // the alarm clock (2.46.0)
+    g_web.on("/aktien", handleAktien);           // the Aktien app's shares (3.1.0)
     g_web.on("/radio", handleRadio);             // the Radio app's stations (2.47.0)
     g_web.on("/network", HTTP_GET, handleNetworkPage);          // change WiFi from a browser
     g_web.on("/network/status", HTTP_GET, handleNetworkStatus);

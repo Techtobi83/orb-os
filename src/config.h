@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.0.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.1.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -116,6 +116,14 @@
 #define PREIS_FULL_MS     (60 * 60000UL)   // the day is complete: prices are fixed, this only notices a moved Orb
 #define PREIS_RETRY_MS    (60000UL)        // a new day, or a moved Orb: ask again sooner than that
 #define PREIS_SCRUB_MS    (5000UL)         // the knob's chosen hour returns to now after this
+
+// The Aktien page (3.1.0): Yahoo Finance's chart and search addresses, no key, not official.
+// The owner's limits: only while the page is open, every 15 minutes at most, not while the
+// exchange is closed (aktien_view.cpp has the details).
+#define AKTIEN_URL        "https://query1.finance.yahoo.com/v8/finance/chart/"
+#define AKTIEN_FIND_URL   "https://query1.finance.yahoo.com/v1/finance/search"
+#define AKTIEN_REFRESH_MS (15 * 60000UL)
+#define AKTIEN_RETRY_MS   (2 * 60000UL)    // nothing to show yet and no answer: a little sooner
 
 // The update check (update_check.h): this repository's latest GitHub release, once a day.
 // Installing happens in a browser at ORB_UPDATE_PAGE, over USB; the Orb only says so.

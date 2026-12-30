@@ -8,7 +8,7 @@
 </p>
 
 **A round AMOLED on your desk that is a clock, a flight radar, a rain radar, a globe, a satellite
-tracker, an internet radio and a live view of the power grid.** Twelve apps on an ESP32-S3, worked
+tracker, an internet radio, a stock ticker and a live view of the power grid.** Thirteen apps on an ESP32-S3, worked
 with one knob and a touch of the glass, in English or German.
 
 ### 🚀 You won't believe this is an ESP32
@@ -65,15 +65,24 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 ## Contents
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the Orb, for whoever gets one
+- [New in 3.1](#-new-in-31-stocks-and-fast-swiping): Stocks and fast swiping
 - [New in 3.0](#-new-in-30-major-graphics-improvements): major graphics improvements
 - [At a glance](#at-a-glance)
-- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Podcast notice, Alarm, Info
+- [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Stocks, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
 - [Settings on the Orb](#-settings-on-the-orb) and [getting around](#getting-around)
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
+
+## 📈 New in 3.1: Stocks and fast swiping
+
+- **[Stocks](#-stocks)**, a new app: up to four shares, funds or indices, one per detent of the knob, with
+  the trading day as a glowing ring around the edge. It starts with the DAX, the S&P 500, an MSCI World fund and Apple.
+- **Leaf through the apps as fast as you like.** The next swipe counts at once, even while a page is still sliding in. Pages
+  you leaf past are not loaded, only the one you stop at, and a swipe made while a page loads is carried out
+  afterwards. Before, the glass did not react until each page had loaded, up to two seconds.
 
 ## ✨ New in 3.0: major graphics improvements
 
@@ -98,10 +107,11 @@ the pages have light that means something.
 
 | | |
 |---|---|
-| **12 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Settings, plus a podcast notice and an alarm over any of them |
+| **13 apps** | Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Stocks, Settings, plus a podcast notice and an alarm over any of them |
 | **Alarm clock** | Daily, to the quarter hour, set with the knob. A small bell on every dial while it is set; at the time a soft marimba that grows louder and wakes you even in night mode, answered with OK |
 | **Radio** | Up to three internet radio stations (MP3 streams) through the Orb's speaker, volume on the knob |
 | **Stromnetz, Strompreis** | Germany's power grid live (frequency, load, the power mix) and today's household power price where the Orb stands, hour by hour on the knob |
+| **Stocks** | Up to four shares, funds or indices with the trading day, today's change and the last year; entered with a link, an ISIN or a name |
 | **Info** | Firmware version, IP address, WiFi and signal at a glance, from the app menu |
 | **10 themes** | Tagesring in four colours, Adventsring, RustyIron, Apfelfunk, Sauerland, Lüneburg, Rheintal. Installed from the browser, no SD card juggling |
 | **Night** | Themes with a night dial from sunset to sunrise; a night mode (half brightness, no sound) at hours you choose |
@@ -259,6 +269,30 @@ and it keeps the day's prices over a restart (3.0).
 Both fetch only while they are open: Stromnetz at most every 5 minutes, Strompreis at most every
 15 minutes (the page moves "now" on by itself). Each has its switch under Settings → Apps and at
 `http://theorb.local`.
+
+### 📈 Stocks
+
+Up to four shares, funds or indices (3.1; **Aktien** in German), one per detent of the knob.
+
+<p align="center"><img src="docs/img/aktien-app.jpg" width="820" alt="Three pictures taken from the Orb: the DAX at 26,493.64 points, up 0.15 percent, its trading day a green line around the edge; the S&amp;P 500 at 7,393.40 points, down 0.34 percent, its day red and inside the dashed line; and Apple at 343.40 dollars; each with a small chart of the last year"></p>
+
+**The ring is the trading day**, from the opening at the lower left to the close at the lower right, with a
+tick at every full hour. The dashed line is yesterday's close: above it the curve grows outwards and is
+green, below it falls inwards and is red. The white point is the last price; while the exchange is open, rings of
+light spread from it. In the middle stand the price, today's change in per cent and in money (in points for an
+index) and a small chart of the last year. Turning the knob lets one curve flow into the next.
+
+**Choose them at `http://theorb.local/aktien`.** Paste the link of the share's page on
+[Yahoo Finance](https://finance.yahoo.com). The ISIN works too, as does a link that contains it, or the name.
+The page then says what it found, for example *SAP SE, XETRA, 193.16 EUR*. An ISIN can lead to another exchange than the one you
+want; Yahoo Finance's link settles that. A German WKN is not accepted.
+
+A new Orb starts with the DAX, the S&P 500, MSCI World (the iShares fund EUNL on Xetra, in euros) and Apple.
+
+The Orb asks only while the app is open, at most every 15 minutes per share, and not while the exchange is closed
+(the last close is fetched once if it is missing). Prices come from Yahoo Finance's chart address, which is not
+an official interface: they can be late or stop coming, are for private use and come without guarantee.
+The page always shows from when they are.
 
 ### 🎙 Podcast notice
 
@@ -426,6 +460,7 @@ language (2.45), share the start page's light look, and the start page is ordere
 | **`/legacy`** flight tracker and device | **Your location** (tap the map or drag the pin), range, time zone, brightness, when the screen dims, sweep, airports, ground traffic, minimum altitude, military only, aircraft symbols by size, trail length, most aircraft on screen, large text, screen rotation, units, volume, alerts (new aircraft, emergencies, proximity) with a test ping, and WiFi reset |
 | **`/install`** Theme manager | Install a theme from an `.orb` file, wear or delete themes on the card |
 | **`/language`** | English or Deutsch, for the Orb and these pages (restarts the Orb) |
+| **`/aktien`** | The Stocks app: on/off and its up to four shares, funds or indices, by link, ISIN or name (3.1) |
 | **`/alarm`** | The alarm: on/off, the time to the quarter hour, and a button to ring it now (2.46) |
 | **`/night`** | Night mode: off, by the clock, or always, and the hours (2.43) |
 | **`/network`** | See the current WiFi, search for networks and move the Orb to another one. It tries the new one for up to 20 s and saves it only if it connected, otherwise it goes back by itself and says why |
@@ -641,7 +676,7 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation
-and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down,
+and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down, share prices from **Yahoo Finance** (unofficial),
 Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, credited on the Orb's
 Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.

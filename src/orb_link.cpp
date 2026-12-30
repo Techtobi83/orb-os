@@ -372,12 +372,12 @@ void cmd_swipe(const char *arg) {
     out_send();
 }
 
-// "touch x0 y0 x1 y1 ms": a stroke without a finger, for measuring the page slide.
+// "touch x0 y0 x1 y1 ms [times gap]": a stroke without a finger, for measuring the page slide.
 void cmd_touch(const char *arg) {
-    int x0, y0, x1, y1, ms;
-    if (!arg || sscanf(arg, "%d %d %d %d %d", &x0, &y0, &x1, &y1, &ms) != 5 || ms < 1 || ms > 5000 ||
+    int x0, y0, x1, y1, ms, times = 1, gap = 300;
+    if (!arg || sscanf(arg, "%d %d %d %d %d %d %d", &x0, &y0, &x1, &y1, &ms, &times, &gap) < 5 || ms < 1 || ms > 5000 ||
         min(min(x0, x1), min(y0, y1)) < 0 || max(max(x0, x1), max(y0, y1)) > 465) { reply_error("touch x0 y0 x1 y1 ms"); return; }
-    touch_swipe::play(x0, y0, x1, y1, (uint32_t)ms);
+    touch_swipe::play(x0, y0, x1, y1, (uint32_t)ms, constrain(times, 1, 20), (uint32_t)constrain(gap, 30, 5000));
     out_reset(); out_fmt("{\"ok\":true}"); out_send();
 }
 
