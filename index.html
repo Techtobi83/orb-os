@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Orb OS · Firmware-Update</title>
+<title>IronOrb · Firmware-Update</title>
 <style>
   :root { --bg:#0b0d10; --card:#14181d; --line:#262c33; --ink:#eceae4; --dim:#9aa0a8; --acc:#4296f5; --ok:#5cc98a; --bad:#f07a6a; }
   * { box-sizing: border-box; }
@@ -63,24 +63,24 @@
 </head>
 <body>
 <main>
-  <h1>The Orb OS</h1>
-  <p class="ver">Firmware-Update &middot; aktuelle Version <b id="ver">3.1.0</b></p>
+  <h1>IronOrb</h1>
+  <p class="ver">Firmware-Update &middot; aktuelle Version <b id="ver">3.2.0</b></p>
 
   <div class="card">
     <h2>So geht's</h2>
     <ol>
       <li>Diese Seite am PC oder Mac in <b>Chrome</b> oder <b>Edge</b> öffnen (Firefox, Safari und Handys können das nicht).</li>
-      <li>Den Orb mit einem <b>USB-C-Kabel</b> an den Computer stecken. Es muss ein Datenkabel sein, kein reines Ladekabel.</li>
-      <li>Unten auf <b>„Orb aktualisieren“</b> klicken.</li>
-      <li>Im Fenster des Browsers den Orb wählen (<code>USB JTAG/serial debug unit</code>) und auf <b>Verbinden</b> klicken.</li>
-      <li>Warten, bis <b>„Fertig“</b> erscheint, etwa ein bis zwei Minuten. Der Orb startet danach von selbst neu.</li>
+      <li>Den IronOrb mit einem <b>USB-C-Kabel</b> an den Computer stecken. Es muss ein Datenkabel sein, kein reines Ladekabel.</li>
+      <li>Unten auf <b>„IronOrb aktualisieren“</b> klicken.</li>
+      <li>Im Fenster des Browsers den IronOrb wählen (<code>USB JTAG/serial debug unit</code>) und auf <b>Verbinden</b> klicken.</li>
+      <li>Warten, bis <b>„Fertig“</b> erscheint, etwa ein bis zwei Minuten. Der IronOrb startet danach von selbst neu.</li>
     </ol>
     <p class="dim" style="margin:14px 0 0">WLAN, Standort, Einstellungen und Designs bleiben erhalten: Die Seite schreibt nur
     die Firmware und ihren Startcode und löscht nichts.</p>
   </div>
 
   <div class="card go">
-    <button id="go" class="big">Orb aktualisieren</button>
+    <button id="go" class="big">IronOrb aktualisieren</button>
     <div class="bar" id="bar"><i id="fill"></i></div>
     <p id="status"></p>
     <details id="logbox" style="text-align:left;display:none"><summary>Protokoll</summary><pre id="log"></pre></details>
@@ -88,7 +88,7 @@
 
   <div class="card" id="tcard">
     <h2>Designs aufspielen</h2>
-    <p class="dim" style="margin:0">Ohne die SD-Karte herauszunehmen: Designs wählen, den Orb per USB verbunden lassen und
+    <p class="dim" style="margin:0">Ohne die SD-Karte herauszunehmen: Designs wählen, den IronOrb per USB verbunden lassen und
     auf <b>„Aufspielen“</b> klicken. Die Dateien gehen über das Kabel auf die Karte. Wer schon flasht, kann das gleich danach
     machen; es geht aber auch jederzeit für sich allein.</p>
     <div class="tiles" id="tiles"></div>
@@ -99,43 +99,43 @@
     <div class="bar2" id="tbar"><i id="tfill"></i></div>
     <p id="tstatus" style="min-height:1.5em;margin:10px 0 0"></p>
     <div id="onorb" style="display:none">
-      <h2 style="margin-top:18px">Auf diesem Orb</h2>
+      <h2 style="margin-top:18px">Auf diesem IronOrb</h2>
       <div id="orblist"></div>
-      <p class="dim" style="margin:6px 0 0;font-size:13px">Das Design, das der Orb gerade trägt, lässt sich nicht löschen: erst ein
-      anderes einschalten. Der Orb zeigt höchstens 16 Designs.</p>
+      <p class="dim" style="margin:6px 0 0;font-size:13px">Das Design, das der IronOrb gerade trägt, lässt sich nicht löschen: erst ein
+      anderes einschalten. Der IronOrb zeigt höchstens 16 Designs.</p>
     </div>
   </div>
 
   <div class="card">
     <h2>Wenn etwas hakt</h2>
     <details>
-      <summary>Der Orb taucht in der Liste nicht auf</summary>
-      <p>Ein anderes Kabel versuchen (viele Kabel laden nur). Hilft das nicht: Orb abziehen, die <b>BOOT</b>-Taste auf der
-      Platine gedrückt halten, wieder einstecken, Taste loslassen und nochmal auf „Orb aktualisieren“ klicken. Nach dem
+      <summary>Der IronOrb taucht in der Liste nicht auf</summary>
+      <p>Ein anderes Kabel versuchen (viele Kabel laden nur). Hilft das nicht: IronOrb abziehen, die <b>BOOT</b>-Taste auf der
+      Platine gedrückt halten, wieder einstecken, Taste loslassen und nochmal auf „IronOrb aktualisieren“ klicken. Nach dem
       Update einmal ab- und wieder anstecken.</p>
     </details>
     <details>
       <summary>„Port ist belegt“ beim Aufspielen</summary>
-      <p>Den Orb kann immer nur ein Programm gleichzeitig ansprechen. Orb Studio, den seriellen Monitor oder einen zweiten
+      <p>Den IronOrb kann immer nur ein Programm gleichzeitig ansprechen. Orb Studio, den seriellen Monitor oder einen zweiten
       Tab mit dieser Seite schließen und nochmal klicken.</p>
     </details>
     <details>
       <summary>Abbruch mitten im Schreiben</summary>
-      <p>Nichts ist verloren: Einfach nochmal auf „Orb aktualisieren“ klicken. Bis das Update fertig ist, startet der Orb
+      <p>Nichts ist verloren: Einfach nochmal auf „IronOrb aktualisieren“ klicken. Bis das Update fertig ist, startet der IronOrb
       unter Umständen nicht, die Einstellungen bleiben trotzdem erhalten.</p>
     </details>
   </div>
 
   <div class="card">
     <h2>In English</h2>
-    <p class="dim" style="margin:0">Open this page on a computer in Chrome or Edge, connect the Orb with a USB-C data cable,
-    click <b>Orb aktualisieren</b>, pick the Orb (<code>USB JTAG/serial debug unit</code>) and Connect, then wait for
+    <p class="dim" style="margin:0">Open this page on a computer in Chrome or Edge, connect the IronOrb with a USB-C data cable,
+    click <b>IronOrb aktualisieren</b>, pick the IronOrb (<code>USB JTAG/serial debug unit</code>) and Connect, then wait for
     <b>Fertig</b> (done). WiFi, settings and themes are kept; nothing is erased.
     <b>Designs aufspielen</b> installs themes over the same cable: pick them, click <b>Aufspielen</b>, and choose which one to
     wear afterwards. No need to take the SD card out.</p>
   </div>
 
-  <p><small>The Orb OS 3.1.0 &middot; <a href="https://github.com/Techtobi83/orb-os/releases/latest">Release auf GitHub</a>
+  <p><small>IronOrb 3.2.0 &middot; <a href="https://github.com/Techtobi83/orb-os/releases/latest">Release auf GitHub</a>
   &middot; geschrieben mit <a href="https://github.com/espressif/esptool-js">esptool-js</a></small></p>
 </main>
 
@@ -183,14 +183,14 @@ go.addEventListener("click", async () => {
   try {
     say("Lade die Firmware ...");
     const files = await loadParts();
-    say("Orb im Fenster wählen und „Verbinden“ klicken ...");
+    say("IronOrb im Fenster wählen und „Verbinden“ klicken ...");
     const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
     transport = new Transport(port, false);
     const loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200, terminal: term });
     say("Verbinde ...");
     const chip = await loader.main("default_reset");
     note("Chip: " + chip);
-    if (!/ESP32-S3/.test(chip)) throw new Error("Das ist kein Orb (" + chip + ").");
+    if (!/ESP32-S3/.test(chip)) throw new Error("Das ist kein IronOrb (" + chip + ").");
     const total = files.reduce((n, f) => n + f.data.length, 0);
     let done = 0, prevIdx = -1, prevBytes = 0;
     bar.style.display = "block";
@@ -209,22 +209,22 @@ go.addEventListener("click", async () => {
       },
     });
     fill.style.width = "100%";
-    say("Starte den Orb neu ...");
+    say("Starte den IronOrb neu ...");
     // The reset esptool.py does, by hand. esptool-js 0.7.1's hard_reset only releases RTS,
-    // and on the Orb's USB-Serial-JTAG RTS was already released after connecting, so nothing
-    // reset and the Orb sat in the flasher stub with a dark-looking frozen screen (owner's
-    // Orb, 2026-12-05). DTR low = boot pin high = start the firmware, RTS pulse = reset.
+    // and on the IronOrb's USB-Serial-JTAG RTS was already released after connecting, so nothing
+    // reset and the IronOrb sat in the flasher stub with a dark-looking frozen screen (owner's
+    // IronOrb, 2026-12-05). DTR low = boot pin high = start the firmware, RTS pulse = reset.
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await transport.setDTR(false);
     await transport.setRTS(true);
     await wait(120);
     await transport.setRTS(false);
     await wait(200);
-    say("Fertig! Der Orb startet jetzt mit Version " + $("ver").textContent + ". Unten lassen sich gleich Designs aufspielen.", "ok");
+    say("Fertig! Der IronOrb startet jetzt mit Version " + $("ver").textContent + ". Unten lassen sich gleich Designs aufspielen.", "ok");
     flashed = true;
   } catch (e) {
     note(String(e && e.stack || e));
-    if (e && e.name === "NotFoundError") say("Kein Orb gewählt. Nochmal auf „Orb aktualisieren“ klicken.", "bad");
+    if (e && e.name === "NotFoundError") say("Kein IronOrb gewählt. Nochmal auf „IronOrb aktualisieren“ klicken.", "bad");
     else say("Das hat nicht geklappt: " + (e && e.message || e) + " Nochmal versuchen; die Einstellungen bleiben erhalten.", "bad");
   } finally {
     try { if (transport) await transport.disconnect(); } catch (e) {}
@@ -232,7 +232,7 @@ go.addEventListener("click", async () => {
   }
   if (flashed) {
     $("tcard").scrollIntoView({ behavior: "smooth" });
-    tsay("Warte, bis der Orb neu gestartet ist ...");
+    tsay("Warte, bis der IronOrb neu gestartet ist ...");
     await new Promise((r) => setTimeout(r, 3000));
     try { await connect(false); } catch (e) { tsay("Zum Aufspielen auf „Aufspielen“ klicken."); }
   }
@@ -243,7 +243,7 @@ go.addEventListener("click", async () => {
 // themes.json and the .orb files are published beside this page by tools/publish-pages.py,
 // packed by tools/make-orb-bundles.py from the repo's themes/ folder: the same files every
 // release carries. The cable protocol is orb-link.js.
-const MAX_THEMES = 16;                 // theme_select.h: the Orb lists no more than this
+const MAX_THEMES = 16;                 // theme_select.h: the IronOrb lists no more than this
 let catalogue = [], link = null, info = null, onOrb = null, busy = false;
 const chosen = new Set(["techtobi"]);
 const tstatus = $("tstatus"), tbar = $("tbar"), tfill = $("tfill");
@@ -329,15 +329,15 @@ async function connect(ask) {
   const known = (await navigator.serial.getPorts()).filter((p) => p.getInfo().usbVendorId === 0x303a);
   let port = known[known.length - 1];
   if (!port) {
-    if (!ask) throw new Error("kein Orb freigegeben");
+    if (!ask) throw new Error("kein IronOrb freigegeben");
     port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
   }
   const l = new OrbLink(port);
   try { await l.open(); }
-  catch (e) { throw new Error("Der Orb ist belegt: Orb Studio, seriellen Monitor oder einen zweiten Tab mit dieser Seite schließen."); }
-  tsay("Verbinde mit dem Orb ...");
+  catch (e) { throw new Error("Der IronOrb ist belegt: Orb Studio, seriellen Monitor oder einen zweiten Tab mit dieser Seite schließen."); }
+  tsay("Verbinde mit dem IronOrb ...");
   info = await l.hello();
-  if (!info) { await l.close(); throw new Error("Der Orb antwortet nicht. Ab- und wieder anstecken und nochmal versuchen."); }
+  if (!info) { await l.close(); throw new Error("Der IronOrb antwortet nicht. Ab- und wieder anstecken und nochmal versuchen."); }
   if (info.proto !== 1) { await l.close(); throw new Error("Diese Firmware spricht ein anderes Protokoll (" + info.proto + "). Erst oben aktualisieren."); }
   link = l;
   await refreshOrb();
@@ -347,7 +347,7 @@ async function connect(ask) {
 
 async function refreshOrb() {
   const r = await link.cmd("themes", 15000);
-  if (!r || !r.ok) throw new Error("Die Designliste des Orb kam nicht an.");
+  if (!r || !r.ok) throw new Error("Die Designliste des IronOrb kam nicht an.");
   onOrb = r;
   drawOrbList(); drawTiles();
 }
@@ -358,7 +358,7 @@ async function wear(slug, name) {
   try {
     const r = await link.cmd("theme " + slug, 8000);
     if (!r || !r.ok) throw new Error((r && r.error) || "keine Antwort");
-    tsay("Der Orb startet jetzt mit „" + name + "“ neu. Der erste Start dauert etwa 15 Sekunden, weil er die Bilder vorbereitet.", "ok");
+    tsay("Der IronOrb startet jetzt mit „" + name + "“ neu. Der erste Start dauert etwa 15 Sekunden, weil er die Bilder vorbereitet.", "ok");
     await dropLink(); onOrb = null; drawOrbList();
   } catch (e) { tsay("Einschalten ging nicht: " + e.message, "bad"); }
   busy = false; drawTiles();
@@ -374,7 +374,7 @@ $("tgo").addEventListener("click", async () => {
     const have = new Set(onOrb.themes.map((t) => t.slug));
     const fresh = list.filter((t) => !have.has(t.slug)).length;
     if (onOrb.themes.length + fresh > MAX_THEMES) {
-      throw new Error("Der Orb zeigt höchstens " + MAX_THEMES + " Designs, " + onOrb.themes.length +
+      throw new Error("Der IronOrb zeigt höchstens " + MAX_THEMES + " Designs, " + onOrb.themes.length +
                       " sind schon drauf. Erst unten welche löschen.");
     }
     const chunk = info.chunk || 288;
@@ -403,13 +403,13 @@ $("tgo").addEventListener("click", async () => {
     await refreshOrb();
     const now = new Set(onOrb.themes.map((t) => t.slug));
     const missing = list.filter((t) => !now.has(t.slug)).map((t) => t.name);
-    if (missing.length) throw new Error("Aufgespielt, aber der Orb listet " + missing.join(", ") + " nicht. Sind schon " + MAX_THEMES + " Designs drauf?");
+    if (missing.length) throw new Error("Aufgespielt, aber der IronOrb listet " + missing.join(", ") + " nicht. Sind schon " + MAX_THEMES + " Designs drauf?");
     const names = list.map((t) => t.name).join(", ");
     if (wearSlug) { busy = false; await wear(wearSlug, catalogue.find((t) => t.slug === wearSlug).name); busy = true; }
-    else tsay("Fertig: " + names + " ist auf dem Orb. Einschalten unten oder am Orb unter Einstellungen → Design.", "ok");
+    else tsay("Fertig: " + names + " ist auf dem IronOrb. Einschalten unten oder am IronOrb unter Einstellungen → Design.", "ok");
     if (chunk < 4096) tstatus.textContent += " (Mit Firmware ab 2.41.0 geht das Aufspielen doppelt so schnell.)";
   } catch (e) {
-    if (e && e.name === "NotFoundError") tsay("Kein Orb gewählt. Nochmal auf „Aufspielen“ klicken.", "bad");
+    if (e && e.name === "NotFoundError") tsay("Kein IronOrb gewählt. Nochmal auf „Aufspielen“ klicken.", "bad");
     else tsay("Das hat nicht geklappt: " + (e && e.message || e), "bad");
   } finally {
     busy = false; drawTiles();
