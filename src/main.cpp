@@ -44,6 +44,8 @@
 #include "drucker.h"
 #include "drucker_view.h"
 #include "aktien_view.h"    // "Aktien" (3.1.0): up to four shares, funds or indices
+#include "road_maps.h"      // fetches the road map for this place (3.4.0)
+#include "quick_menu.h"     // a finger resting on the glass (3.4.0)
 #include "wx_relief.h"      // the land's contour lines under the weather map (3.3.0)
 #include "preis_view.h"     // "Strompreis" (2.48.0): today's household power price where the Orb stands
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
@@ -689,6 +691,8 @@ static void adsb_task(void*) {
             if (aktienview::fetchWanted()) { net_stage("aktien"); aktienview::fetch(); }
             // The 3D printer keeps one connection open: read what it has said since the last pass.
             net_stage("drucker"); drucker::service();
+            // The road map around this place, once: a few packets of some 50 KB. Not while music plays.
+            if (road_maps::fetchWanted() && !radio::playing()) { net_stage("roads"); road_maps::fetch(); }
             // Is there a newer firmware: one small HTTPS request a day, or at once when asked.
             if (update_check::fetchWanted()) { net_stage("update"); update_check::fetch(); }
             // Weather radar animation: fetch the past frames one per pass (not all 9 in one
@@ -778,6 +782,8 @@ static void adsb_task(void*) {
                     wxFillIdx = WX_RADAR_FRAMES;
                     nextWxRadarAt = millis() + WX_RADAR_REFRESH_MS;
                     wxFailStreak = 0;
+                } else if (r == -3) {                  // the page changed range while it was built: start over
+                    wxFillIdx = 0; ++wxGen; nextWxRadarAt = millis();
                 } else {                               // error — retry soon, then every 60 s
                     wx_phase_set(r == -2 ? WX_PHASE_MEMORY : WiFi.status() == WL_CONNECTED ? WX_PHASE_FAILED : WX_PHASE_NO_WIFI,
                                  wxFillIdx, WX_RADAR_FRAMES);
@@ -1539,13 +1545,16 @@ static void radar_show_home()    { ui_show_view(0); }
 // and does the work, because it is the one that writes into them. See g_wxOpened above.
 static void radar_show_weather() {
     g_wxClosed = false;
+    g_wxZoomTier = 0;                       // every visit starts close to home
+    wx_radar_want_tier(0);
+    ui_wx_range(0, false);
     // The map under the weather is built HERE, on the UI thread, because it reads road tiles
     // off the SD card and the driver cannot take that from two tasks at once. The network
     // task only ever blits the finished masks. Returns immediately if this centre is built.
     wx_phase_set(WX_PHASE_MAP);
     ui_weather_art_attach();
     wx_map_prepare(g_settings.homeLat, g_settings.homeLon, g_wxZoomTier);
-    wx_relief::open(g_settings.homeLat, g_settings.homeLon, g_wxZoomTier ? 160.9344 : WX_RADAR_RANGE_KM);
+    wx_relief::open(g_settings.homeLat, g_settings.homeLon, WX_RADAR_RANGE_KM);
     // Only NOW ask the network task for frames. Asking first (as this did) let the first frame
     // be composed during the ~2 s map build, from a road mask that was half drawn and, before
     // the masks were zeroed, half uninitialised: noisy blocks and stray lines baked into the
@@ -1555,7 +1564,25 @@ static void radar_show_weather() {
     ui_show_view(1);   // tile 1 since list/stats went
 }
 
+// A tap on the map: the wide view, or back (3.4.0). The old picture stays up, with a note, until
+// the new one is there. Order matters: g_wxZoomTier changes only once the roads of the new range
+// are finished, because from then on the network task builds frames with them.
+void host_wx_tap() {
+    if (ui_weather_is_forecast() || !wx_radar_ready()) return;
+    const int t = g_wxZoomTier ? 0 : 1;
+    const uint32_t t0 = millis();
+    wx_radar_want_tier(t);
+    ui_wx_range(t, true);
+    lv_refr_now(NULL);                      // the note before the card is read
+    wx_map_prepare(g_settings.homeLat, g_settings.homeLon, t);
+    wx_relief::open(g_settings.homeLat, g_settings.homeLon, t ? WX_RADAR_WIDE_KM : WX_RADAR_RANGE_KM);
+    g_wxZoomTier = t;
+    g_wxZoomChanged = true;
+    Serial.printf("[wxradar] range %d: ready to fetch after %lu ms\n", t, (unsigned long)(millis() - t0));
+}
+
 static void radar_hide_weather() {
+    ui_wx_range(0, false);
     ui_weather_art_release();   // UI thread, so the plate goes back here rather than by flag
     wx_relief::close();
     g_wxOpened = false;
@@ -2904,14 +2931,20 @@ static void handleRoot() {
           "&bdquo;Zur&uuml;ck&ldquo; verl&auml;sst sie.</li>"
           "<li><b>In einer App</b> macht der Knopf, was sie anbietet: die Erde drehen, Satelliten oder MeshCore-Nachbarn durchbl&auml;ttern.</li>"
           "<li><b>Antippen:</b> ein Flugzeug zeigt seine Karte, leerer Himmel schlie&szlig;t sie. Den Podcast-Hinweis schlie&szlig;t "
-          "OK oder ein Druck auf den Knopf.</li></ul>"
+          "OK oder ein Druck auf den Knopf. Auf dem Wetterradar wechselt es zwischen 40 und 160 km, auf der Uhr f&uuml;hren "
+          "die Sonnenzeiten zur Vorhersage und die Glocke zum Wecker.</li>"
+          "<li><b>Strompreis:</b> am Ring entlangfahren zeigt den Preis jeder Stunde.</li>"
+          "<li><b>Finger liegen lassen:</b> Schnellmen&uuml; f&uuml;r Helligkeit, Lautst&auml;rke und Nachtmodus.</li></ul>"
         : "</div><h2>How to use it</h2><div class=card><ul class=h>"
           "<li><b>Swipe</b> left or right on the glass: the next app.</li>"
           "<li><b>App menu:</b> turn the knob briefly back and forth, or pull down on the upper half of the glass. "
           "Turn to choose an app, push to open it; after a few seconds it opens by itself.</li>"
           "<li><b>Settings</b> are at the end of the app menu. Turn to choose, push to open, &ldquo;Back&rdquo; to leave.</li>"
           "<li><b>Inside an app</b> the knob does what the app offers: spin the Earth, step through the satellites or MeshCore neighbours.</li>"
-          "<li><b>Tap</b> an aircraft for its card, empty sky to close it. The podcast notice closes with OK or a push of the knob.</li></ul>");
+          "<li><b>Tap</b> an aircraft for its card, empty sky to close it. The podcast notice closes with OK or a push of the knob. "
+          "On the weather radar a tap changes between 40 and 160 km; on the clock the sun times lead to the forecast and the bell to the alarm.</li>"
+          "<li><b>Power price:</b> follow the ring with a finger for the price of every hour.</li>"
+          "<li><b>Rest a finger on the glass:</b> a quick menu for brightness, volume and night mode.</li></ul>");
     g_web.sendContent(de ? "</div><small>Alles andere stellst du am IronOrb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
                            "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
                            "das Theme.</small></body></html>"
@@ -5588,6 +5621,23 @@ void loop() {
         if (g_idle) { g_idle = false; applyBrightness(); }
     }
     radio::tick();                  // the volume, written once it settles
+    {   // The roads for this place: once the location is known, and again when it moves.
+        static double s_la = 1e9, s_lo = 1e9;
+        if (g_locationSet && millis() > 8000 && (s_la != g_settings.homeLat || s_lo != g_settings.homeLon) && !road_maps::busy()) {
+            s_la = g_settings.homeLat; s_lo = g_settings.homeLon;
+            road_maps::begin(s_la, s_lo, true);
+        }
+        if (road_maps::tick()) {                    // they have arrived: every map that was drawn without them
+            wx_map_forget();
+            radar::roadsChanged();
+#if WEATHER_ENABLED
+            if (app_shell::index() == app_shell::APP_WEATHER) {
+                wx_map_prepare(g_settings.homeLat, g_settings.homeLon, g_wxZoomTier);
+                g_wxZoomChanged = true;
+            }
+#endif
+        }
+    }
     radioview::tick();              // the stream's status and title, while the page is up
     if (alarm_clock::tick()) {      // the alarm went up: wake the screen, as for the podcast
         display::noteActivity();
@@ -5624,12 +5674,38 @@ void loop() {
 #if TOUCH_SWIPE_ENABLED
     {   // Face down, the glass is against the table: nothing it reports is a person.
         touch_swipe::Result t = touch_swipe::poll(millis());
+        // A finger that is being followed until it lifts: along the price ring, in the quick menu,
+        // or one that has already opened it and only has to go. The loop runs on meanwhile, so
+        // the page redraws under it.
+        static enum { FREE, ON_RING, ON_PANEL, SPENT } s_held = FREE;
+        quick_menu::tick();
+        if (s_held != FREE) {
+            int x0, y0, x, y;
+            const bool on = touch_swipe::finger(x0, y0, x, y) && !g_asleep;
+            if (on) {
+                g_lastHandMs = millis();
+                display::noteActivity();
+                if (s_held == ON_RING) preisview::touchAt(x, y);
+                else if (s_held == ON_PANEL) quick_menu::move(x, y);
+            } else {
+                if (s_held == ON_PANEL) quick_menu::up();
+                s_held = FREE;
+            }
+            t = touch_swipe::NONE;
+        } else if (t == touch_swipe::TOUCH && quick_menu::showing() && !g_asleep) {
+            int x0, y0, x, y;
+            touch_swipe::finger(x0, y0, x, y);
+            quick_menu::down(x, y);
+            s_held = ON_PANEL;
+        }
         if (t != touch_swipe::NONE && !g_asleep) {
             g_lastHandMs = millis();
             display::noteActivity();                   // like the knob: touch keeps it awake
             if (g_idle) { g_idle = false; applyBrightness(); }
-            if (t == touch_swipe::TOUCH) {             // page_slide has the finger until it lifts
+            if (t == touch_swipe::TOUCH && s_held == FREE) {   // page_slide has the finger until it lifts
                 t = page_slide::stroke();
+                if (t == touch_swipe::RING) s_held = ON_RING;
+                else if (t == touch_swipe::HOLD) { s_held = SPENT; input_router::hold(); }
                 g_lastHandMs = millis();
                 display::noteActivity();
             }

@@ -24,5 +24,9 @@ namespace clockview {
     // see orb_time.h), and where the second hand is placed for a given wall-clock second,
     // which is that second itself unless THIS design asked for the railway stop.
     bool      faceHasTime();
+    // What a finger touches on the dial (3.4.0): the day ring's sun (its two times or the marker),
+    // or the alarm bell while it is there.
+    enum Spot { NOTHING, SUN, BELL };
+    Spot      spotAt(int x, int y);
     float     handSeconds(float wallSeconds);
 }

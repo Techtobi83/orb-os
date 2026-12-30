@@ -28,6 +28,9 @@ THEMES. The page's second card installs designs over the same cable (tools/pages
 themes/ holds every public theme as an .orb with a preview and themes.json, made by
 tools/make-orb-bundles.py from what git tracks in themes/, the same files the release carries.
 
+ROADS. roads/ holds the world's main roads (tools/gen_world_roads.py). Every Orb fetches the packets
+around its location from there (src/road_maps.cpp), so v1/ has to stay as long as such firmware runs.
+
 Every piece is listed in firmware.json with its size and MD5. The page checks both after
 downloading and esptool-js checks the MD5 the chip computes after writing.
 
@@ -77,6 +80,7 @@ def main(version, rel_dir, wt=None):
     bundles = importlib.util.module_from_spec(spec); spec.loader.exec_module(bundles)
     bundles.main(os.path.join(wt, 'themes'))
     shutil.copytree(os.path.join(HERE, 'pages', 'vendor'), os.path.join(wt, 'vendor'))
+    shutil.copytree(os.path.join(HERE, 'pages', 'roads'), os.path.join(wt, 'roads'))     # the world's roads: the Orbs fetch these
     open(os.path.join(wt, '.nojekyll'), 'w').close()
     if '--no-push' in sys.argv:
         print('built', version, 'in', wt, '(not committed)'); return

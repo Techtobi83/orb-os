@@ -589,6 +589,24 @@ void onTurn(int delta) {
     s_dirty = true;
 }
 
+bool onRing(int x, int y) {
+    const float dx = x - CX, dy = y - CY;
+    return S && s_active && s_fig.curve && dx * dx + dy * dy >= 168.0f * 168.0f;   // the longest bar's inner end, and out
+}
+
+void touchAt(int x, int y) {
+    if (!S || !s_active || !s_fig.curve) return;
+    const float dx = x - CX, dy = y - CY;
+    if (dx * dx + dy * dy < 60.0f * 60.0f) return;      // across the middle an angle means nothing
+    const float a = atan2f(dx, -dy) / RAD;              // clockwise from the top, as h2a() counts
+    const int h = ((int)floorf((a - 180.0f) / 15.0f) % 24 + 24) % 24;
+    s_selAt = millis();
+    if (h == s_selH) return;
+    s_selH = h;
+    set_texts();
+    s_dirty = true;
+}
+
 void setShown(bool shown) { s_shown = shown; }
 
 bool fetchWanted() {

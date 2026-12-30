@@ -71,6 +71,7 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 ## Contents
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the IronOrb, for whoever gets one
+- [New in 3.4](#-new-in-34-more-for-your-finger-and-roads-for-everyone): touch gestures, 160 km of rain, and roads worldwide
 - [New in 3.3](#-new-in-33-the-land-under-the-rain): contour lines on the weather radar
 - [New in 3.2](#%EF%B8%8F-new-in-32-your-3d-printer): your 3D printer, and the name IronOrb
 - [New in 3.1](#-new-in-31-stocks-and-fast-swiping): Stocks and fast swiping
@@ -84,6 +85,18 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 - [Settings on the IronOrb](#-settings-on-the-ironorb) and [getting around](#getting-around)
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
+
+## 👆 New in 3.4: more for your finger, and roads for everyone
+
+<p align="center"><img src="docs/img/touch-3.4.jpg" width="900" alt="Three pictures taken from the IronOrb, in German: the weather radar at 160 km with rain over a net of main roads around Balve; the quick menu with sliders for brightness and volume and three buttons for night mode; and the Strompreis page with its ring of hours"></p>
+
+- **The road map loads by itself**, anywhere in the world: the main roads around your home, on the Weather radar, the Flight
+  Tracker and MeshCore. It needs an SD card.
+- **Rest a finger on the glass** for a quick menu: brightness, volume and night mode.
+- **Tap the [Weather radar](#-weather-radar)** to change between 40 and 160 km around your home.
+- **Run a finger along the ring of [Strompreis](#-stromnetz-and--strompreis)** to read the price of any hour.
+- **Tap the clock:** the sun times lead to the Forecast, the bell to the alarm.
+- **Fixed: rain was drawn too close.** It appeared at about three quarters of its true distance.
 
 ## ⛰ New in 3.3: the land under the rain
 
@@ -200,12 +213,17 @@ new aircraft or proximity raise an alert.
 ### 🌧 Weather radar
 
 Rain around your home on the full round display from [RainViewer](https://www.rainviewer.com):
-rain only (no weak echoes), 40 km, a new frame every five minutes, with the town's name.
+rain only (no weak echoes), a new frame every five minutes, with the town's name. **A tap changes between
+40 and 160 km** (3.4); the first time, the wide map takes a few seconds to draw.
 
 Behind the rain lies the land: contour lines, with a stronger one now and then, and the main roads. The lines
 light up as the beam passes. The IronOrb fetches the heights once per location, which takes about half a
 minute, and keeps them on the SD card. The step between two lines follows the country: 50 m in the
 hills of the Sauerland, for example.
+
+The roads come by themselves too (3.4): motorways and trunk roads worldwide, and primary roads where there are few of those.
+The IronOrb fetches the pieces around its location once, some 50 KB each, from this project's page and keeps them on the
+SD card; the Flight Tracker and MeshCore draw the same roads. Tiles you made yourself with `tools/gen_road_tiles.py` stay.
 
 <p align="center"><img src="docs/img/weather-relief.png" width="330" alt="The weather radar on the IronOrb: blue rain over most of the dial, fine contour lines and the main roads showing through it, the beam with a bronze glow behind it, and the town Balve at the centre"></p>
 
@@ -289,7 +307,7 @@ The place and the price now sit above the day's curve with its minimum, average 
 the edge the day is a 24-hour dial (midnight at the bottom, noon at the top), one bar per hour, longer
 and redder the dearer, the hours gone dimmed, the sun on the time now and a green arc over the cheapest
 three hours still to come. **Each detent of the knob moves one hour** through the day and shows that
-hour's price; left alone for five seconds it returns to now. The postcode is never typed and never
+hour's price, and so does **a finger on the ring** (3.4); left alone for five seconds it returns to now. The postcode is never typed and never
 shown: the IronOrb looks it up once from its location (rounded to about 100 m) at OpenStreetMap's
 Nominatim and asks again only when the location moves. Germany only.
 
@@ -589,7 +607,9 @@ default. Also at `http://theorb.local/night`.
 - **Swipe sideways** on the glass to change app: the page follows your finger, and let go early it springs back (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
 - **Info** in the app menu shows the firmware version, the IronOrb's IP address, its WiFi with signal
   strength and the theme it is wearing (2.46).
-- **Tap** an aircraft for its card, the podcast notice or the alarm to answer it.
+- **Tap** an aircraft for its card, the podcast notice or the alarm to answer it, the Weather radar for 40 or 160 km, and on
+  the clock the sun times for the Forecast or the bell for the alarm.
+- **Rest a finger on the glass** for the quick menu: brightness, volume, night mode. A tap beside it closes it (3.4).
 - **Auto page** moves to the next app after a chosen quiet time.
 - Place names read as the town only; the start screen holds for 5 s.
 
@@ -764,6 +784,6 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation
 and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down, share prices from **Yahoo Finance** (unofficial),
-Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, credited on the IronOrb's
+Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, the road map by way of **Protomaps**, credited on the IronOrb's
 Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.

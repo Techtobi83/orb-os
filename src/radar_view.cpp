@@ -263,6 +263,7 @@ static void radar_exit_select();             // -> default view (deselect + rele
 // the idle countdown, because the thing worth reading only just appeared: without this the
 // route could land with a second left on the clock and vanish as you registered it.
 void noteSelectionDetailArrived();
+static bool s_roadsNew = false;
 static float       s_lastRangeKm = 0.0f;     // current scope range, for the range banner (radar_range_fmt)
 static lv_obj_t   *s_feedWarn   = nullptr;   // "the feed is down, not your Orb" banner
 static lv_obj_t   *s_loadTicker = nullptr;   // live elapsed-seconds line under the loading message
@@ -2710,6 +2711,7 @@ void update(const std::vector<Aircraft> &aircraft, const RadarSettings &s) {
     // Reproject the coastline only when the scope geometry actually changes (home
     // moved or range zoomed) — never per frame. Then repaint the static chrome layer.
     static double s_coLat = 1e9, s_coLon = 1e9; static float s_coRange = -1.0f;
+    if (s_roadsNew) { s_roadsNew = false; s_coLat = 1e9; }
     if (s.homeLat != s_coLat || s.homeLon != s_coLon || s.rangeKm != s_coRange) {
         const bool firstFix = (s_coRange < 0.0f);
         s_coLat = s.homeLat; s_coLon = s.homeLon; s_coRange = s.rangeKm;
@@ -3666,6 +3668,8 @@ void setFeedStatus(bool wifiUp, uint32_t staleSec, bool locationKnown) {
     show(s_feedWarn, true);
     lv_obj_move_foreground(s_feedWarn);
 }
+
+void roadsChanged() { s_roadsNew = true; }
 
 void setSweepFrameMs(uint32_t ms) {
     const uint32_t use = ms ? ms : (uint32_t)SWEEP_FRAME_MS;

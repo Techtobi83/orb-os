@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.3.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.4.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -153,6 +153,9 @@
 #define SPECIAL_BG_POLL_MS  60000UL  // off the Flight Tracker, the special alert's background feed ask
 #define TOUCH_TAP_MAX_PX    24     // a tap moves less than this either way...
 #define TOUCH_TAP_MAX_MS    500    // ...and lifts within this
+#define TOUCH_HOLD_MS       600    // a finger resting this long opens the quick menu (quick_menu.cpp)
+#define TOUCH_HOLD_PX       14     // and it may not have moved further than this
+#define QUICK_MENU_MS       6000UL // the quick menu closes by itself after this long without a hand on it
 
 // ---------- Livestream (network camera app) ----------
 // Shows one camera's MJPEG stream (or snapshot URL) full screen. The URL is set on the
@@ -292,12 +295,13 @@ static const float RANGE_STEPS_KM[] = {10.0f, 20.0f, 30.0f, 50.0f, 100.0f};
 // The weather map's radius, edge of the dial from the centre, and the RainViewer zoom that
 // covers it. One definition read by both the fetch/crop (wx_radar_client.cpp) and the range
 // shown on screen (ui.cpp), which used to be two tables that had to be kept equal by hand.
-// 40 km at zoom 7 since 2026-09-30 (was 80.47 km, 50 mi, at zoom 6): the owner's town in
-// detail, and half the road map to project. Zoom 7 is assumed to cover ~75 km (see WX_ZOOM
-// in wx_radar_client.cpp); the radius must stay below that or the crop runs off the tile.
+// 40 km since 2026-09-30 (was 80.47 km, 50 mi): the owner's town in detail, and half the road
+// map to project. A tap on the map changes to the wide view and back (3.4.0). RainViewer's
+// closest zoom is 7; how far a tile reaches is worked out, not assumed (wx_radar_client.cpp).
 #define WX_RADAR_RANGE_KM     40.0
-#define WX_RADAR_FETCH_ZOOM   7
-#define WX_RADAR_FETCH_KM     75.0
+#define WX_RADAR_WIDE_KM      160.0
+#define WX_RADAR_MAX_ZOOM     7
+#define WX_WIDE_ROADS_FILE    "/roads2.map"   // the wide view's roads, finished (wx_radar_client.cpp)
 // The land's contour lines under that map (wx_relief.cpp): their strongest grey at rest and
 // just behind the beam, of 255.
 #define WX_RELIEF_REST        88
@@ -309,7 +313,6 @@ static const float RANGE_STEPS_KM[] = {10.0f, 20.0f, 30.0f, 50.0f, 100.0f};
 // line and a road are under it.
 #define WX_RAIN_OVER_LINE     70
 #define WX_RAIN_OVER_ROAD     130
-static_assert(WX_RADAR_RANGE_KM <= WX_RADAR_FETCH_KM, "the weather map would crop past the tile it fetched");
 #define CLOUD_IMAGE_REFRESH_MS 600000UL    // EUMETSAT MTG cloud imagery; cache for 10 minutes
 
 // ---------- Screen (CO5300 AMOLED) ----------

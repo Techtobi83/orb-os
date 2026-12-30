@@ -56,6 +56,7 @@ void *psram_alloc(size_t n) {
 // the current scope. Sized generously so a dense metro at a wide range doesn't
 // truncate; beyond the cap, projection just stops (roads thin out, no crash).
 constexpr size_t MAX_PTS   = 32000;   // output points  (~128KB)
+constexpr size_t FLUSH_POLYS = 2048, FLUSH_PTS = 4096;   // room one more road may need when buffers are emptied as they fill
 constexpr size_t MAX_POLYS = 15000;   // output polylines (~30KB)
 // Per-tile scratch, reused for every tile (never the whole tile at once):
 constexpr size_t MAX_TILE_POLYS = 16000;  // a tile's polyLen[] table (~32KB)
@@ -71,6 +72,11 @@ struct Sink {
     size_t      maxPolys;
     size_t      numPts   = 0;
     size_t      numPolys = 0;
+    // Somewhere to empty the buffers into when they fill up, instead of stopping there: the wide
+    // weather map needs far more roads than anybody should hold at once.
+    roads_sd::flush_t flush = nullptr;
+    void       *ctx = nullptr;
+    int         tiles = 0;
 };
 
 // Both callers -- the scope, and the weather map -- run on the UI thread, and they must
@@ -184,6 +190,7 @@ static void stream_tile(const char *path, double homeLat, double homeLon,
                         double rangeKm, float cx, float cy, float rOuterPx, Sink &out) {
     TileFile h;
     if (!th_open(path, h)) return;
+    ++out.tiles;
 
     uint8_t hdr[6];
     if (!read_exact(h, hdr, 6)) { th_close(h); return; }
@@ -195,6 +202,10 @@ static void stream_tile(const char *path, double homeLat, double homeLon,
     if (!read_exact(h, (uint8_t *)s_tPolyLen, (size_t)numPolys * 2)) { th_close(h); return; }
 
     for (uint16_t i = 0; i < numPolys; ++i) {
+        if (out.flush && (out.numPolys + FLUSH_POLYS > out.maxPolys || out.numPts + FLUSH_PTS > out.maxPts)) {
+            out.flush(out.ctx, out.pts, out.polyLen, out.numPolys);
+            out.numPts = out.numPolys = 0;
+        }
         if (out.numPolys >= out.maxPolys || out.numPts >= out.maxPts) break;   // output full
         uint16_t n = s_tPolyLen[i];
         if (n == 0) continue;
@@ -230,8 +241,15 @@ static void walk_tiles(double homeLat, double homeLon, double rangeKm,
                        float cx, float cy, float rOuterPx, Sink &out) {
     const long latFloor = tile_floor(homeLat, ROAD_TILE_GRID_DEG);
     const long lonFloor = tile_floor(homeLon, ROAD_TILE_GRID_DEG);
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
+    // One tile each way, or as many as the range reaches when there is somewhere to put them all.
+    int ny = 1, nx = 1;
+    if (out.flush) {
+        const double c = cos(homeLat * 3.14159265358979 / 180.0), dLat = rangeKm / 111.0, dLon = rangeKm / (111.0 * (c < 0.15 ? 0.15 : c));
+        ny = dLat > 1 ? (int)ceil(dLat) : 1;
+        nx = dLon > 1 ? (int)ceil(dLon) : 1;
+    }
+    for (int dy = -ny; dy <= ny; ++dy) {
+        for (int dx = -nx; dx <= nx; ++dx) {
             if (out.numPts >= out.maxPts || out.numPolys >= out.maxPolys) return;  // full
             char path[48];
             snprintf(path, sizeof(path), "/roads/r%ld_%ld.bin",
@@ -271,17 +289,19 @@ void project(double homeLat, double homeLon, double rangeKm,
 size_t project_flat(double lat, double lon, double rangeKm,
                     float cx, float cy, float rOuterPx,
                     lv_point_t *outPts, size_t maxPts,
-                    uint16_t *outPolyLen, size_t maxPolys, bool &ok) {
+                    uint16_t *outPolyLen, size_t maxPolys, bool &ok, flush_t flush, void *ctx) {
     ok = false;
     if (rangeKm <= 0 || !outPts || !outPolyLen || !maxPts || !maxPolys) return 0;
     if (!ensure_buffers()) return 0;
     if (!lock()) return 0;
     Sink out { outPts, outPolyLen, maxPts, maxPolys };
+    out.flush = flush; out.ctx = ctx;
     g_ioMs = g_projMs = 0;
     walk_tiles(lat, lon, rangeKm, cx, cy, rOuterPx, out);
     unlock();
+    if (flush) flush(ctx, out.pts, out.polyLen, out.numPolys);
 #ifdef ARDUINO
-    Serial.printf("[roads_sd] card %lums, projection %lums\n",
+    Serial.printf("[roads_sd] %d tiles, card %lums, projection %lums\n", out.tiles,
                   (unsigned long)g_ioMs, (unsigned long)g_projMs);
 #endif
     ok = true;

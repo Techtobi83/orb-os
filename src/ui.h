@@ -34,7 +34,8 @@ void ui_apply_theme(int theme);  // repaint the HUD chrome to match the active r
 // know about it. ui_set_netinfo() moved to settingsview::setNetInfo().
 void ui_set_units(int preset);               // 0 = Aviation (ft,kt,km) · 1 = Metric (m,km/h,km) · 2 = Imperial (ft,mph,mi)
 void ui_set_wx_units(bool imperial);         // Weather app only, independent of the aviation preset above
-void ui_set_wx_zoom(int tier);               // 0 = 50mi · 1 = 100mi — Weather map display range
+void ui_set_wx_zoom(int tier);
+void ui_wx_range(int tier, bool note);   // the page's range, without blanking the map; note = say so until it is there               // 0 = 50mi · 1 = 100mi — Weather map display range
 void ui_set_large_text(bool on);             // accessibility: bigger fonts everywhere. Call BEFORE ui_create()
 void ui_set_weather_forecast(bool forecast); // false = WX radar, true = 3-day forecast
 bool ui_weather_is_forecast(void);           // current weather sub-view, for the knob-push cycle

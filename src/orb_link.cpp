@@ -662,7 +662,7 @@ bool root_ok(const char *slug, bool *isRoads) {
 // Runs on the LVGL thread (poll() is called from loop()), so the screen cannot change under it.
 void cmd_shot(const char *arg) {
     if (!sdcard::mounted()) { reply_error("no SD card"); return; }
-    lv_obj_t *scr = lv_scr_act();
+    lv_obj_t *scr = arg && !strcmp(arg, "top") ? lv_layer_top() : lv_scr_act();   // "top": the panel over the page
     const uint32_t need = lv_snapshot_buf_size_needed(scr, LV_IMG_CF_TRUE_COLOR);
     void *buf = heap_caps_malloc(need, MALLOC_CAP_SPIRAM);
     if (!buf) { reply_error("no PSRAM"); return; }
@@ -921,6 +921,7 @@ void cmd_put_begin(char *args) {
     char path[96];
     if (isRoads) snprintf(path, sizeof(path), "%s/%s", s_rootDir, file);
     else         snprintf(path, sizeof(path), "/themes/%s/%s", slug, file);
+    if (!strncmp(path, "/roads/", 7)) SD.remove(WX_WIDE_ROADS_FILE);   // made from the old tiles
     // Create every missing level (same reasoning as the WiFi path: SD.mkdir does not
     // create intermediates, so a virgin card fails at /themes otherwise).
     for (int i = 1; path[i]; ++i) {

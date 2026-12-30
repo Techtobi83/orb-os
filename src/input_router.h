@@ -23,6 +23,8 @@ namespace input_router {
     // A tap on the glass at screen (x, y). The Flight Tracker selects the aircraft under it;
     // elsewhere it only counts as activity.
     void tap(int x, int y);
+    bool ringAt(int x, int y);    // the page on the glass has a ring there that a finger can follow
+    void hold();                  // a finger resting on the glass: the quick menu
     // The Auto page interval ran out: step to the next browsable app, unless something on
     // screen is mid-use. Returns whether it moved.
     bool autoAdvance();

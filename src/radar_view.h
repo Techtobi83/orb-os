@@ -122,6 +122,7 @@ void noteSelectionDetailArrived();
 // changed materially once internal memory stopped being exhausted. Being able to sweep
 // through candidate values without a reflash each time turns a 6-minute experiment into a
 // 90-second one. 0 restores the compiled default.
+void roadsChanged();      // the roads on the card are new: project them again with the next update
 void setSweepFrameMs(uint32_t ms);
 // Live override for the aircraft glide cadence, in ms; 0 restores the compiled default.
 // For measuring what a faster glide costs without a flash per trial. Never persisted.

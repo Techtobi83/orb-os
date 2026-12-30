@@ -1864,6 +1864,28 @@ static void ring_refresh() {
     s_ringAt = lv_tick_get();
 }
 
+// The bell's centre as draw_alarm_bell() places it; false = this dial has none now.
+static bool bell_at(int &x, int &y) {
+    const theme_style::Clock &cs = theme_style::clock();
+    if (!host_alarm_on()) return false;
+    if (cs.alarmIcon.set) { x = cs.alarmIcon.x; y = cs.alarmIcon.y; return cs.alarmIcon.show; }
+    x = cs.dateDe.x; y = cs.dateDe.y + 48;
+    return cs.dateDe.show;
+}
+
+clockview::Spot clockview::spotAt(int x, int y) {
+    int bx, by;
+    if (bell_at(bx, by) && (x - bx) * (x - bx) + (y - by) * (y - by) <= 34 * 34) return BELL;
+    if (!s_ringOn) return NOTHING;
+    for (lv_obj_t *o : { s_ring.rise, s_ring.set, s_ring.mark }) {
+        if (!o || lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+        lv_area_t a;
+        lv_obj_get_coords(o, &a);
+        if (x >= a.x1 - 18 && x <= a.x2 + 18 && y >= a.y1 - 18 && y <= a.y2 + 18) return SUN;
+    }
+    return NOTHING;
+}
+
 static lv_timer_t *s_wheel = nullptr;
 static bool        s_sweepLive = false;      // the last tick drew the sweep, so its cache is good
 static constexpr uint32_t WHEEL_MS = 20;

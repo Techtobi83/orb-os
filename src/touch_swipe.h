@@ -14,6 +14,8 @@ namespace touch_swipe {
         PREV,        // finger moved left to right: the previous app
         MENU,        // finger pulled down from the upper half: the app menu, as the rock opens it
         TAP,         // a short touch that barely moved: where, from lastTap()
+        HOLD,        // a finger resting where it landed, still down (page_slide says so, not poll)
+        RING,        // a finger following the page's own ring, still down (likewise)
     };
     void   begin();                 // after imu_begin(), which brings the I2C bus up
     Result poll(uint32_t nowMs);    // every loop pass; reads the chip every TOUCH_POLL_MS

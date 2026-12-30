@@ -2,7 +2,7 @@
 // The land under the weather map, as contour lines (3.3.0).
 //
 // Heights come once per location from the open Terrain Tiles on AWS (Mapzen/Tilezen,
-// "terrarium" PNGs), are turned into lines on the Orb and kept on the card as /relief.map,
+// "terrarium" PNGs), are turned into lines on the Orb and kept on the card as /relief.map (the wide view: /relief2.map),
 // so every later opening reads one 108 KB file and asks nobody. Four bits a pixel: how much
 // of a line lies there. At rest the lines are a faint grey under the roads (blend); the beam
 // lights them up as it passes (radar_fx reads levels()).

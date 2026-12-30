@@ -695,16 +695,31 @@ touch_swipe::Result oneStroke() {
     // until the page really moves: both draw the same edge, and a tap on an aircraft stopped the
     // beam for as long as the finger was down, plus a whole new picture after it.
     const bool beam = radar_fx::active();
+    // A page with a ring to touch (Strompreis) gets the finger that lands on it and follows it, or
+    // rests on it. One that leaves it towards the middle is an ordinary swipe.
+    bool ring = s_at < 0 && input_router::ringAt(x0, y0);
+    const bool dark = beam || ring;                      // no light under this finger
+    int moved = 0;
     // 1. The finger rests or has not decided: the rim wakes up under it.
     for (;;) {
         feedLoopWDT();
         r = poll(millis());
         if (!finger(x0, y0, x, y)) break;
         const int dx = x - x0, dy = y - y0;
-        if (abs(dx) >= 14 && abs(dx) * 10 >= abs(dy) * 14) { drag = true; break; }
         const uint32_t now = millis();
+        moved = max(moved, max(abs(dx), abs(dy)));
+        if (ring && (moved >= 12 || now - t0 > 250)) {
+            const int rx = x0 - W / 2, ry = y0 - H / 2;
+            if (moved < 12 || abs(dx * ry - dy * rx) >= abs(dx * rx + dy * ry)) return RING;
+            ring = false;
+        }
+        if (abs(dx) >= 14 && abs(dx) * 10 >= abs(dy) * 14) { drag = true; break; }
+        if (!ring && s_at < 0 && moved <= TOUCH_HOLD_PX && now - t0 >= TOUCH_HOLD_MS) {
+            if (!dark) letGo(l);
+            return HOLD;
+        }
         if (now - t0 > 900) break;                       // resting, or the Orb is being carried
-        if (beam) { l.focus = angleOf(x, y); radar_fx::keepUp(); delay(1); continue; }
+        if (dark) { l.focus = angleOf(x, y); radar_fx::keepUp(); delay(1); continue; }
         const float dt = (now - last) / 1000.0f; last = now;
         l.amp += (0.75f - l.amp) * min(1.0f, dt * 9);
         l.base += (0.25f - l.base) * min(1.0f, dt * 6);
@@ -713,7 +728,7 @@ touch_swipe::Result oneStroke() {
     }
     if (!drag) {
         if (r == NEXT || r == PREV) { if (oneStep(r == NEXT ? 1 : -1)) return NONE; }   // quicker than the first look
-        if (!beam) letGo(l);
+        if (!dark) letGo(l);
         return r == TAP || r == MENU ? r : NONE;
     }
 

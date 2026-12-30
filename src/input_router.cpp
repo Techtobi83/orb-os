@@ -10,6 +10,12 @@
 #include "display.h"   // markInput — input-to-glass timing
 #endif
 #include "app_shell.h"
+#if defined(ESP_PLATFORM)
+#include "clock_view.h"
+#include "preis_view.h"
+#include "quick_menu.h"
+void host_wx_tap();    // main.cpp: the weather map's other range
+#endif
 #include "knob.h"
 
 // What the knob does, in one place, shared by the device (main.cpp) and the simulator
@@ -142,6 +148,15 @@ void input_router::dispatch(int delta, bool pressed) {
         delta = 0;
         rock = false;
     }
+#if defined(ESP_PLATFORM)
+    // The quick menu has the knob while it is up: a turn moves its slider, a press closes it, and
+    // the rock means what it means everywhere.
+    if (quick_menu::showing()) {
+        if (rock || pressed) { quick_menu::close(); if (rock) open_from_rock(); return; }
+        quick_menu::turn(delta);
+        return;
+    }
+#endif
 
     if (wind_notice::showing()) {
         if (rock) { open_from_rock(); return; }
@@ -205,7 +220,25 @@ void input_router::dispatch(int delta, bool pressed) {
 // The rules of swipe() below, asked without answering any notice.
 bool input_router::swipeFree() {
     return app_shell::count() > 0 && !alarm_clock::showing() && !update_ui::awaitingAck() && !knob_help::showing() &&
-           !podcast::showing() && !wind_notice::showing() && !app_shell::browsing() && !app_shell::onSettings();
+           !podcast::showing() && !wind_notice::showing() && !app_shell::browsing() && !app_shell::onSettings()
+#if defined(ESP_PLATFORM)
+           && !quick_menu::showing()
+#endif
+           ;
+}
+
+bool input_router::ringAt(int x, int y) {
+#if defined(ESP_PLATFORM)
+    return swipeFree() && app_shell::index() == app_shell::APP_PREIS && preisview::onRing(x, y);
+#else
+    return false;
+#endif
+}
+
+void input_router::hold() {
+#if defined(ESP_PLATFORM)
+    if (swipeFree()) quick_menu::show();
+#endif
 }
 
 void input_router::swipe(int dir) {
@@ -215,6 +248,7 @@ void input_router::swipe(int dir) {
     if (knob_help::showing())     { knob_help::dismiss(); return; }
     if (podcast::showing())       { podcast::dismiss(); return; }
 #if defined(ESP_PLATFORM)
+    if (quick_menu::showing())    { quick_menu::close(); return; }
     display::markInput(lv_tick_get());
 #endif
     // Winding is five turns of the knob, and that price is the point of the screen; a swipe
@@ -239,6 +273,7 @@ void input_router::swipeMenu() {
     if (knob_help::showing())     { knob_help::dismiss(); return; }
     if (podcast::showing())       { podcast::dismiss(); return; }
 #if defined(ESP_PLATFORM)
+    quick_menu::close();
     display::markInput(lv_tick_get());
 #endif
     if (app_shell::browsing()) return;
@@ -259,6 +294,22 @@ void input_router::tap(int x, int y) {
 #endif
     if (wind_notice::showing() || app_shell::browsing()) return;
     if (app_shell::index() == app_shell::APP_FLIGHT) radar::tapAt(x, y);
+#if defined(ESP_PLATFORM)
+    if (quick_menu::showing()) return;                 // it is handed its finger directly
+    // The clock's own marks are shortcuts: the sun times to the forecast, the bell to the alarm.
+    if (app_shell::index() == app_shell::APP_CLOCK) {
+        const clockview::Spot s = clockview::spotAt(x, y);
+#if FORECAST_ENABLED
+        const int f = app_shell::APP_FORECAST;
+        if (s == clockview::SUN && !app_shell::hiddenAt(f) && !app_shell::offAt(f)) { app_shell::selectApp(f); return; }
+#endif
+        if (s == clockview::BELL) { app_shell::selectApp(app_shell::APP_ALARM); return; }
+    }
+    if (app_shell::index() == app_shell::APP_PREIS && preisview::onRing(x, y)) preisview::touchAt(x, y);
+#if WEATHER_ENABLED
+    if (app_shell::index() == app_shell::APP_WEATHER) host_wx_tap();
+#endif
+#endif
     // The Radio's round Play/Stop button looks like something to touch, so touching it works:
     // the same as pushing the knob there (radio_view.cpp draws it 112 px wide at the centre,
     // 14 px down; the target is a little larger than the drawing, as a finger is).
@@ -274,6 +325,9 @@ void input_router::tap(int x, int y) {
 // selected). It steps with stepBrowsable(), so it never lands on Settings either.
 bool input_router::autoAdvance() {
     if (app_shell::count() == 0) return false;
+#if defined(ESP_PLATFORM)
+    if (quick_menu::showing()) return false;
+#endif
     if (alarm_clock::showing() || update_ui::awaitingAck() || knob_help::showing() || wind_notice::showing() || podcast::showing()) return false;
     if (app_shell::browsing() || app_shell::captured() || app_shell::onSettings()) return false;
     const int before = app_shell::index();

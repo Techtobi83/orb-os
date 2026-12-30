@@ -47,6 +47,8 @@ void wx_radar_release(void);
 // be called from two tasks at once. Cheap to call repeatedly — it returns immediately unless
 // the centre or zoom actually moved.
 void wx_map_prepare(double lat, double lon, int tier);
+void wx_map_forget();                // UI thread: the roads on the card have changed, project them anew next time
+void wx_radar_want_tier(int tier);   // which range the page shows now: a frame still being built for the other is dropped
 
 // The theme's background picture, cropped to the radar circle, for the frame builder to lay
 // down under the map and the precipitation.

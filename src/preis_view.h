@@ -16,6 +16,9 @@ void onEnter();
 void onExit();
 // The knob: one detent, one hour, through today; left alone for PREIS_SCRUB_MS it returns to now.
 void onTurn(int delta);
+// The finger: the ring is a 24-hour dial, so where it is touched is the hour. Same way back to now.
+bool onRing(int x, int y);
+void touchAt(int x, int y);
 void setShown(bool shown);
 bool fetchWanted();
 // The network task's half. lat/lon/located: the Orb's location as Settings holds it.

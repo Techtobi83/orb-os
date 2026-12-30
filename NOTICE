@@ -85,3 +85,11 @@ The contour lines are computed on the device from Mapzen's Terrain Tiles, hosted
   2015. All rights reserved;
 * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
   courtesy of the U.S. Geological Survey.
+
+The world's main roads
+----------------------
+
+tools/pages/roads/ and the road tiles an Orb downloads are a database derived from
+OpenStreetMap, (c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright),
+taken from Protomaps' basemap build (https://protomaps.com). They are available under the
+Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).

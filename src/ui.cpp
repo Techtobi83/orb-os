@@ -209,7 +209,7 @@ static const char *wx_dist_unit(void) { return s_wxImperial ? "MI" : "KM"; }
 // the on-screen range label — keep the two in sync if the tiers ever change.
 // ui_set_wx_zoom() itself is defined below, after build_weather().
 static int s_wxZoom = 0;
-static const float WX_ZOOM_KM[2] = { (float)WX_RADAR_RANGE_KM, 160.9344f };   // tier 0 is config.h's
+static const float WX_ZOOM_KM[2] = { (float)WX_RADAR_RANGE_KM, (float)WX_RADAR_WIDE_KM };
 static const char *cardinal(float deg) {
     static const char *p[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     int i = ((int)(deg + 22.5f) / 45) & 7;
@@ -964,6 +964,53 @@ void ui_set_wx_zoom(int tier) {
     s_wxZoom = (tier < 0 || tier > 1) ? 0 : tier;
     s_wxUpdating = true;   // covers the canvas with "UPDATING..." until the new frame lands
     build_weather();       // range label + rings update now; the map image catches up later
+}
+
+// The range just asked for, on a small plate near the top (3.4.0): the old picture stays up until
+// the new one is there, so the glass has to say which of the two it is. Gone a moment later.
+static lv_obj_t   *s_wxNote = nullptr;
+static lv_timer_t *s_wxNoteTimer = nullptr;
+static uint32_t    s_wxNoteFrom = 0, s_wxNoteOff = 0;
+static void wx_note_text(bool loading) {
+    char t[64];
+    snprintf(t, sizeof(t), "%.0f %s%s", (double)wx_dist_val(WX_ZOOM_KM[s_wxZoom]), s_wxImperial ? "mi" : "km",
+             loading ? tr("  loading", "  l\xC3\xA4" "dt") : "");
+    lv_label_set_text(s_wxNote, t);
+    lv_obj_align(s_wxNote, LV_ALIGN_TOP_MID, 0, 62);
+}
+static void wx_note_end(void) {
+    if (s_wxNoteTimer) { lv_timer_del(s_wxNoteTimer); s_wxNoteTimer = nullptr; }
+    if (s_wxNote) { lv_obj_del(s_wxNote); s_wxNote = nullptr; }
+}
+static void wx_note_cb(lv_timer_t *) {
+    if (!s_wxNote) return;
+    if (!s_wxNoteOff) {
+        int d, n;
+        const WxPhase ph = wx_phase_get(&d, &n);
+        if (wx_radar_version() != s_wxNoteFrom) { wx_note_text(false); s_wxNoteOff = lv_tick_get() + 2500; }
+        else if (ph == WX_PHASE_FAILED || ph == WX_PHASE_NO_WIFI || ph == WX_PHASE_MEMORY) {
+            lv_label_set_text(s_wxNote, wx_phase_text());
+            lv_obj_align(s_wxNote, LV_ALIGN_TOP_MID, 0, 62);
+        }
+    } else if ((int32_t)(lv_tick_get() - s_wxNoteOff) >= 0) wx_note_end();
+}
+void ui_wx_range(int tier, bool note) {
+    s_wxZoom = (tier < 0 || tier > 1) ? 0 : tier;
+    if (!note) { wx_note_end(); return; }
+    if (!s_wxNote) {
+        s_wxNote = lv_label_create(s_tileWeather);
+        lv_obj_set_style_text_font(s_wxNote, &font_de_20, 0);
+        lv_obj_set_style_text_color(s_wxNote, lv_color_white(), 0);
+        lv_obj_set_style_bg_color(s_wxNote, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_wxNote, 190, 0);
+        lv_obj_set_style_radius(s_wxNote, 18, 0);
+        lv_obj_set_style_pad_hor(s_wxNote, 16, 0);
+        lv_obj_set_style_pad_ver(s_wxNote, 7, 0);
+        s_wxNoteTimer = lv_timer_create(wx_note_cb, 100, nullptr);
+    }
+    s_wxNoteFrom = wx_radar_version();
+    s_wxNoteOff = 0;
+    wx_note_text(true);
 }
 
 // Rebuild the weather tile when it is the one on screen. Only the visible tile pays the

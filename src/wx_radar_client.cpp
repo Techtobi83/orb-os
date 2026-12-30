@@ -12,6 +12,8 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <esp_heap_caps.h>
+#include <SD.h>
+#include "theme_sd.h"
 #else
 // Desktop/native build (no ESP32 core, no PSRAM): shim the Arduino-only calls this
 // file uses outside the actual HTTP fetch (which goes through native_http.h/curl
@@ -45,35 +47,36 @@ static uint32_t s_sourcePixels = 0;
 static int s_minX = WX_RADAR_SOURCE_SIZE, s_minY = WX_RADAR_SOURCE_SIZE;
 static int s_maxX = -1, s_maxY = -1;
 
-// Two display-range tiers (50mi / 100mi, cycled by pushing the knob while on the Weather
-// app; a 10mi tier used to lead but was dropped as not useful). fetchZoomLevel/fetchRangeKm
-// describe what RainViewer's tile endpoint is assumed to return at that zoom — unverifiable
-// from their docs (this lat/lon-centered endpoint isn't the documented {z}/{x}/{y} form):
-// 75km at zoom 7 is the original tuned value (the old "75 KM" UI label); each zoom step is
-// assumed to double/halve the ground distance per pixel, standard web-mercator style, so
-// zoom 6 (one step out) ~= 2x the coverage and zoom 5 (two steps out) ~= 4x. displayRangeKm
-// is always <= fetchRangeKm, so every tier is a crop-and-upscale of whatever comes back
-// (see rain_line()) rather than needing the fetch itself to exactly match — if the
-// real numbers are off, the picture just crops a bit tighter or looser, it won't break.
-struct WxZoomSpec { double displayKm; int fetchZoomLevel; double fetchRangeKm; };
-static const WxZoomSpec WX_ZOOM[2] = {
-    { WX_RADAR_RANGE_KM, WX_RADAR_FETCH_ZOOM, WX_RADAR_FETCH_KM },   // the map (config.h)
-    { 160.9344, 5, 300.0 },   // 100mi
-};
+// Two ranges, changed by a tap on the map: the town's surroundings and the wide view. Each is a
+// crop of the closest tile that covers it (see rain_line()).
+static const double WX_RANGE[2] = { WX_RADAR_RANGE_KM, WX_RADAR_WIDE_KM };
+// Measured on 2026-12-30 against the ordinary {z}/{x}/{y} tiles: the picture centred on a place is
+// exactly one tile of that zoom wide, so from its middle to its edge it reaches half the
+// circumference of the parallel over 2^zoom. That is 98 km at zoom 7 in the Sauerland; the 75 km
+// assumed until 3.3.0 drew all rain at three quarters of its true distance.
+static double tile_reach_km(int zoom, double lat) {
+    return 20037.5 * cos(lat * 3.14159265358979 / 180.0) / (1 << zoom);
+}
+static int tile_zoom(double km, double lat) {
+    int z = WX_RADAR_MAX_ZOOM;
+    while (z > 2 && tile_reach_km(z, lat) < km * 1.01) --z;
+    return z;
+}
+static volatile int s_wantTier = 0;       // the range the page shows; a frame for the other one is dropped
+void wx_radar_want_tier(int tier) { s_wantTier = tier; }
 // 0xRRGGBB down to the 565 these buffers hold. The colour was hard-coded at 0x4A49 before
 // the theme was consulted at all, and that is exactly what this returns for the default
 // 0x4A4A4A, so a theme that says nothing about it draws the map it has always drawn.
 static inline uint16_t rgb565(uint32_t c) {
     return (uint16_t)((((c >> 19) & 0x1F) << 11) | (((c >> 10) & 0x3F) << 5) | ((c >> 3) & 0x1F));
 }
-constexpr size_t ROAD_MAX_PTS   = 48000;  // baked datasets: narrow ~43k pts/21.4k polys (motorway+trunk+primary), wide ~8.5k pts/4.2k polys — margin
-constexpr size_t ROAD_MAX_POLYS = 24000;
+constexpr size_t ROAD_MAX_PTS   = 24000;  // the roads are emptied into the mask as they fill these (roads_sd::flush_t);
+constexpr size_t ROAD_MAX_POLYS = 6000;   // only the shoreline has to fit whole
 
 static lv_point_t *s_roadPts      = nullptr;   // PSRAM — projected once, reused until center/tier changes
 static uint16_t   *s_roadPolyLen  = nullptr;
 static size_t       s_roadPolyCount = 0;
-static double        s_roadLat = 1000.0, s_roadLon = 1000.0;   // last-projected center
-static int           s_roadTier = -1;                          // last-projected zoom tier
+static double        s_roadLat[2] = { 1000.0, 1000.0 }, s_roadLon[2] = { 1000.0, 1000.0 };   // each range's last-projected center
 
 // Frame list cached at slot 0 of each refresh, reused for the rest of the loop's slots so
 // the RainViewer index JSON is fetched once per cycle, not once per frame. Holds the last
@@ -100,9 +103,11 @@ static int      s_availFrames = 0;
 // linear scan of that bitmap, mostly zero bytes, which is both far less work and far
 // kinder to the cache than scattered writes along diagonal lines.
 #define ROAD_MASK_BYTES ((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8)
-static uint8_t *s_roadMask  = nullptr;
+static uint8_t *s_roadMask[2]  = { nullptr, nullptr };   // one per range: a tap back is instant, and the network
+                                                       // task never reads the one being built
+static int s_tier = 0;                            // the range of the frame being built
 static uint8_t *s_rainMask = nullptr;             // kept once taken: 27 KB of PSRAM
-static uint8_t *s_coastMask = nullptr;   // the shoreline, its own layer and its own colour
+static uint8_t *s_coastMask[2] = { nullptr, nullptr };   // the shoreline, its own layer and its own colour
 // Bumped whenever the projection is recomputed; the mask is stale until it matches. Two
 // counters rather than re-comparing lat/lon/tier, so a cycle where the mask could not be
 // allocated retries on the next one instead of being remembered as done.
@@ -158,13 +163,14 @@ static void mask_road_line(uint8_t *mask, lv_point_t a, lv_point_t b, int c) {
 // for the life of the process on purpose: they are the one thing both threads see, and not
 // freeing them is what makes "the network task is mid-blit while the app closes" a
 // non-question rather than a window to be narrowed.
-static void mask_polylines(uint8_t *mask, size_t polys, int c) {
-    memset(mask, 0, ROAD_MASK_BYTES);
+static size_t s_maskedPolys = 0;
+static void mask_add(void *mask, const lv_point_t *pts, const uint16_t *len, size_t polys) {
+    s_maskedPolys += polys;
     size_t idx = 0;
     for (size_t poly = 0; poly < polys; ++poly) {
-        const uint16_t n = s_roadPolyLen[poly];
+        const uint16_t n = len[poly];
         for (uint16_t i = 1; i < n; ++i)
-            mask_road_line(mask, s_roadPts[idx + i - 1], s_roadPts[idx + i], c);
+            mask_road_line((uint8_t *)mask, pts[idx + i - 1], pts[idx + i], WX_RADAR_SIZE / 2);
         idx += n;
     }
 }
@@ -371,19 +377,57 @@ void wx_plate_set(const uint16_t *src, int w, int h) {
     Serial.printf("[wxradar] background picture cropped to %dx%d\n", WX_RADAR_SIZE, WX_RADAR_SIZE);
 }
 
+// The wide view's roads are some thirty thousand lines out of two dozen files: worked out once per
+// location and kept on the card as the finished bitmap. orb_link deletes it when road tiles arrive.
+#ifdef ARDUINO
+struct WideHead { char magic[4]; int32_t lat, lon, km, size; };
+static WideHead wide_head(double lat, double lon) {
+    return { { 'R', 'D', 'W', '1' }, (int32_t)lround(lat * 1e4), (int32_t)lround(lon * 1e4), (int32_t)WX_RADAR_WIDE_KM, WX_RADAR_SIZE };
+}
+static bool wide_load(double lat, double lon, uint8_t *mask) {
+    const WideHead want = wide_head(lat, lon);
+    WideHead h;
+    bool ok = false;
+    theme_sd::lock();
+    if (File f = SD.open(WX_WIDE_ROADS_FILE, "r")) {
+        ok = f.read((uint8_t *)&h, sizeof h) == sizeof h && !memcmp(&h, &want, sizeof h) && f.read(mask, ROAD_MASK_BYTES) == ROAD_MASK_BYTES;
+        f.close();
+    }
+    theme_sd::unlock();
+    return ok;
+}
+static void wide_save(double lat, double lon, const uint8_t *mask) {
+    const WideHead h = wide_head(lat, lon), none = {};
+    theme_sd::lock();
+    if (File f = SD.open(WX_WIDE_ROADS_FILE, FILE_WRITE)) {       // the real head last: a cut write is no map
+        const bool ok = f.write((const uint8_t *)&none, sizeof none) == sizeof none && f.write(mask, ROAD_MASK_BYTES) == ROAD_MASK_BYTES
+                        && f.seek(0) && f.write((const uint8_t *)&h, sizeof h) == sizeof h;
+        f.close();
+        Serial.printf("[wxradar] wide roads %s\n", ok ? "kept on the card" : "not kept: the card did not take them");
+    }
+    theme_sd::unlock();
+}
+#else
+static bool wide_load(double, double, uint8_t *) { return false; }
+static void wide_save(double, double, const uint8_t *) {}
+#endif
+
+void wx_map_forget() { s_roadLat[0] = s_roadLat[1] = 1000.0; }
+
 void wx_map_prepare(double lat, double lon, int tier) {
     const theme_style::Weather &wx = theme_style::weather();
     if (!wx.roadsEnabled && !wx.coastEnabled) return;
     if (tier < 0 || tier > 1) return;
-    if (lat == s_roadLat && lon == s_roadLon && tier == s_roadTier) return;   // already built
+    if (lat == s_roadLat[tier] && lon == s_roadLon[tier]) return;   // already built
 
     // Zeroed, not just taken. A projection that does not happen (the SD lock busy, no room
     // for the scratch below) leaves a fresh mask untouched, and draw_map() then drew whatever
     // PSRAM held as roads.
-    if (!s_roadMask  && wx.roadsEnabled) s_roadMask  = (uint8_t *)heap_caps_calloc(1, ROAD_MASK_BYTES, MALLOC_CAP_SPIRAM);
-    if (!s_coastMask && wx.coastEnabled) s_coastMask = (uint8_t *)heap_caps_calloc(1, ROAD_MASK_BYTES, MALLOC_CAP_SPIRAM);
+    uint8_t *&road = s_roadMask[tier], *&coast = s_coastMask[tier];
+    if (!road  && wx.roadsEnabled) road  = (uint8_t *)heap_caps_calloc(1, ROAD_MASK_BYTES, MALLOC_CAP_SPIRAM);
+    if (!coast && wx.coastEnabled) coast = (uint8_t *)heap_caps_calloc(1, ROAD_MASK_BYTES, MALLOC_CAP_SPIRAM);
 
-    // The projection scratch is big (~430 KB) and is wanted only for the few milliseconds
+    // The projection scratch is ~110 KB and is wanted only for the few milliseconds
     // this function runs, so it is taken and given back here rather than held all session.
     s_roadPts     = (lv_point_t *)heap_caps_malloc(ROAD_MAX_PTS * sizeof(lv_point_t), MALLOC_CAP_SPIRAM);
     s_roadPolyLen = (uint16_t *)heap_caps_malloc(ROAD_MAX_POLYS * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
@@ -394,38 +438,41 @@ void wx_map_prepare(double lat, double lon, int tier) {
         return;
     }
 
-    const int    c       = WX_RADAR_SIZE / 2;
     const float  cf      = WX_RADAR_SIZE / 2.0f;
-    const double rangeKm = WX_ZOOM[tier].displayKm;
+    const double rangeKm = WX_RANGE[tier];
     bool ok = false;
     // Timed because this runs on the UI thread and everything else stops while it does.
     // If it ever grows past a frame or two the answer is to break it up, and the only way
     // to know that is to have been watching the number all along.
     const uint32_t t0 = millis();
 
-    if (s_roadMask) {
-        const size_t polys = roads_sd::project_flat(lat, lon, rangeKm, cf, cf, cf - 2,
+    if (road && tier == 1 && wide_load(lat, lon, road)) ok = true;
+    else if (road) {
+        memset(road, 0, ROAD_MASK_BYTES);
+        s_maskedPolys = 0;
+        roads_sd::project_flat(lat, lon, rangeKm, cf, cf, cf - 2,
                                                     s_roadPts, ROAD_MAX_PTS,
-                                                    s_roadPolyLen, ROAD_MAX_POLYS, ok);
+                                                    s_roadPolyLen, ROAD_MAX_POLYS, ok, mask_add, road);
         // `ok` is not the same as "found something": a cycle short of memory must not be
         // recorded as "there are no roads here", or the map stays empty until the Orb moves.
         if (ok) {
-            mask_polylines(s_roadMask, polys, c);
             Serial.printf("[wxradar] roads: %u polylines from the card (tier=%d)\n",
-                          (unsigned)polys, tier);
+                          (unsigned)s_maskedPolys, tier);
+            if (tier == 1 && s_maskedPolys) wide_save(lat, lon, road);
         }
     }
-    if (s_coastMask) {
+    if (coast) {
         const size_t polys = coastline_project_flat(lat, lon, rangeKm, cf, cf, cf - 2,
                                                     s_roadPts, ROAD_MAX_PTS,
                                                     s_roadPolyLen, ROAD_MAX_POLYS);
-        mask_polylines(s_coastMask, polys, c);
+        memset(coast, 0, ROAD_MASK_BYTES);
+        mask_add(coast, s_roadPts, s_roadPolyLen, polys);
         Serial.printf("[wxradar] coastline: %u polylines\n", (unsigned)polys);
     }
 
     heap_caps_free(s_roadPts);     s_roadPts = nullptr;
     heap_caps_free(s_roadPolyLen); s_roadPolyLen = nullptr;
-    if (ok || !s_roadMask) { s_roadLat = lat; s_roadLon = lon; s_roadTier = tier; }
+    if (ok || !road) { s_roadLat[tier] = lat; s_roadLon[tier] = lon; }
     Serial.printf("[wxradar] map built in %lums (UI thread)\n", (unsigned long)(millis() - t0));
 }
 
@@ -447,7 +494,7 @@ static void map_through_rain() {
     if (!dst || !s_rainMask) return;
     wx_relief::engrave(dst, s_rainMask);
     const theme_style::Weather &wx = theme_style::weather();
-    const uint8_t *road = wx.roadsEnabled ? s_roadMask : nullptr, *coast = wx.coastEnabled ? s_coastMask : nullptr;
+    const uint8_t *road = wx.roadsEnabled ? s_roadMask[s_tier] : nullptr, *coast = wx.coastEnabled ? s_coastMask[s_tier] : nullptr;
     for (size_t k = 0; k < ROAD_MASK_BYTES; ++k) {
         const uint8_t m = s_rainMask[k] & (uint8_t)((road ? road[k] : 0) | (coast ? coast[k] : 0));
         for (int b = 0; m && b < 8; ++b)
@@ -461,8 +508,8 @@ static void draw_map() {
     const theme_style::Weather &wx = theme_style::weather();
     struct Layer { const uint8_t *mask; uint16_t color; };
     const Layer layers[2] = {
-        { wx.coastEnabled ? s_coastMask : nullptr, rgb565(readable(wx.coastColor)) },
-        { wx.roadsEnabled ? s_roadMask  : nullptr, rgb565(readable(wx.roadColor)) },
+        { wx.coastEnabled ? s_coastMask[s_tier] : nullptr, rgb565(readable(wx.coastColor)) },
+        { wx.roadsEnabled ? s_roadMask[s_tier]  : nullptr, rgb565(readable(wx.roadColor)) },
     };
     for (const Layer &L : layers) {
         if (!L.mask) continue;
@@ -489,7 +536,7 @@ static void draw_map() {
 // needed one free piece of PSRAM: on 2026-12-30 the largest was 423 KB for hours, and the
 // page blamed RainViewer for it.
 static volatile uint32_t s_rainVersion = 0;
-static int s_tier = 0;                            // of the tile being decoded
+static float s_scale = 1;                         // tile pixels to a dial pixel, of the tile being decoded
 const uint8_t *wx_rain_mask(void) { return s_rainMask; }
 uint32_t wx_rain_version(void) { return s_rainVersion; }
 void wx_rain_clear(void) {
@@ -503,7 +550,7 @@ static void rain_line(const uint16_t *line, int tileY) {
     if (!dst) return;
     const int crop = (WX_RADAR_SOURCE_SIZE - WX_RADAR_SIZE) / 2, c = WX_RADAR_SIZE / 2;
     const int rMax2 = (c - 2) * (c - 2), sy = tileY - crop - c;     // from the middle of the tile
-    const float scale = (float)(WX_ZOOM[s_tier].displayKm / WX_ZOOM[s_tier].fetchRangeKm);
+    const float scale = s_scale;
     const int from = (int)floorf((sy - 0.5f) / scale) - 1, to = (int)ceilf((sy + 0.5f) / scale) + 1;
     for (int dy = max(from, -c); dy <= min(to, WX_RADAR_SIZE - 1 - c); ++dy) {
         if ((int)lroundf(dy * scale) != sy) continue;
@@ -669,9 +716,12 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
     }
     if (slot >= s_availFrames || !s_paths[slot][0]) return 0;   // fewer frames than the loop length — done
 
+    const int zoom = tile_zoom(WX_RANGE[zoomTier], lat);
+    s_tier = zoomTier;
+    s_scale = (float)((WX_RADAR_SOURCE_SIZE / 2) * WX_RANGE[zoomTier] / tile_reach_km(zoom, lat) / (WX_RADAR_SIZE / 2 - 2));
     char url[320];
     snprintf(url, sizeof(url), "%s%s/512/%d/%.5f/%.5f/2/1_1.png",
-             s_host, s_paths[slot], WX_ZOOM[zoomTier].fetchZoomLevel, lat, lon);
+             s_host, s_paths[slot], zoom, lat, lon);
     // Stream the tile straight into PSRAM (net_fetch): a 512px PNG can be 100+ KB, and an
     // internal-heap String that big starves the live feed's TLS handshake.
     uint8_t *image = nullptr; size_t imageLen = 0;
@@ -707,12 +757,12 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
     draw_map();
     if (!s_rainMask) s_rainMask = (uint8_t *)heap_caps_malloc((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8, MALLOC_CAP_SPIRAM);
     if (s_rainMask) memset(s_rainMask, 0, (WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8);
-    s_tier = zoomTier;
     const int decoded = s_png->decode(nullptr, 0);
     s_png->close();
     heap_caps_free(image);           // PNG fully decoded (or failed) — buffer no longer needed
     if (decoded != PNG_SUCCESS) { wx_rain_clear(); Serial.printf("[wxradar] PNG decode error %d\n", decoded); return -1; }
 
+    if (zoomTier != s_wantTier) { wx_rain_clear(); return -3; }   // the other range was asked for meanwhile
     map_through_rain();
     draw_rings(wx_radar_back_buffer());     // over the rain, under the keep-out areas
     wx_apply_zones(wx_radar_back_buffer());

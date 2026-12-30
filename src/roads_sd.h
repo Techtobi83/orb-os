@@ -42,6 +42,11 @@ void init();
 void project(double homeLat, double homeLon, double rangeKm,
             float cx, float cy, float rOuterPx);
 
+// `flush`, when given, is handed the lines whenever the buffers fill up and once at the end, so any
+// number of roads fits through small buffers, and every tile the range reaches is read. The count
+// returned is then only the last batch's.
+typedef void (*flush_t)(void *ctx, const lv_point_t *pts, const uint16_t *polyLen, size_t polys);
+
 // The same roads projected into buffers the CALLER owns, for a screen drawing at its own
 // size. Mirrors coastline_project_flat() beside coastline_project(). Returns the polyline
 // count; `ok` reports whether a projection actually ran, which is not the same as finding
@@ -50,7 +55,7 @@ void project(double homeLat, double homeLon, double rangeKm,
 size_t project_flat(double lat, double lon, double rangeKm,
                     float cx, float cy, float rOuterPx,
                     lv_point_t *outPts, size_t maxPts,
-                    uint16_t *outPolyLen, size_t maxPolys, bool &ok);
+                    uint16_t *outPolyLen, size_t maxPolys, bool &ok, flush_t flush = nullptr, void *ctx = nullptr);
 
 // Draw whatever's currently cached. Cheap — no file I/O, mirrors coastline_draw().
 void draw(lv_draw_ctx_t *ctx, lv_color_t color, lv_opa_t opa, lv_coord_t width);

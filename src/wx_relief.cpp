@@ -32,7 +32,6 @@ constexpr size_t BYTES = (size_t)SZ * SZ / 2;
 constexpr int    N = SZ / 2 + 3;                 // heights every 2 px, from -1 px to past the edge
 constexpr int    UNIT = 3;                       // heights in 1/3 m: 10 km still fits 16 bits
 constexpr int    MAX_TILES = 12;
-const char      *PATH = "/relief.map";
 
 struct Head { char magic[4]; int32_t lat, lon, range, size; };
 
@@ -55,6 +54,7 @@ Build   *B = nullptr;
 int      s_fails = 0;
 uint32_t s_retryAt = 0, s_t0 = 0;
 
+const char *path(const Head &h) { return h.range > (int32_t)lround(WX_RADAR_RANGE_KM * 10) ? "/relief2.map" : "/relief.map"; }
 bool same(const Head &a, const Head &b) { return !memcmp(&a, &b, sizeof(Head)); }
 
 // How far out the lines go: as far as the beam does, so the dial's own rim stays clean.
@@ -78,7 +78,7 @@ void cut(uint8_t *lv) {
 bool load(const Head &want, uint8_t *into) {
     bool ok = false;
     theme_sd::lock();
-    if (File f = SD.open(PATH, "r")) {
+    if (File f = SD.open(path(want), "r")) {
         Head h;
         ok = f.read((uint8_t *)&h, sizeof h) == sizeof h && same(h, want) && f.read(into, BYTES) == BYTES;
         f.close();
@@ -90,7 +90,7 @@ bool load(const Head &want, uint8_t *into) {
 bool save(const Head &h, const uint8_t *lv) {
     theme_sd::lock();
     bool ok = false;
-    if (File f = SD.open(PATH, FILE_WRITE)) {
+    if (File f = SD.open(path(h), FILE_WRITE)) {
         const Head none = {};                    // the real head goes in last: a cut write is no map
         ok = f.write((const uint8_t *)&none, sizeof none) == sizeof none && f.write(lv, BYTES) == BYTES
              && f.seek(0) && f.write((const uint8_t *)&h, sizeof h) == sizeof h;
@@ -237,8 +237,10 @@ void open(double lat, double lon, double rangeKm) {
                      (int32_t)lround(rangeKm * 10), SZ };
     s_open = true;
     std::lock_guard<std::mutex> lock(s_mx);
+    s_want = false;                              // whatever was still being fetched was for another range
     if (s_lv && same(s_have, h)) return;
     if (!s_lv) s_lv = (uint8_t *)heap_caps_malloc(BYTES, MALLOC_CAP_SPIRAM);
+    if (s_save) save(s_have, s_lv);              // finished this very moment: not again
     s_ready = s_save = s_keep = false;
     const uint32_t t0 = millis();
     if (s_lv && load(h, s_lv)) {
@@ -289,12 +291,14 @@ bool step() {
     uint8_t *out = (uint8_t *)heap_caps_calloc(1, BYTES, MALLOC_CAP_SPIRAM);
     if (!out) { ++s_fails; s_retryAt = millis() + 20000; return false; }
     const uint32_t t = millis();
+    const Head made = B->key;
     lines(out);
     drop();
     Serial.printf("[relief] drawn in %lu ms, %lu ms in all\n", (unsigned long)(millis() - t), (unsigned long)(millis() - s_t0));
     std::lock_guard<std::mutex> lock(s_mx);
+    if (!s_want || !same(made, s_need)) { heap_caps_free(out); return false; }   // the page changed range meanwhile
     s_want = false;
-    s_lv = out; s_have = s_need; s_save = true;
+    heap_caps_free(s_lv); s_lv = out; s_have = s_need; s_save = true;
     return s_open;
 }
 
