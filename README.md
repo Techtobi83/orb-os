@@ -1,33 +1,28 @@
 # The Orb OS
 
 <p align="center">
-  <a href="https://zionbrock.com/orb"><img src="https://img.shields.io/badge/The%20Orb-zionbrock.com%2Forb-B5713E" alt="The Orb"></a>
+  <a href="https://techtobi83.github.io/orb-os/"><img src="https://img.shields.io/badge/install-from%20your%20browser-B5713E" alt="Install from your browser"></a>
   <img src="https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white" alt="Board: ESP32-S3 round AMOLED">
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-2088FF" alt="License: MIT"></a>
   <a href="https://github.com/Techtobi83/orb-os/releases/latest"><img src="https://img.shields.io/github/v/release/Techtobi83/orb-os?label=release&color=B5713E" alt="Latest release"></a>
 </p>
 
-Firmware for **The Orb**, a round-AMOLED desk instrument: a clock, a live flight tracker
-and a news screen, all dressed by SD-card themes designed in Orb Studio.
+**A round AMOLED on your desk that is a clock, a flight radar, a rain radar, a globe, a satellite
+tracker, an internet radio and a live view of the power grid.** Twelve apps on an ESP32-S3, worked
+with one knob and a touch of the glass, in English or German.
 
-The name stands for Occasionally Relevant Ball: open firmware, open themes, occasionally
-relevant.
+Since 3.0 the graphics really move: pages follow your finger, radar beams glow and fade, and light
+flows through the grid, all of it computed pixel by pixel on a microcontroller without a GPU.
 
-
-<!-- The photographs, the GIF and the four skin screenshots that used to sit here are
-     Quique Tortosa's, of HIS device, showing HIS product: an ADS-B radar with four fixed
-     skins. They are still in docs/img because this is a fork and deleting a photograph
-     proves nothing, but they are no longer displayed, because they are not this. When
-     there are photographs of an Orb wearing a theme somebody designed, they go here. -->
+Ten themes with their own dials, most of them with a second one for the night, an alarm clock, a web interface for
+everything that is awkward with a knob, and an [install page](https://techtobi83.github.io/orb-os/) that puts
+firmware and themes on the Orb straight from the browser.
 
 ## This fork
 
-This is TechTobi's fork of Zion Brock's Orb firmware
-([Ziplock78/orb-firmware](https://github.com/Ziplock78/orb-firmware)), branched from
-**2.16.36**. It grew from a clock and a flight tracker into twelve apps, an alarm clock, ten themes
-with night dials, a web interface for everything that is awkward with a knob, and an install page that
-puts firmware and themes on an Orb from the browser. Each change is its own commit, so any of
-them can be taken or left on its own.
+TechTobi's firmware for the Orb, on its own path since version **2.16.36**. It began as a fork
+of [Zion Brock's Orb firmware](https://github.com/Ziplock78/orb-firmware), which grew out of Quique Tortosa's
+Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 
 > **🌐 Once the Orb is on your WiFi, open [`http://theorb.local`](http://theorb.local)** in any
 > browser on the same network (or the Orb's IP address, if that name does not open). It switches
