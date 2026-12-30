@@ -11,6 +11,10 @@
 tracker, an internet radio, a stock ticker, a 3D printer monitor and a live view of the power grid.** Fourteen apps on an ESP32-S3, worked
 with one knob and a touch of the glass, in English or German.
 
+<p align="center">
+  <a href="https://youtu.be/KXweO63W16M"><img src="docs/img/video-demo.jpg" width="820" alt="Watch the IronOrb video on YouTube: the round display in its stand on a wooden base, showing a clock with glowing hands"></a>
+</p>
+
 ### 🚀 You won't believe this is an ESP32
 
 **Version 3.0 takes the graphics and the whole feel of the IronOrb to a new level.** Pages glide along under
