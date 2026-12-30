@@ -1,29 +1,29 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "parts": [
     {
-      "path": "firmware/3.0.0/bootloader.bin",
+      "path": "firmware/3.1.0/bootloader.bin",
       "offset": 0,
       "size": 32768,
       "md5": "aafa4014741cf40582692cef5a536b92"
     },
     {
-      "path": "firmware/3.0.0/partitions.bin",
+      "path": "firmware/3.1.0/partitions.bin",
       "offset": 32768,
       "size": 4096,
       "md5": "366b152711db734ea34d5f0211a7986e"
     },
     {
-      "path": "firmware/3.0.0/boot_app0.bin",
+      "path": "firmware/3.1.0/boot_app0.bin",
       "offset": 57344,
       "size": 8192,
       "md5": "e6327541e2dc394ca2c3b3280ac0f39f"
     },
     {
-      "path": "firmware/3.0.0/app.bin",
+      "path": "firmware/3.1.0/app.bin",
       "offset": 65536,
-      "size": 5097840,
-      "md5": "78327329af672580b83c2860cc581766"
+      "size": 5160528,
+      "md5": "d3aa5fefa75cd5a0911dfe20fc9350ce"
     }
   ]
 }
