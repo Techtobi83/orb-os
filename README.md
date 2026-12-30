@@ -54,6 +54,7 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 </p>
 
 <p align="center">
+  <b><a href="#-what-you-need-to-buy">Parts</a></b> ·
   <b><a href="#-install-on-a-new-orb">Install</a></b> ·
   <b><a href="#-the-apps">Apps</a></b> ·
   <b><a href="#-themes">Themes</a></b> ·
@@ -70,6 +71,7 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 - [At a glance](#at-a-glance)
 - [The apps](#-the-apps): Clock, Flight Tracker, Weather radar, Forecast, Earth, Satellites, MeshCore, Livestream, Radio, Stromnetz, Strompreis, Stocks, Podcast notice, Alarm, Info
 - [Themes](#-themes): ten to choose from, nine with a night dial
+- [What you need to buy](#-what-you-need-to-buy): the parts, with links, and how to connect the knob
 - [Install on a new Orb](#-install-on-a-new-orb), [updating](#updating-later), [by hand](#install-this-fork-by-hand)
 - [The web interface](#-the-web-interface)
 - [Settings on the Orb](#-settings-on-the-orb) and [getting around](#getting-around)
@@ -374,9 +376,38 @@ Settings → Theme. Three ways to get them there:
 The first start after a theme change takes about 20 seconds while the artwork is prepared in
 flash; after that switching is instant for as long as it stays there.
 
+## 🛒 What you need to buy
+
+The first step: seven parts, some of which you may already have, and a printed shell. Only the board cannot
+be replaced by something similar.
+
+| | Part | What to look for | Where |
+|:-:|---|---|---|
+| 1 | **Display board**<br>Waveshare ESP32-S3-Touch-AMOLED-1.75 | The round 1.75 inch touch display with the processor, WiFi and microSD slot on its back; a small speaker comes with it. Take the plain version **without case and GPS**. Waveshare sells several similar round boards that do not work, so compare the name | [Amazon.de](https://www.amazon.de/dp/B0F7XTJ1ZL) |
+| 2 | **Rotary encoder with push button**<br>KY-040 | The knob: turning chooses, pushing selects. One is enough, the link is a pack of four | [Amazon.de](https://www.amazon.de/dp/B0GGNSTQK2) |
+| 3 | **Jumper wires** | Five wires, **male to female**, join the encoder to the board. The set has 20 cm wires of all three kinds; leave five joined as a flat ribbon, which is easier to fit into the shell | [Amazon.de](https://www.amazon.de/dp/B01EV70C78) |
+| 4 | **microSD card** | For the themes. **32 GB or smaller**, formatted as FAT32; larger cards usually come as exFAT, which the Orb does not read. 4 GB is plenty | any shop |
+| 5 | **USB-C cable** | It has to be a **data cable**. With a charging cable the Orb runs, but the computer does not find it | any shop |
+| 6 | **USB power supply** | Any ordinary phone charger, 1 A is enough | any shop |
+| 7 | **3D-printed shell and knob** | Print them yourself or have them printed; the files are free to download | [MakerWorld](https://makerworld.com/de/models/3301375-the-orb-live-flight-tracker-clock-and-news#profileId-3811729) |
+
+The Amazon links are plain links to the German shop, without commission.
+
+**Connecting the encoder** to the board's 8-pin header, before the first start:
+
+| Encoder | Board |
+|---|---|
+| `CLK` | GPIO 18 |
+| `DT` | GPIO 17 |
+| `SW` | GPIO 16 |
+| `+` | **3V3** (not 5V, that can damage the board) |
+| `GND` | GND |
+
+Then go on with the firmware:
+
 ## 🚀 Install on a new Orb
 
-**You need:** the Orb (a Waveshare ESP32-S3-Touch-AMOLED-1.75) with a microSD card in it, a USB-C
+**You need:** the Orb ([the parts](#-what-you-need-to-buy)) with a microSD card in it, a USB-C
 **data** cable, and a computer with **Chrome or Edge**. Nothing to install.
 
 1. **Flash the firmware.** Open <https://techtobi83.github.io/orb-os/>, connect the Orb, click
