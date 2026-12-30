@@ -395,15 +395,20 @@ The Amazon links are plain links to the German shop, without commission.
 
 **Connecting the encoder** to the board's 8-pin header, before the first start:
 
+<p align="center"><img src="docs/img/wiring-knob.png" width="700" alt="Wiring diagram: the encoder's CLK goes to IO18, DT to IO17, SW to IO16, plus to 3V3 and GND to GND on the board's 8-pin header, seen from behind; VBUS at the end of the header is crossed out"></p>
+
 | Encoder | Board |
 |---|---|
 | `CLK` | GPIO 18 |
 | `DT` | GPIO 17 |
 | `SW` | GPIO 16 |
-| `+` | **3V3** (not 5V, that can damage the board) |
+| `+` | **3V3** (not VBUS: that is 5 V and can damage the board) |
 | `GND` | GND |
 
-Then go on with the firmware:
+**Putting it together:** Zion Brock shows every step in his video
+[Build the Orb: assembling the Orb](https://youtu.be/SqwWRvzg2K4) on YouTube.
+
+Then go on with this fork's firmware, as described next:
 
 ## 🚀 Install on a new Orb
 
