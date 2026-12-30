@@ -11,8 +11,18 @@
 tracker, an internet radio and a live view of the power grid.** Twelve apps on an ESP32-S3, worked
 with one knob and a touch of the glass, in English or German.
 
-Since 3.0 the graphics really move: pages follow your finger, radar beams glow and fade, and light
-flows through the grid, all of it computed pixel by pixel on a microcontroller without a GPU.
+### 🚀 You won't believe this is an ESP32
+
+**Version 3.0 takes the graphics and the whole feel of the Orb to a new level.** Pages glide along under
+your finger and spring into place, wrapped in a rim of light. Radar beams sweep the sky at 40 frames a second and
+leave a glowing trail, and every aircraft they touch flares up. The Earth spins under your hand, satellites
+draw tails of light, the radio's rays dance to the music, and power visibly flows through the grid.
+
+And all that on a microcontroller: **two cores at 240 MHz, no GPU, and about 35 KB of fast memory left to
+spare.** A custom render engine computes the light pixel by pixel and streams it straight to the 466 × 466
+AMOLED. It feels less like a gadget and more like a tiny smartwatch from the future.
+
+**Got an Orb? [Install it from your browser](https://techtobi83.github.io/orb-os/)** and see for yourself.
 
 Ten themes with their own dials, most of them with a second one for the night, an alarm clock, a web interface for
 everything that is awkward with a knob, and an [install page](https://techtobi83.github.io/orb-os/) that puts
