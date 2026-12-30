@@ -44,6 +44,7 @@
 #include "drucker.h"
 #include "drucker_view.h"
 #include "aktien_view.h"    // "Aktien" (3.1.0): up to four shares, funds or indices
+#include "wx_relief.h"      // the land's contour lines under the weather map (3.3.0)
 #include "preis_view.h"     // "Strompreis" (2.48.0): today's household power price where the Orb stands
 #include "alarm.h"         // the alarm clock (2.46.0): daily, to the quarter hour, answered with OK
 #include "update_check.h"  // is there a newer firmware on GitHub (installed from a PC, over USB)
@@ -702,7 +703,10 @@ static void adsb_task(void*) {
             if (g_wxOpened) {
                 g_wxOpened = false;
                 wx_phase_set(WX_PHASE_BUFFERS);
-                drucker::pause("room for the weather radar");   // see wx_radar_client.cpp
+                // The printer's open connection sits in the middle of the free memory and splits
+                // it: it steps aside for the frame buffers and comes back in what is left.
+                drucker::pause("room for the weather radar");
+                wx_rain_clear();
 #if WEATHER_ENABLED
                 if (theme_style::apps().weather) { net_stage("radar begin"); wx_radar_begin(); }
 #endif
@@ -775,7 +779,7 @@ static void adsb_task(void*) {
                     nextWxRadarAt = millis() + WX_RADAR_REFRESH_MS;
                     wxFailStreak = 0;
                 } else {                               // error — retry soon, then every 60 s
-                    wx_phase_set(WiFi.status() == WL_CONNECTED ? WX_PHASE_FAILED : WX_PHASE_NO_WIFI,
+                    wx_phase_set(r == -2 ? WX_PHASE_MEMORY : WiFi.status() == WL_CONNECTED ? WX_PHASE_FAILED : WX_PHASE_NO_WIFI,
                                  wxFillIdx, WX_RADAR_FRAMES);
                     wxFillIdx = WX_RADAR_FRAMES;
                     // A failure is usually one request that went unanswered, not an outage: in a
@@ -787,6 +791,11 @@ static void adsb_task(void*) {
                     nextWxRadarAt = millis() + wait;
                     Serial.printf("[wxradar] fetch failed; retrying in %lus\n", (unsigned long)(wait / 1000));
                 }
+            }
+            // The land under the map, once per location and after the rain: one height tile a pass.
+            if (wxFillIdx >= WX_RADAR_FRAMES) {
+                net_stage("relief");
+                if (wx_relief::step()) { wxFillIdx = 0; ++wxGen; nextWxRadarAt = millis(); }   // a frame with it in
             }
             // Satellite clouds (EUMETSAT) is no longer reachable from the Weather app's
             // knob-push cycle (see weather_press_cycle() in main.cpp) — nothing to spend
@@ -1536,6 +1545,7 @@ static void radar_show_weather() {
     wx_phase_set(WX_PHASE_MAP);
     ui_weather_art_attach();
     wx_map_prepare(g_settings.homeLat, g_settings.homeLon, g_wxZoomTier);
+    wx_relief::open(g_settings.homeLat, g_settings.homeLon, g_wxZoomTier ? 160.9344 : WX_RADAR_RANGE_KM);
     // Only NOW ask the network task for frames. Asking first (as this did) let the first frame
     // be composed during the ~2 s map build, from a road mask that was half drawn and, before
     // the masks were zeroed, half uninitialised: noisy blocks and stray lines baked into the
@@ -1547,6 +1557,7 @@ static void radar_show_weather() {
 
 static void radar_hide_weather() {
     ui_weather_art_release();   // UI thread, so the plate goes back here rather than by flag
+    wx_relief::close();
     g_wxOpened = false;
     g_wxClosed = true;
     Serial.println("[wxradar] app closed; buffers will go back at the next idle moment");
@@ -2982,8 +2993,14 @@ static void handleAppPage() {
     }
 #if WEATHER_ENABLED
     else if (slot == app_shell::APP_WEATHER) {
-        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der IronOrb nur, solange die App offen ist.";
-        en = "The last hour's rain around your location, 40 km. The IronOrb loads the pictures only while the app is open.";
+        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der IronOrb nur, solange die App offen ist. "
+             "Darunter liegen H&ouml;henlinien und Hauptstra&szlig;en; die H&ouml;hen holt er einmal je Standort und merkt sie sich auf der Karte.</p><p>"
+             "Regen: <a href='https://www.rainviewer.com'>RainViewer</a>. H&ouml;hen: <a href='https://github.com/tilezen/joerd/blob/master/docs/attribution.md'>"
+             "Mapzen Terrain Tiles</a> (Quellen dort). Stra&szlig;en: &copy; OpenStreetMap-Mitwirkende.";
+        en = "The last hour's rain around your location, 40 km. The IronOrb loads the pictures only while the app is open. "
+             "Below it lie contour lines and the main roads; it fetches the heights once per location and keeps them on the card.</p><p>"
+             "Rain: <a href='https://www.rainviewer.com'>RainViewer</a>. Heights: <a href='https://github.com/tilezen/joerd/blob/master/docs/attribution.md'>"
+             "Mapzen Terrain Tiles</a> (sources there). Roads: &copy; OpenStreetMap contributors.";
     }
 #endif
 #if FORECAST_ENABLED
@@ -5801,6 +5818,7 @@ void loop() {
     // moves on the same clock as everything else the display does and cannot drift against
     // it. tick() returns immediately unless the theme actually curves its strip.
     tickerview::tick();
+    wx_relief::tick();
     if (g_wxRadarDirty) {
         g_wxRadarDirty = false;
         ui_on_data_updated();

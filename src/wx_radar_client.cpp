@@ -1,6 +1,6 @@
 #include "wx_radar_client.h"
-#include "drucker.h"
 #include "wx_radar.h"
+#include "wx_relief.h"
 #include "net_fetch.h"
 #include "config.h"
 #include "roads_sd.h"
@@ -53,7 +53,7 @@ static int s_maxX = -1, s_maxY = -1;
 // assumed to double/halve the ground distance per pixel, standard web-mercator style, so
 // zoom 6 (one step out) ~= 2x the coverage and zoom 5 (two steps out) ~= 4x. displayRangeKm
 // is always <= fetchRangeKm, so every tier is a crop-and-upscale of whatever comes back
-// (see composite_zoom()) rather than needing the fetch itself to exactly match — if the
+// (see rain_line()) rather than needing the fetch itself to exactly match — if the
 // real numbers are off, the picture just crops a bit tighter or looser, it won't break.
 struct WxZoomSpec { double displayKm; int fetchZoomLevel; double fetchRangeKm; };
 static const WxZoomSpec WX_ZOOM[2] = {
@@ -83,12 +83,6 @@ static char     s_paths[WX_RADAR_FRAMES][48] = { { 0 } };
 static uint32_t s_times[WX_RADAR_FRAMES] = { 0 };
 static int      s_availFrames = 0;
 
-// Raw decoded precipitation, at native fetch resolution, no roads mixed in — kept
-// separate from the display buffer so composite_zoom() can crop/upscale it independently
-// of the roads layer (which is reprojected fresh at the true display range instead, so
-// it stays crisp instead of getting blocky right along with the coarse radar data).
-static uint16_t *s_nativeBuf = nullptr;   // PSRAM, WX_RADAR_SIZE x WX_RADAR_SIZE
-
 // Bresenham, clipped to the same circle the precipitation crop uses, so a road segment
 // that crosses the boundary doesn't leave a stray line poking past the display's edge.
 // The roads, as one bit per pixel, rasterised ONCE per location.
@@ -107,6 +101,7 @@ static uint16_t *s_nativeBuf = nullptr;   // PSRAM, WX_RADAR_SIZE x WX_RADAR_SIZ
 // kinder to the cache than scattered writes along diagonal lines.
 #define ROAD_MASK_BYTES ((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8)
 static uint8_t *s_roadMask  = nullptr;
+static uint8_t *s_rainMask = nullptr;             // kept once taken: 27 KB of PSRAM
 static uint8_t *s_coastMask = nullptr;   // the shoreline, its own layer and its own colour
 // Bumped whenever the projection is recomputed; the mask is stale until it matches. Two
 // counters rather than re-comparing lat/lon/tier, so a cycle where the mask could not be
@@ -224,6 +219,8 @@ static bool wx_in_zone(int bx, int by) {
     // point is not in it. Only one is ever honoured; theme_style drops the rest.
     return anyInvert && !insideInvert;
 }
+
+bool wx_map_hidden(int x, int y) { return wx_in_zone(x, y); }
 
 // Put back what was underneath, everywhere a zone says the map may not draw.
 //
@@ -436,14 +433,36 @@ void wx_map_prepare(double lat, double lon, int tier) {
 // is mostly zero bytes, so the inner loop is skipped outright for most of them. No file, no
 // allocation, nothing another thread can be in the middle of. Coast first and roads over the
 // top, so a highway crossing an inlet stays continuous.
+// A map colour bright enough to be told from the contour lines, in its own hue.
+static uint32_t readable(uint32_t c) {
+    const int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, top = max(r, max(g, b));
+    if (top >= WX_ROAD_MIN || !top) return c;
+    return (uint32_t)(r * WX_ROAD_MIN / top) << 16 | (uint32_t)(g * WX_ROAD_MIN / top) << 8 | (uint32_t)(b * WX_ROAD_MIN / top);
+}
+
+// Where it rains the map shows through, darker than the rain's own colour, so a wet day still
+// says where the rain is (it covered four fifths of the dial on 2026-12-30, and the roads).
+static void map_through_rain() {
+    uint16_t *dst = wx_radar_back_buffer();
+    if (!dst || !s_rainMask) return;
+    wx_relief::engrave(dst, s_rainMask);
+    const theme_style::Weather &wx = theme_style::weather();
+    const uint8_t *road = wx.roadsEnabled ? s_roadMask : nullptr, *coast = wx.coastEnabled ? s_coastMask : nullptr;
+    for (size_t k = 0; k < ROAD_MASK_BYTES; ++k) {
+        const uint8_t m = s_rainMask[k] & (uint8_t)((road ? road[k] : 0) | (coast ? coast[k] : 0));
+        for (int b = 0; m && b < 8; ++b)
+            if (m & (1u << b)) dst[k * 8 + b] = wx_darker(dst[k * 8 + b], WX_RAIN_OVER_ROAD);
+    }
+}
+
 static void draw_map() {
     uint16_t *dst = wx_radar_back_buffer();
     if (!dst) return;
     const theme_style::Weather &wx = theme_style::weather();
     struct Layer { const uint8_t *mask; uint16_t color; };
     const Layer layers[2] = {
-        { wx.coastEnabled ? s_coastMask : nullptr, rgb565(wx.coastColor) },
-        { wx.roadsEnabled ? s_roadMask  : nullptr, rgb565(wx.roadColor)  },
+        { wx.coastEnabled ? s_coastMask : nullptr, rgb565(readable(wx.coastColor)) },
+        { wx.roadsEnabled ? s_roadMask  : nullptr, rgb565(readable(wx.roadColor)) },
     };
     for (const Layer &L : layers) {
         if (!L.mask) continue;
@@ -461,41 +480,42 @@ static void draw_map() {
 }
 
 
-// Crops the native-resolution decoded precipitation (radius = fetchRangeKm) down to the
-// tier's true display radius and upscales it (nearest-neighbor) to fill the same circle
-// the roads layer draws into, then composites over it. At the tight 5mi tier this is a
-// large magnification of a small source patch — RainViewer's mosaic is coarse to begin
-// with, so that shows up as bigger, blockier precipitation cells rather than finer ones;
-// there's no higher-resolution source data to zoom into further.
-static uint8_t *s_rainMask = nullptr;             // kept once taken: 27 KB of PSRAM
+// The rain goes into the frame line by line as the PNG is decoded: each line of the tile is
+// cropped to the tier's true radius and enlarged (nearest neighbour) onto the lines of the
+// frame it covers. RainViewer's mosaic is coarse, so close in that gives blockier cells, not
+// finer ones; there is no higher resolution to zoom into.
+//
+// The whole tile used to be decoded into a 434 KB buffer of its own first, and that buffer
+// needed one free piece of PSRAM: on 2026-12-30 the largest was 423 KB for hours, and the
+// page blamed RainViewer for it.
 static volatile uint32_t s_rainVersion = 0;
+static int s_tier = 0;                            // of the tile being decoded
 const uint8_t *wx_rain_mask(void) { return s_rainMask; }
 uint32_t wx_rain_version(void) { return s_rainVersion; }
+void wx_rain_clear(void) {
+    if (!s_rainMask) return;
+    memset(s_rainMask, 0, (WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8);
+    ++s_rainVersion;
+}
 
-static void composite_zoom(int tier) {
-    if (!s_rainMask) s_rainMask = (uint8_t *)heap_caps_malloc((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8, MALLOC_CAP_SPIRAM);
-    if (s_rainMask) memset(s_rainMask, 0, (WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8);
+static void rain_line(const uint16_t *line, int tileY) {
     uint16_t *dst = wx_radar_back_buffer();
-    if (!dst || !s_nativeBuf) return;
-    const float scale = (float)(WX_ZOOM[tier].displayKm / WX_ZOOM[tier].fetchRangeKm);
-    const int c = WX_RADAR_SIZE / 2;
-    const int rMax2 = (c - 2) * (c - 2);
-    for (int outY = 0; outY < WX_RADAR_SIZE; ++outY) {
-        const int dy = outY - c;
-        for (int outX = 0; outX < WX_RADAR_SIZE; ++outX) {
-            const int dx = outX - c;
+    if (!dst) return;
+    const int crop = (WX_RADAR_SOURCE_SIZE - WX_RADAR_SIZE) / 2, c = WX_RADAR_SIZE / 2;
+    const int rMax2 = (c - 2) * (c - 2), sy = tileY - crop - c;     // from the middle of the tile
+    const float scale = (float)(WX_ZOOM[s_tier].displayKm / WX_ZOOM[s_tier].fetchRangeKm);
+    const int from = (int)floorf((sy - 0.5f) / scale) - 1, to = (int)ceilf((sy + 0.5f) / scale) + 1;
+    for (int dy = max(from, -c); dy <= min(to, WX_RADAR_SIZE - 1 - c); ++dy) {
+        if ((int)lroundf(dy * scale) != sy) continue;
+        for (int dx = -c; dx < WX_RADAR_SIZE - c; ++dx) {
             if (dx * dx + dy * dy > rMax2) continue;
-            const int srcX = c + (int)lroundf(dx * scale);
-            const int srcY = c + (int)lroundf(dy * scale);
-            if (srcX < 0 || srcX >= WX_RADAR_SIZE || srcY < 0 || srcY >= WX_RADAR_SIZE) continue;
-            const uint16_t pixel = s_nativeBuf[srcY * WX_RADAR_SIZE + srcX];
-            // Only overwrite where there's real precipitation — 0 means "nothing here",
-            // so the roads drawn underneath stay visible through the gaps.
-            if (pixel) {
-                const size_t i = (size_t)outY * WX_RADAR_SIZE + outX;
-                dst[i] = pixel;
-                if (s_rainMask && !wx_in_zone(outX, outY)) s_rainMask[i >> 3] |= (uint8_t)(1u << (i & 7));
-            }
+            const uint16_t pixel = line[c + crop + (int)lroundf(dx * scale)];
+            if (!pixel) continue;                  // no rain: the map underneath stays
+            const int x = c + dx, y = c + dy;
+            const size_t i = (size_t)y * WX_RADAR_SIZE + x;
+            dst[i] = pixel;
+            ++s_decodedPixels;
+            if (s_rainMask && !wx_in_zone(x, y)) s_rainMask[i >> 3] |= (uint8_t)(1u << (i & 7));
         }
     }
 }
@@ -509,23 +529,18 @@ static bool ensure_decoder(void) {
     return true;
 }
 
-// The decode buffer (434 KB) and the PNG decoder (51 KB) belong to the network task alone,
-// which is the one that calls this, from wx_radar_release()'s caller, when the app has
+// The PNG decoder (51 KB) belongs to the network task alone, which is the one that calls this, from wx_radar_release()'s caller, when the app has
 // closed and no fetch is running. Taken again on the next fetch.
 void wx_fetch_release() {
-    if (s_nativeBuf) { heap_caps_free(s_nativeBuf); s_nativeBuf = nullptr; }
     if (s_png) { s_png->~PNG(); heap_caps_free(s_png); s_png = nullptr; }
 }
 
 static int radar_png_line(PNGDRAW *draw) {
-    uint16_t *dst = s_nativeBuf;
-    const int crop = (WX_RADAR_SOURCE_SIZE - WX_RADAR_SIZE) / 2;
-    if (!dst) return 1;
     uint16_t line[WX_RADAR_SOURCE_SIZE];
     if (draw->iPixelType == PNG_PIXEL_TRUECOLOR_ALPHA && draw->iBpp == 8) {
         // Read alpha explicitly (src[3]) rather than assuming a transparent source
-        // pixel's RGB happens to be (0,0,0) — 0 means "no precipitation here" once
-        // composite_zoom() reads this buffer, not "paint it black".
+        // pixel's RGB happens to be (0,0,0) — 0 means "no precipitation here" to
+        // rain_line(), not "paint it black".
         const uint8_t *src = draw->pPixels;
         for (int x = 0; x < draw->iWidth; ++x, src += 4) {
             if (src[3] < WX_RADAR_MIN_ALPHA) { line[x] = 0; continue; }   // transparent, or a weak echo that is not precipitation (config.h)
@@ -542,19 +557,7 @@ static int radar_png_line(PNGDRAW *draw) {
         if (draw->y < s_minY) s_minY = draw->y;
         if (draw->y > s_maxY) s_maxY = draw->y;
     }
-    if (draw->y < crop || draw->y >= crop + WX_RADAR_SIZE) return 1;
-    const int outY = draw->y - crop;
-    const int c = WX_RADAR_SIZE / 2;
-    const int dy = outY - c;
-    for (int outX = 0; outX < WX_RADAR_SIZE; ++outX) {
-        const int dx = outX - c;
-        if (dx * dx + dy * dy > (c - 2) * (c - 2)) continue;   // outside the circle — already 0 from the clear
-        const uint16_t pixel = line[outX + crop];
-        if (pixel) {
-            dst[outY * WX_RADAR_SIZE + outX] = pixel;
-            ++s_decodedPixels;
-        }
-    }
+    if (s_minX <= s_maxX) rain_line(line, draw->y);
     return 1;
 }
 
@@ -659,15 +662,7 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
 #ifdef ARDUINO
     if (WiFi.status() != WL_CONNECTED) return -1;
 #endif
-    if (!wx_radar_back_buffer() || !ensure_decoder()) return -1;
-#ifdef ARDUINO
-    // 424 KB in one piece. The 3D printer's open connection sits in the middle of the free memory
-    // and splits it, and the radar then never came (measured 2026-12-30): it steps aside first and
-    // connects again afterwards, in what is left. Same task, so nothing can come in between.
-    if (!s_nativeBuf) drucker::pause("room for the weather radar");
-#endif
-    if (!s_nativeBuf) s_nativeBuf = (uint16_t *)heap_caps_malloc(WX_RADAR_SIZE * WX_RADAR_SIZE * sizeof(uint16_t), MALLOC_CAP_SPIRAM);
-    if (!s_nativeBuf) { Serial.println("[wxradar] PSRAM native buffer allocation failed"); return -1; }
+    if (!wx_radar_back_buffer() || !ensure_decoder()) return -2;   // no room, and nobody else's fault
 
     if (slot == 0) {
         if (load_frame_list() <= 0) return -1;
@@ -683,7 +678,6 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
     if (!net_fetch_psram(url, ADSB_USER_AGENT, &image, &imageLen, 260000, 3500, 8500)) {
         Serial.println("[wxradar] tile fetch failed"); return -1;
     }
-    memset(s_nativeBuf, 0, WX_RADAR_SIZE * WX_RADAR_SIZE * sizeof(uint16_t));
     s_decodedPixels = 0;
     s_sourcePixels = 0;
     s_minX = s_minY = WX_RADAR_SOURCE_SIZE;
@@ -697,14 +691,9 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
         Serial.println("[wxradar] unexpected tile dimensions");
         s_png->close(); heap_caps_free(image); return -1;
     }
-    const int decoded = s_png->decode(nullptr, 0);
-    s_png->close();
-    heap_caps_free(image);           // PNG fully decoded (or failed) — buffer no longer needed
-    if (decoded != PNG_SUCCESS) { Serial.printf("[wxradar] PNG decode error %d\n", decoded); return -1; }
-
-    // Composite, bottom up: the theme's background, then the roads and coastline, then the
-    // precipitation. The background used to be a memset to black, which is what made a
-    // design's chosen picture and colour both invisible under this screen's opaque image.
+    // Composite, bottom up: the theme's background, then the land's contour
+    // lines, the roads and the coastline, then the precipitation as it is decoded. The
+    // background used to be a memset to black, which is what made a design's chosen picture and colour both invisible under this screen's opaque image.
     bool plated;
     { std::lock_guard<std::mutex> lock(s_plateMx); plated = wx_plate_have(); }
     if (plated) wx_plate_blit(wx_radar_back_buffer());
@@ -714,8 +703,17 @@ int wx_radar_fetch_frame(double lat, double lon, int zoomTier, uint32_t gen, int
         if (bg == 0) memset(dst, 0, WX_RADAR_SIZE * WX_RADAR_SIZE * sizeof(uint16_t));
         else for (size_t i = 0; i < (size_t)WX_RADAR_SIZE * WX_RADAR_SIZE; ++i) dst[i] = bg;
     }
+    wx_relief::blend(wx_radar_back_buffer());
     draw_map();
-    composite_zoom(zoomTier);
+    if (!s_rainMask) s_rainMask = (uint8_t *)heap_caps_malloc((WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8, MALLOC_CAP_SPIRAM);
+    if (s_rainMask) memset(s_rainMask, 0, (WX_RADAR_SIZE * WX_RADAR_SIZE + 7) / 8);
+    s_tier = zoomTier;
+    const int decoded = s_png->decode(nullptr, 0);
+    s_png->close();
+    heap_caps_free(image);           // PNG fully decoded (or failed) — buffer no longer needed
+    if (decoded != PNG_SUCCESS) { wx_rain_clear(); Serial.printf("[wxradar] PNG decode error %d\n", decoded); return -1; }
+
+    map_through_rain();
     draw_rings(wx_radar_back_buffer());     // over the rain, under the keep-out areas
     wx_apply_zones(wx_radar_back_buffer());
     wx_radar_commit_frame(slot, gen, s_times[slot], lat, lon);

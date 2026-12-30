@@ -58,3 +58,30 @@ Earth imagery
 assets/earth/day.jpg and night.jpg, the Earth app's pictures, are reduced from NASA Earth
 Observatory's Blue Marble Next Generation (image record 74092) and Black Marble 2016 (image
 record 144898), both public domain. tools/gen_earth_textures.py makes them from the originals.
+
+Heights under the weather radar
+-------------------------------
+
+The contour lines are computed on the device from Mapzen's Terrain Tiles, hosted on AWS Open Data
+(https://registry.opendata.aws/terrain-tiles/). The attribution those tiles ask for
+(https://github.com/tilezen/joerd/blob/master/docs/attribution.md):
+
+* Mapzen
+* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+  funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+* Australia terrain data (c) Commonwealth of Australia (Geoscience Australia) 2017;
+* Austria terrain data (c) offene Daten Oesterreichs - Digitales Gelaendemodell (DGM)
+  Oesterreich;
+* Canada terrain data contains information licensed under the Open Government
+  Licence - Canada;
+* Europe terrain data produced using Copernicus data and information funded by the
+  European Union - EU-DEM layers;
+* Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+* Mexico terrain data source: INEGI, Continental relief, 2016;
+* New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New
+  Zealand and the New Zealand Government (All rights reserved);
+* Norway terrain data (c) Kartverket;
+* United Kingdom terrain data (c) Environment Agency copyright and/or database right
+  2015. All rights reserved;
+* United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
+  courtesy of the U.S. Geological Survey.

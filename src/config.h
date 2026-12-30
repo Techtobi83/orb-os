@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.2.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.3.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -298,6 +298,17 @@ static const float RANGE_STEPS_KM[] = {10.0f, 20.0f, 30.0f, 50.0f, 100.0f};
 #define WX_RADAR_RANGE_KM     40.0
 #define WX_RADAR_FETCH_ZOOM   7
 #define WX_RADAR_FETCH_KM     75.0
+// The land's contour lines under that map (wx_relief.cpp): their strongest grey at rest and
+// just behind the beam, of 255.
+#define WX_RELIEF_REST        88
+#define WX_RELIEF_FLARE       190
+// The roads must stand out from those lines: a design's road colour is lifted until its
+// strongest channel is at least this (Tagesring's 0x4B443D was the lines' own grey, 3.3.0).
+#define WX_ROAD_MIN           165
+// Rain lies over the map like coloured glass: how much darker, of 255, the strongest contour
+// line and a road are under it.
+#define WX_RAIN_OVER_LINE     70
+#define WX_RAIN_OVER_ROAD     130
 static_assert(WX_RADAR_RANGE_KM <= WX_RADAR_FETCH_KM, "the weather map would crop past the tile it fetched");
 #define CLOUD_IMAGE_REFRESH_MS 600000UL    // EUMETSAT MTG cloud imagery; cache for 10 minutes
 

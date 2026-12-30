@@ -1,4 +1,5 @@
 #include "wx_radar.h"
+#include "lang.h"
 #include <mutex>
 #include <stdlib.h>
 #include <string.h>
@@ -183,17 +184,18 @@ const char *wx_phase_text(void) {
     if (const char *e = getenv("ORBWXPHASE")) { phase = (WxPhase)atoi(e); done = 3; total = WX_RADAR_FRAMES; }
 #endif
     switch (phase) {
-        case WX_PHASE_MAP:     return "DRAWING THE MAP";
-        case WX_PHASE_BUFFERS: return "MAKING ROOM";
-        case WX_PHASE_INDEX:   return "FINDING THE LATEST SCAN";
+        case WX_PHASE_MAP:     return tr("DRAWING THE MAP", "ZEICHNE DIE KARTE");
+        case WX_PHASE_BUFFERS: return tr("MAKING ROOM", "SCHAFFE PLATZ");
+        case WX_PHASE_INDEX:   return tr("FINDING THE LATEST SCAN", "SUCHE DAS NEUESTE BILD");
         case WX_PHASE_FRAMES:
             // The one people watch. A bare spinner here is what makes a slow thing feel
             // broken; a count that moves makes the same wait obviously alive.
-            snprintf(buf, sizeof(buf), "LOADING RAIN  %d/%d", done, total > 0 ? total : WX_RADAR_FRAMES);
+            snprintf(buf, sizeof(buf), tr("LOADING RAIN  %d/%d", "LADE REGEN  %d/%d"), done, total > 0 ? total : WX_RADAR_FRAMES);
             return buf;
-        case WX_PHASE_NO_WIFI: return "NO WIFI, SO NO RADAR";
-        case WX_PHASE_FAILED:  return "RAINVIEWER IS NOT ANSWERING";
+        case WX_PHASE_NO_WIFI: return tr("NO WIFI, SO NO RADAR", "KEIN WLAN, KEIN RADAR");
+        case WX_PHASE_FAILED:  return tr("RAINVIEWER IS NOT ANSWERING", "RAINVIEWER ANTWORTET NICHT");
+        case WX_PHASE_MEMORY:  return tr("NOT ENOUGH MEMORY, TRYING AGAIN", "ZU WENIG SPEICHER, NEUER VERSUCH");
         case WX_PHASE_READY:   return "";
-        default:               return "ACQUIRING WX RADAR...";
+        default:               return tr("ACQUIRING WX RADAR...", "LADE WETTERRADAR...");
     }
 }

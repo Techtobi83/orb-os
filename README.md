@@ -18,7 +18,7 @@ with one knob and a touch of the glass, in English or German.
 ### 🚀 You won't believe this is an ESP32
 
 **Version 3.0 takes the graphics and the whole feel of the IronOrb to a new level.** Pages glide along under
-your finger and spring into place, wrapped in a rim of light. Radar beams sweep the sky at 40 frames a second and
+your finger and spring into place, wrapped in a rim of light. Radar beams sweep the sky at up to 40 frames a second and
 leave a glowing trail, and every aircraft they touch flares up. The Earth spins under your hand, satellites
 draw tails of light, the radio's rays dance to the music, and power visibly flows through the grid.
 
@@ -71,6 +71,7 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 ## Contents
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the IronOrb, for whoever gets one
+- [New in 3.3](#-new-in-33-the-land-under-the-rain): contour lines on the weather radar
 - [New in 3.2](#%EF%B8%8F-new-in-32-your-3d-printer): your 3D printer, and the name IronOrb
 - [New in 3.1](#-new-in-31-stocks-and-fast-swiping): Stocks and fast swiping
 - [New in 3.0](#-new-in-30-major-graphics-improvements): major graphics improvements
@@ -83,6 +84,12 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 - [Settings on the IronOrb](#-settings-on-the-ironorb) and [getting around](#getting-around)
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
+
+## ⛰ New in 3.3: the land under the rain
+
+- **[Weather radar](#-weather-radar)** with contour lines: hills and valleys around your home shimmer behind the rain and
+  light up under the beam. The main roads are brighter and stay visible where it rains.
+- **Fixed: "RainViewer is not answering"** although it was. The IronOrb had run short of memory; the page now needs far less.
 
 ## 🖨️ New in 3.2: your 3D printer
 
@@ -194,6 +201,13 @@ new aircraft or proximity raise an alert.
 
 Rain around your home on the full round display from [RainViewer](https://www.rainviewer.com):
 rain only (no weak echoes), 40 km, a new frame every five minutes, with the town's name.
+
+Behind the rain lies the land: contour lines, with a stronger one now and then, and the main roads. The lines
+light up as the beam passes. The IronOrb fetches the heights once per location, which takes about half a
+minute, and keeps them on the SD card. The step between two lines follows the country: 50 m in the
+hills of the Sauerland, for example.
+
+<p align="center"><img src="docs/img/weather-relief.png" width="330" alt="The weather radar on the IronOrb: blue rain over most of the dial, fine contour lines and the main roads showing through it, the beam with a bronze glow behind it, and the town Balve at the centre"></p>
 
 ### 🌤 Forecast
 
@@ -744,7 +758,8 @@ Adding or changing a screen? Read [`docs/adding-a-screen.md`](docs/adding-a-scre
 IronOrb began as a fork of [Quique Tortosa's Capsule Radar](https://github.com/socquique/capsule-radar) and carries his copyright alongside Zion Brock's. See [`LICENSE`](LICENSE) for what came from where.
 
 Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircraft photos from
-**planespotters.net**. Weather from **Open-Meteo**, rain radar from **RainViewer**, orbits from
+**planespotters.net**. Weather from **Open-Meteo**, rain radar from **RainViewer**, heights from
+**Mapzen Terrain Tiles** on AWS (the sources behind them are in [`NOTICE`](NOTICE)), orbits from
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation

@@ -92,6 +92,7 @@ enum WxPhase : uint8_t {
     WX_PHASE_READY,      // a full loop is on screen
     WX_PHASE_NO_WIFI,
     WX_PHASE_FAILED,     // the service did not answer; a retry is scheduled
+    WX_PHASE_MEMORY,     // the Orb had no room for the picture; not the service's fault
 };
 void    wx_phase_set(WxPhase p, int done = 0, int total = 0);
 WxPhase wx_phase_get(int *done, int *total);
@@ -117,5 +118,12 @@ int      wx_radar_gen_count(uint32_t gen); // how many slots (from 0 up) are fil
 // first), and a number that changes with it. For the beam, which lights the rain up.
 const uint8_t *wx_rain_mask(void);
 uint32_t wx_rain_version(void);
+void wx_rain_clear(void);                 // network task, on opening: last visit's rain must not light up
+// An RGB565 pixel with `a` of 255 of its light taken away.
+inline uint16_t wx_darker(uint16_t p, int a) {
+    const int k = 255 - a;
+    return (uint16_t)((p >> 11) * k / 255 << 11 | (p >> 5 & 63) * k / 255 << 5 | (p & 31) * k / 255);
+}
+bool wx_map_hidden(int x, int y);         // inside one of the design's keep-out areas
 uint32_t wx_radar_version(void);          // bumps on every commit — UI uses it to drop the "UPDATING" overlay
 bool     wx_radar_center(double *lat, double *lon);   // center of the frames currently held

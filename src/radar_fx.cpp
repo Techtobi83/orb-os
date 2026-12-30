@@ -5,6 +5,7 @@
 #include "radar_view.h"
 #include "theme_style.h"
 #include "wx_radar.h"
+#include "wx_relief.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <math.h>
@@ -37,6 +38,8 @@ uint16_t *s_tab = nullptr;
 uint8_t  *s_trail = nullptr, *s_echo = nullptr;   // brightness by angle behind the beam
 int       s_trailN = 0, s_echoN = 0;
 bool      s_haveRain = false;
+const uint8_t *s_land = nullptr;                  // the contour lines, asked for anew before each picture
+uint8_t   s_flare[128];                           // their glow by angle behind the beam, 16 table steps each
 uint32_t  s_rainVer = 0;
 int       s_R = 0;
 uint8_t   s_line[64];                             // by distance from the beam, 1/8 px steps
@@ -45,6 +48,8 @@ int64_t   s_lastUs = 0, s_nextUs = 0;
 
 struct Span { int16_t a, b; };                    // inclusive; a > b = empty
 Span s_prev[BANDS];
+bool s_all = false;                               // the next picture must be a whole one
+int  s_since = 0;
 
 uint32_t s_n = 0, s_sumMs = 0, s_maxMs = 0, s_px = 0, s_maxWork = 0;
 uint64_t s_work = 0;
@@ -136,6 +141,10 @@ bool setup() {
         const float left = 1.0f - (float)i / (float)s_echoN;
         s_echo[i] = (uint8_t)(92.0f * left * left * left);
     }
+    for (int i = 0; i < 128; ++i) {
+        const float left = max(0.0f, 1.0f - i * 16.0f / (float)s_echoN);
+        s_flare[i] = (uint8_t)(WX_RELIEF_FLARE * left * left);
+    }
     const float half = max(1, s_beam.leadWidth) * 0.5f;
     for (int i = 0; i < 64; ++i) {
         const float d = i / 8.0f;
@@ -149,7 +158,7 @@ bool setup() {
     for (int i = 0; i <= HALO_R * HALO_R; ++i) s_root[i] = (uint8_t)min(255.0f, sqrtf((float)i) * 8.0f);
     s_rainVer = wx_rain_version();
     loadRain();
-    clearSpans(s_prev);
+    clearSpans(s_prev); s_all = true;
     return true;
 }
 
@@ -159,14 +168,14 @@ void teardown() {
 }
 
 // Which columns of each band the glowing wedge touches: walk its outline.
-void wedgeSpans(float deg, Span *out) {
+void wedgeSpans(float deg, Span *out, bool whole) {
     clearSpans(out);
     auto put = [&](float x, float y) {
         const int xi = (int)x, yi = (int)y;
         for (int b = max(0, (yi - 9) / BAND); b <= min(BANDS - 1, (yi + 9) / BAND); ++b)
             grow(out[b], max(0, xi - 10), min(W - 1, xi + 10));
     };
-    const float back = (s_haveRain ? (float)max(s_trailN, s_echoN) : (float)s_trailN) * 360.0f / 4096.0f;
+    const float back = (whole ? (float)max(s_trailN, s_echoN) : (float)s_trailN) * 360.0f / 4096.0f;
     for (int e = 0; e < 2; ++e) {
         const float a = (deg - (e ? back : 0)) * (float)M_PI / 180.0f, sx = sinf(a), sy = -cosf(a);
         for (int r = 0; r <= s_R; r += 5) put(CX + sx * r, CY + sy * r);
@@ -189,7 +198,9 @@ void rowOut(int y, int x0, int w, uint16_t *dst, uint16_t beam, int32_t sn, int3
     int32_t off   = (x0 - CX) * cs + (y - CY) * sn;
     int32_t along = (x0 - CX) * sn - (y - CY) * cs;
     const int trailN = s_trailN, echoN = s_haveRain ? s_echoN : 0;
-    for (int i = 0; i < w; ++i, off += cs, along += sn) {
+    const uint8_t *land = s_land;
+    size_t at = (size_t)y * W + x0;
+    for (int i = 0; i < w; ++i, ++at, off += cs, along += sn) {
         uint32_t p = src[i];
         const uint32_t t = tab[i], cov = (t >> 1) & 7;
         if (cov) {
@@ -198,10 +209,21 @@ void rowOut(int y, int x0, int w, uint16_t *dst, uint16_t beam, int32_t sn, int3
             const int e = ((t & 1) && ph < (uint32_t)echoN) ? s_echo[ph] : 0;
             const int32_t ad = off < 0 ? -off : off;
             int l = (ad < (8 << 16) && along > 0) ? s_line[ad >> 13] : 0;
-            if (a | e | l) {
+            int k = 0;                             // a contour line, where no rain lies on it
+            if (land && ph < 2048 && !(t & 1)) {
+                const int n = land[at >> 1] >> (at & 1 ? 4 : 0) & 15;
+                if (n) k = s_flare[ph >> 4] * n / 15;
+            }
+            if (a | e | l | k) {
                 if (cov != 7) { a = a * (int)cov / 7; l = l * (int)cov / 7; }
                 int r = (p >> 8) & 0xF8, g = (p >> 3) & 0xFC, b = (p << 3) & 0xF8;
                 if (e) { r += ((255 - r) * e) >> 8; g += ((255 - g) * e) >> 8; b += ((255 - b) * e) >> 8; }
+                if (k) {
+                    constexpr int R0 = wx_relief::TINT >> 16 & 255, G0 = wx_relief::TINT >> 8 & 255, B0 = wx_relief::TINT & 255;
+                    if (R0 > r) r += ((R0 - r) * k) >> 8;
+                    if (G0 > g) g += ((G0 - g) * k) >> 8;
+                    if (B0 > b) b += ((B0 - b) * k) >> 8;
+                }
                 if (a) {
                     if (s_col.r > r) r += ((s_col.r - r) * a) >> 8;
                     if (s_col.g > g) g += ((s_col.g - g) * a) >> 8;
@@ -224,6 +246,9 @@ void rowOut(int y, int x0, int w, uint16_t *dst, uint16_t beam, int32_t sn, int3
         dst[i] = swap ? swap16((uint16_t)p) : (uint16_t)p;
     }
 }
+
+// Asked every time: leaving the page gives the lines back.
+void aimLand() { s_land = s_src == WEATHER ? wx_relief::levels() : nullptr; }
 
 void beamTerms(float deg, uint16_t *beam, int32_t *sn, int32_t *cs) {
     const float a = deg * (float)M_PI / 180.0f;
@@ -297,15 +322,24 @@ void cardOut(int y, int x0, int w, uint16_t *dst, bool swap) {
 
 void draw() {
     Span cur[BANDS];
-    wedgeSpans(s_deg, cur);
+    aimLand();
+    // The rain and the lines glow on for 110 degrees, three times as far as the beam's own trail,
+    // and redrawing all of it every time took 37 ms a picture instead of 25. That far back it
+    // fades too slowly to see a step, so it is redrawn with every third picture only.
+    const bool glow = s_haveRain || s_land, whole = !glow || s_all || ++s_since >= 3;
+    if (whole) s_since = 0;
+    s_all = false;
+    wedgeSpans(s_deg, cur, glow && whole);
     aimHalos(cur);
     aimCard();
     uint16_t beam; int32_t sn, cs;
     beamTerms(s_deg, &beam, &sn, &cs);
     for (int b = 0; b < BANDS; ++b) {
         Span s = cur[b];
-        if (s_prev[b].a <= s_prev[b].b) grow(s, s_prev[b].a, s_prev[b].b);
-        s_prev[b] = cur[b];
+        if (whole) {                               // what the last whole one lit is put out again
+            if (s_prev[b].a <= s_prev[b].b) grow(s, s_prev[b].a, s_prev[b].b);
+            s_prev[b] = cur[b];
+        }
         int16_t da, db;
         if (display::takeDirty(b, &da, &db)) grow(s, da, db);
         if (s.a > s.b) continue;
@@ -356,6 +390,7 @@ bool wantedFlight() { radar::Beam b; return usable() && radar::beam(b); }
 bool repaint() {
     if (!s_active) return false;
     for (Span &s : s_prev) s = { 0, (int16_t)(W - 1) };
+    s_all = true;
     draw();
     return true;
 }
@@ -364,6 +399,7 @@ bool repaint() {
 void freeze() {
     if (!s_active || s_frozen) return;
     uint16_t *line = (uint16_t *)heap_caps_malloc(W * 2, MALLOC_CAP_SPIRAM);
+    aimLand();
     uint16_t beam; int32_t sn, cs;
     beamTerms(s_deg, &beam, &sn, &cs);
     for (int y = 0; line && y < H; ++y) {
@@ -431,6 +467,7 @@ void tick() {
 
 void capture(uint16_t *dst) {
     if (!s_active) { memcpy(dst, display::frame(), W * H * 2); return; }
+    aimLand();
     uint16_t beam; int32_t sn, cs;
     beamTerms(s_deg, &beam, &sn, &cs);
     for (int y = 0; y < H; ++y) {
