@@ -46,6 +46,10 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 > See [The web interface](#-the-web-interface).
 
 <p align="center">
+  <img src="docs/img/three-ironorbs.jpg" width="820" alt="Three IronOrbs side by side on oak bases with an Iron Orbit badge: grey spheres on a curved arm with the knob on top, their round displays showing the Rheintal, Lüneburg and Sauerland clocks">
+</p>
+
+<p align="center">
   <img src="docs/img/fork-clock.jpg" width="270" alt="The IronOrb on its Iron Orbit stand, showing the Tagesring clock: a chronometer dial with an amber 24-hour day ring, sunrise and sunset times, a balance wheel window and a weekday date window">
   <img src="docs/img/fork-satellites.jpg" width="270" alt="The Satellites app in German: James Webb over the night side of the globe with an amber graticule and the reticle at the centre, a thin blue atmosphere, the home town Balve marked, and below it 1.40 million km, light 4.7 s, above the horizon at 12 degrees west">
   <img src="docs/img/fork-meshcore.jpg" width="270" alt="The MeshCore page in German: the repeater DE-NW-MK-Balve1 at the centre of a road map with 10 and 20 km rings, amber links with light running along them to its neighbour repeaters, and below it 2,424 relayed in 24 hours and 236 in the last hour">
@@ -602,14 +606,25 @@ default. Also at `http://theorb.local/night`.
 
 ### Getting around
 
-- **Rock the knob** (a quick turn back and forth, as far as you like) or **pull down** on the upper half of the glass
-  to open the app menu.
-- **Swipe sideways** on the glass to change app: the page follows your finger, and let go early it springs back (Alarm, Info and Settings stay knob-only: they sit at the end of the app menu).
+Every gesture on the glass:
+
+| Gesture | What it does |
+|---|---|
+| **Swipe sideways** | The next or previous app. The page follows your finger; let go early and it springs back. Alarm, Info and Settings are at the end of the app menu instead |
+| **Pull down** on the upper half | The app menu, like rocking the knob |
+| **Rest a finger** | The quick menu: brightness, volume, night mode. A tap beside it closes it (3.4) |
+| **Tap an aircraft** (Flight Tracker) | Its card; a tap on empty sky closes it |
+| **Tap the Weather radar** | 40 or 160 km around your home (3.4) |
+| **Tap the clock** | The sun times open the Forecast, the bell the alarm (3.4) |
+| **Follow the ring** (Strompreis) | The price of the hour under your finger (3.4) |
+| **Tap the round button** (Radio) | Play and stop |
+| **Tap or swipe a notice** | Confirms a new podcast episode or ends the alarm |
+
+And the rest:
+
+- **Rock the knob** (a quick turn back and forth, as far as you like) to open the app menu.
 - **Info** in the app menu shows the firmware version, the IronOrb's IP address, its WiFi with signal
   strength and the theme it is wearing (2.46).
-- **Tap** an aircraft for its card, the podcast notice or the alarm to answer it, the Weather radar for 40 or 160 km, and on
-  the clock the sun times for the Forecast or the bell for the alarm.
-- **Rest a finger on the glass** for the quick menu: brightness, volume, night mode. A tap beside it closes it (3.4).
 - **Auto page** moves to the next app after a chosen quiet time.
 - Place names read as the town only; the start screen holds for 5 s.
 
