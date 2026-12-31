@@ -1622,7 +1622,10 @@ static void weather_press_cycle() {
     // docs/lean-weather-radar-redesign.md). The knob push just toggles forecast <-> radar
     // map; the old 100mi tier and the re-fetch it forced are gone. g_wxZoomTier is pinned
     // to 0 (50mi) in loadSettings, so the radar map is always the 50mi view.
-    ui_set_weather_forecast(!ui_weather_is_forecast());
+    //
+    // 3.5.0: the push changes the range, as a tap does. The forecast it used to put over the map has
+    // been an app of its own for long, and lay across the town's name.
+    host_wx_tap();
 }
 
 // Recovery-reboot warning: the knob's hold-to-reboot is meant for a genuinely stuck
@@ -2932,9 +2935,9 @@ static void handleRoot() {
           "<li><b>In einer App</b> macht der Knopf, was sie anbietet: die Erde drehen, Satelliten oder MeshCore-Nachbarn durchbl&auml;ttern.</li>"
           "<li><b>Antippen:</b> ein Flugzeug zeigt seine Karte, leerer Himmel schlie&szlig;t sie. Den Podcast-Hinweis schlie&szlig;t "
           "OK oder ein Druck auf den Knopf. Auf dem Wetterradar wechselt es zwischen 40 und 160 km, auf der Uhr f&uuml;hren "
-          "die Sonnenzeiten zur Vorhersage und die Glocke zum Wecker.</li>"
+          "die Sonnenzeiten zur Vorhersage und die Glocke zum Wecker. Im Radio startet und stoppt der runde Knopf. Klingelt der Wecker, beendet ihn ein Tippen.</li>"
           "<li><b>Strompreis:</b> am Ring entlangfahren zeigt den Preis jeder Stunde.</li>"
-          "<li><b>Finger liegen lassen:</b> Schnellmen&uuml; f&uuml;r Helligkeit, Lautst&auml;rke und Nachtmodus.</li></ul>"
+          "<li><b>Finger liegen lassen:</b> Schnellmen&uuml; f&uuml;r Helligkeit, Lautst&auml;rke und Nachtmodus. Unter &bdquo;Hilfe&ldquo; steht dort eine Kurzanleitung mit allen Gesten.</li></ul>"
         : "</div><h2>How to use it</h2><div class=card><ul class=h>"
           "<li><b>Swipe</b> left or right on the glass: the next app.</li>"
           "<li><b>App menu:</b> turn the knob briefly back and forth, or pull down on the upper half of the glass. "
@@ -2942,9 +2945,9 @@ static void handleRoot() {
           "<li><b>Settings</b> are at the end of the app menu. Turn to choose, push to open, &ldquo;Back&rdquo; to leave.</li>"
           "<li><b>Inside an app</b> the knob does what the app offers: spin the Earth, step through the satellites or MeshCore neighbours.</li>"
           "<li><b>Tap</b> an aircraft for its card, empty sky to close it. The podcast notice closes with OK or a push of the knob. "
-          "On the weather radar a tap changes between 40 and 160 km; on the clock the sun times lead to the forecast and the bell to the alarm.</li>"
+          "On the weather radar a tap changes between 40 and 160 km; on the clock the sun times lead to the forecast and the bell to the alarm. In the radio the round button plays and stops. A ringing alarm ends with a tap.</li>"
           "<li><b>Power price:</b> follow the ring with a finger for the price of every hour.</li>"
-          "<li><b>Rest a finger on the glass:</b> a quick menu for brightness, volume and night mode.</li></ul>");
+          "<li><b>Rest a finger on the glass:</b> a quick menu for brightness, volume and night mode. &ldquo;Help&rdquo; in it is a short guide to every gesture.</li></ul>");
     g_web.sendContent(de ? "</div><small>Alles andere stellst du am IronOrb selbst ein, mit dem Knopf unter Einstellungen: Standort, "
                            "Einheiten, Reichweite, Helligkeit, Bildschirm-Abdunkeln, Ton. Wie die Bildschirme aussehen, bestimmt "
                            "das Theme.</small></body></html>"
@@ -3026,11 +3029,11 @@ static void handleAppPage() {
     }
 #if WEATHER_ENABLED
     else if (slot == app_shell::APP_WEATHER) {
-        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km. Die Bilder l&auml;dt der IronOrb nur, solange die App offen ist. "
+        dt = "Der Regen der letzten Stunde rund um deinen Standort, 40 km oder, nach Antippen oder einem Druck auf den Knopf, 160 km. Die Bilder l&auml;dt der IronOrb nur, solange die App offen ist. "
              "Darunter liegen H&ouml;henlinien und Hauptstra&szlig;en; die H&ouml;hen holt er einmal je Standort und merkt sie sich auf der Karte.</p><p>"
              "Regen: <a href='https://www.rainviewer.com'>RainViewer</a>. H&ouml;hen: <a href='https://github.com/tilezen/joerd/blob/master/docs/attribution.md'>"
              "Mapzen Terrain Tiles</a> (Quellen dort). Stra&szlig;en: &copy; OpenStreetMap-Mitwirkende.";
-        en = "The last hour's rain around your location, 40 km. The IronOrb loads the pictures only while the app is open. "
+        en = "The last hour's rain around your location, 40 km or, after a tap or a push of the knob, 160 km. The IronOrb loads the pictures only while the app is open. "
              "Below it lie contour lines and the main roads; it fetches the heights once per location and keeps them on the card.</p><p>"
              "Rain: <a href='https://www.rainviewer.com'>RainViewer</a>. Heights: <a href='https://github.com/tilezen/joerd/blob/master/docs/attribution.md'>"
              "Mapzen Terrain Tiles</a> (sources there). Roads: &copy; OpenStreetMap contributors.";

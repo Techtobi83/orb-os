@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.4.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.5.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -155,6 +155,7 @@
 #define TOUCH_TAP_MAX_MS    500    // ...and lifts within this
 #define TOUCH_HOLD_MS       600    // a finger resting this long opens the quick menu (quick_menu.cpp)
 #define TOUCH_HOLD_PX       14     // and it may not have moved further than this
+#define QUICK_HELP_MS       120000UL // the help behind it, which is there to be read
 #define QUICK_MENU_MS       6000UL // the quick menu closes by itself after this long without a hand on it
 
 // ---------- Livestream (network camera app) ----------

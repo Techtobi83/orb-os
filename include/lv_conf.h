@@ -105,6 +105,7 @@
 /*==================
    FONTS
  *==================*/
+#define LV_USE_QRCODE 1             /* its generator: the code on the help's phone page (quick_help.cpp) */
 #define LV_FONT_MONTSERRAT_12 1
 #define LV_FONT_MONTSERRAT_14 1
 #define LV_FONT_MONTSERRAT_16 1

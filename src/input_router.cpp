@@ -152,6 +152,7 @@ void input_router::dispatch(int delta, bool pressed) {
     // The quick menu has the knob while it is up: a turn moves its slider, a press closes it, and
     // the rock means what it means everywhere.
     if (quick_menu::showing()) {
+        if (quick_menu::reading()) rock = false;           // leafing back and forth looks just like it
         if (rock || pressed) { quick_menu::close(); if (rock) open_from_rock(); return; }
         quick_menu::turn(delta);
         return;

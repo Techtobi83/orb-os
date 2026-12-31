@@ -30,6 +30,7 @@
 #include "page_slide.h"
 #include "sat_view.h"
 #include "drucker.h"       // the "printer" command
+#include "quick_menu.h"
 #include "touch_swipe.h"
 #include "display.h"     // traceFrames for the "swipe" command
 void host_set_poll_override(uint32_t ms);   // main.cpp
@@ -399,7 +400,8 @@ void cmd_fx(const char *arg) {
 }
 
 void cmd_press() {
-    app_shell::pressCurrent();
+    if (quick_menu::showing()) input_router::dispatch(0, true);     // the knob is the menu's then
+    else app_shell::pressCurrent();
     out_reset();
     out_str("{\"ok\":true,\"pressed\":");
     out_json_string(app_shell::name());

@@ -11,6 +11,7 @@ bool showing();
 void down(int x, int y);
 void move(int x, int y);
 void up();
-void turn(int delta);      // the knob: the slider touched last, brightness at first
+void turn(int delta);      // the knob: the slider touched last, brightness at first; in the help, the pages
+bool reading();            // the help is open (quick_help.cpp): turning back and forth is leafing, not the rock
 void tick();               // every loop: closes by itself, and steps aside for alarm and notices
 }

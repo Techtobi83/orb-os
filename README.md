@@ -75,6 +75,7 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 ## Contents
 
 - [Bedienungsanleitung (PDF, Deutsch)](docs/Bedienungsanleitung.pdf): how to use the IronOrb, for whoever gets one
+- [New in 3.5](#-new-in-35-help-on-the-ironorb-itself): help on the IronOrb itself, and the alarm in the quick menu
 - [New in 3.4](#-new-in-34-more-for-your-finger-and-roads-for-everyone): touch gestures, 160 km of rain, and roads worldwide
 - [New in 3.3](#-new-in-33-the-land-under-the-rain): contour lines on the weather radar
 - [New in 3.2](#%EF%B8%8F-new-in-32-your-3d-printer): your 3D printer, and the name IronOrb
@@ -89,6 +90,16 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 - [Settings on the IronOrb](#-settings-on-the-ironorb) and [getting around](#getting-around)
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
+
+## 💡 New in 3.5: help on the IronOrb itself
+
+<p align="center"><img src="docs/img/help-3.5.jpg" width="900" alt="The quick menu in German, with the alarm at the top, sliders for brightness and volume, night mode and a Help button, and three pages of the help: a finger swiping from one app to the next, tapping the weather radar, and following the ring of Strompreis"></p>
+
+- **Help, with moving pictures.** Rest a finger on the glass and tap **Help**: a short guide in which a small finger shows
+  every gesture. Leaf through it with the knob or by swiping. One page has a QR code that opens the settings on your phone.
+- **The alarm in the quick menu:** its time at a glance, and a tap opens its page.
+- **A push of the knob on the Weather radar** changes between 40 and 160 km, as a tap does. It used to lay an old forecast over
+  the map.
 
 ## 👆 New in 3.4: more for your finger, and roads for everyone
 
@@ -217,8 +228,8 @@ new aircraft or proximity raise an alert.
 ### 🌧 Weather radar
 
 Rain around your home on the full round display from [RainViewer](https://www.rainviewer.com):
-rain only (no weak echoes), a new frame every five minutes, with the town's name. **A tap changes between
-40 and 160 km** (3.4); the first time, the wide map takes a few seconds to draw.
+rain only (no weak echoes), a new frame every five minutes, with the town's name. **A tap or a push of the
+knob changes between 40 and 160 km** (3.4, the knob since 3.5); the first time, the wide map takes a few seconds to draw.
 
 Behind the rain lies the land: contour lines, with a stronger one now and then, and the main roads. The lines
 light up as the beam passes. The IronOrb fetches the heights once per location, which takes about half a
@@ -612,7 +623,7 @@ Every gesture on the glass:
 |---|---|
 | **Swipe sideways** | The next or previous app. The page follows your finger; let go early and it springs back. Alarm, Info and Settings are at the end of the app menu instead |
 | **Pull down** on the upper half | The app menu, like rocking the knob |
-| **Rest a finger** | The quick menu: brightness, volume, night mode. A tap beside it closes it (3.4) |
+| **Rest a finger** | The quick menu: alarm, brightness, volume, night mode and a short help with moving pictures. A tap beside it closes it (3.4, alarm and help since 3.5). Not on Alarm, Info and Settings |
 | **Tap an aircraft** (Flight Tracker) | Its card; a tap on empty sky closes it |
 | **Tap the Weather radar** | 40 or 160 km around your home (3.4) |
 | **Tap the clock** | The sun times open the Forecast, the bell the alarm (3.4) |
