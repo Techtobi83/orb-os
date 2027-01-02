@@ -2,7 +2,8 @@
 
 <p align="center">
   <a href="https://techtobi83.github.io/orb-os/"><img src="https://img.shields.io/badge/install-from%20your%20browser-B5713E" alt="Install from your browser"></a>
-  <img src="https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white" alt="Board: ESP32-S3 round AMOLED">
+  <a href="https://makerworld.com/de/models/3301375-the-orb-live-flight-tracker-clock-and-news#profileId-3811729"><img src="https://img.shields.io/badge/MakerWorld-3D%20case-1f8b24?logo=makerworld&logoColor=white" alt="3D-printed case on MakerWorld"></a>
+  <a href="https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm"><img src="https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white" alt="Board: ESP32-S3 round AMOLED"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-2088FF" alt="License: MIT"></a>
   <a href="https://github.com/Techtobi83/orb-os/releases/latest"><img src="https://img.shields.io/github/v/release/Techtobi83/orb-os?label=release&color=B5713E" alt="Latest release"></a>
 </p>
