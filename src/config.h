@@ -7,7 +7,7 @@
 // "1.4.2", said "up to date", and left an Orb missing everything in that list. THEME_CAPS
 // exists because this stopped moving; it covers theme settings and nothing else, so a new
 // command or a deleted screen is invisible to it. Move this too.
-#define FW_VERSION          "3.5.0"   // shown on the web config page + Stats screen
+#define FW_VERSION          "3.6.0"   // shown on the web config page + Stats screen
 // Edit pins below: replace every -1 with the value from the Waveshare factory demo
 // (see docs/HARDWARE.md and docs/SETUP.md). Do NOT guess them.
 
@@ -112,6 +112,7 @@
 #define PREIS_EC_URL      "https://api.energy-charts.info/price?bzn=DE-LU"
 #define PREIS_AW_URL      "https://api.awattar.de/v1/marketdata"   // hourly, when Energy-Charts is down
 #define PREIS_GEO_URL     "https://nominatim.openstreetmap.org/reverse"
+#define TIBBER_URL        "https://api.tibber.com/v1-beta/gql"   // Strompreis from the customer's own contract (tibber.h)
 #define PREIS_REFRESH_MS  (15 * 60000UL)   // prices change by the quarter hour; the page moves "now" itself
 #define PREIS_FULL_MS     (60 * 60000UL)   // the day is complete: prices are fixed, this only notices a moved Orb
 #define PREIS_RETRY_MS    (60000UL)        // a new day, or a moved Orb: ask again sooner than that

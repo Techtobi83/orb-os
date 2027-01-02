@@ -12,6 +12,14 @@ bool net_fetch_psram(const char *url, const char *userAgent,
                      uint8_t **out, size_t *outLen, size_t maxLen,
                      int connectTimeoutMs, int totalTimeoutMs);
 
+// The same with a JSON body to POST and a key for the Authorization header (Tibber). Because of the key
+// this one checks the server's certificate against the built-in root list, which net_fetch_psram()
+// does not. A 400 also delivers its body, which is where GraphQL explains itself; *code is the HTTP
+// answer, or negative when there was none. Hold a NetTlsPermit.
+bool net_post_psram(const char *url, const char *userAgent, const char *bearer, const char *json,
+                    uint8_t **out, size_t *outLen, size_t maxLen,
+                    int connectTimeoutMs, int totalTimeoutMs, int *code);
+
 // TLS is permitted, not assumed. Call once at boot (setup) to put mbedTLS's allocator in
 // place; from then on a handshake can only get its memory while a caller holds a permit.
 //

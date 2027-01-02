@@ -44,6 +44,7 @@
 #include "drucker.h"
 #include "drucker_view.h"
 #include "aktien_view.h"    // "Aktien" (3.1.0): up to four shares, funds or indices
+#include "tibber.h"         // Strompreis from the owner's Tibber contract (3.6.0)
 #include "road_maps.h"      // fetches the road map for this place (3.4.0)
 #include "quick_menu.h"     // a finger resting on the glass (3.4.0)
 #include "wx_relief.h"      // the land's contour lines under the weather map (3.3.0)
@@ -2857,6 +2858,7 @@ static void app_web_href(int slot, char *out, size_t n) {
     if (slot == app_shell::APP_RADIO) { snprintf(out, n, "/radio"); return; }
     if (slot == app_shell::APP_AKTIEN) { snprintf(out, n, "/aktien"); return; }
     if (slot == app_shell::APP_DRUCKER) { snprintf(out, n, "/drucker"); return; }
+    if (slot == app_shell::APP_PREIS) { snprintf(out, n, "/strompreis"); return; }
     snprintf(out, n, "/app?s=%d", slot);
 }
 
@@ -3088,7 +3090,9 @@ static void handleAppPage() {
              "Daten: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (Netzentgelt, Steuern und Umlagen nach "
              "Postleitzahl), <a href='https://www.energy-charts.info'>Energy-Charts</a> des Fraunhofer ISE (B&ouml;rsenpreis, "
              "Bundesnetzagentur / SMARD.de, CC BY 4.0), Postleitzahl: &copy; <a href='https://www.openstreetmap.org/copyright'>"
-             "OpenStreetMap</a>-Mitwirkende (Nominatim). Ersatzquelle bei St&ouml;rungen: <a href='https://www.awattar.de'>aWATTar</a> (Stundenpreise).";
+             "OpenStreetMap</a>-Mitwirkende (Nominatim). Ersatzquelle bei St&ouml;rungen: <a href='https://www.awattar.de'>aWATTar</a> (Stundenpreise).</p><p>"
+             "Wer Kunde von <a href='https://tibber.com'>Tibber</a> ist, kann stattdessen die Preise des eigenen Vertrags zeigen: "
+             "<a href='/strompreis'>Quelle w&auml;hlen</a>.";
         en = "Today's household power price where the IronOrb stands, as it is on a dynamic tariff: the exchange price plus "
              "network fees, taxes, levies and VAT. The place and the price now above, the day's course below with the day's "
              "average; around the edge the 24 hours as bars, longer and redder the dearer, the sun on the time now, the green "
@@ -3099,7 +3103,9 @@ static void handleAppPage() {
              "Data: <a href='https://stromnetz-live.de'>stromnetz-live.de</a> (network fees, taxes and levies by postcode), "
              "Fraunhofer ISE's <a href='https://www.energy-charts.info'>Energy-Charts</a> (exchange price, Bundesnetzagentur / "
              "SMARD.de, CC BY 4.0), postcode: &copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> "
-             "contributors (Nominatim). Stand-in during outages: <a href='https://www.awattar.de'>aWATTar</a> (hourly prices).";
+             "contributors (Nominatim). Stand-in during outages: <a href='https://www.awattar.de'>aWATTar</a> (hourly prices).</p><p>"
+             "Customers of <a href='https://tibber.com'>Tibber</a> can show the prices of their own contract instead: "
+             "<a href='/strompreis'>choose the source</a>.";
     }
     h += de ? dt : en;
     h += "</p></body></html>";
@@ -3715,6 +3721,77 @@ static void handleAktien() {
               "inwards below it. Prices are fetched only while the app is open, at most every 15 minutes and not while the exchange is "
               "closed. Prices from Yahoo Finance, for private use, without guarantee and possibly delayed.";
     h += "</small></p></body></html>";
+    g_web.send(200, "text/html", h);
+}
+
+// http://theorb.local/strompreis: where the price comes from (3.6.0), the exchange or the owner's Tibber
+// contract. The key is never sent back to the browser.
+static void handleStrompreis() {
+    const bool de = lang::de();
+    if (g_web.method() == HTTP_POST) {
+        tibber::Entry e = tibber::SAVED; int seen = 0;
+        if (g_web.hasArg("forget")) tibber::forget();
+        else e = tibber::configure(g_web.arg("src") == "tibber", g_web.arg("key").c_str(), seen);
+        char to[48] = "/strompreis";
+        if (e == tibber::SAVED) preisview::sourceChanged();
+        else snprintf(to, sizeof to, "/strompreis?bad=%d&n=%d", (int)e, seen);
+        g_web.sendHeader("Location", to); g_web.send(303); return;
+    }
+    const bool on = tibber::on(), has = tibber::hasKey();
+    const preisview::Say w = preisview::say();
+    String h;
+    h.reserve(5200);
+    h += "<!doctype html><html><head><meta charset=utf-8>"
+         "<meta name=viewport content='width=device-width,initial-scale=1'>";
+    if (on && w == preisview::SAY_ASKING && !g_web.hasArg("bad")) h += "<meta http-equiv=refresh content='3;url=/strompreis'>";
+    h += de ? "<title>Strompreis</title>" : "<title>Power price</title>";
+    h += "<style>" WEB_CSS "</style></head><body>";
+    app_switch_html(h, app_shell::APP_PREIS, "/strompreis");
+    h += de ? "<h2>Strompreis</h2>" : "<h2>Power price</h2>";
+    const char *m; char why[200]; bool good = true;
+    if (g_web.hasArg("bad")) {
+        good = false;
+        const int b = g_web.arg("bad").toInt(), n = g_web.arg("n").toInt();
+        if (b == tibber::MISSING) snprintf(why, sizeof why, "%s", de ? "Es kam kein Schl&uuml;ssel an, das Feld war leer. Bitte den Schl&uuml;ssel einf&uuml;gen und dann speichern." : "No key arrived, the field was empty. Please paste the key, then save.");
+        else if (b == tibber::TOO_LONG) snprintf(why, sizeof why, "%s", de ? "Das ist zu lang f&uuml;r einen Schl&uuml;ssel. Bitte nur den Schl&uuml;ssel selbst einf&uuml;gen." : "That is too long for a key. Please paste the key alone.");
+        else snprintf(why, sizeof why, de ? "Es kamen nur %d Zeichen an, das ist zu kurz f&uuml;r einen Schl&uuml;ssel. Bitte den ganzen Access Token kopieren." : "Only %d characters arrived, too short for a key. Please copy the whole access token.", n);
+        m = why;
+    }
+    else if (!on) m = de ? "Quelle: B&ouml;rsenpreis plus Entgelte, Steuern und Umlagen am Standort." : "Source: the exchange price plus fees, taxes and levies at this location.";
+    else switch (w) {
+        case preisview::SAY_ASKING:   m = de ? "Frage Tibber &hellip;" : "Asking Tibber &hellip;"; break;
+        case preisview::SAY_RADIO:    m = de ? "Das Radio spielt; danach fragt der IronOrb Tibber." : "The radio is playing; the IronOrb asks Tibber afterwards."; break;
+        case preisview::SAY_OK:       m = de ? "&#10003; Tibber liefert deine Preise." : "&#10003; Tibber delivers your prices."; break;
+        case preisview::SAY_KEY:      good = false; m = de ? "Tibber lehnt den Schl&uuml;ssel ab. Bitte einen neuen erstellen und hier eintragen." : "Tibber refuses the key. Please create a new one and enter it here."; break;
+        case preisview::SAY_NO_HOME:  good = false; m = de ? "Der Schl&uuml;ssel stimmt, aber zu diesem Konto gibt es keinen laufenden Vertrag mit Preisen." : "The key is right, but this account has no running contract with prices."; break;
+        case preisview::SAY_NOT_EURO: good = false; m = de ? "Dieser Vertrag rechnet nicht in Euro ab. Der IronOrb zeigt nur Preise in Cent." : "This contract is not in euro. The IronOrb shows prices in euro cents only."; break;
+        default:                      good = false; m = de ? "Tibber antwortet gerade nicht. Der IronOrb versucht es wieder, solange die App offen ist." : "Tibber is not answering. The IronOrb tries again while the app is open."; break;
+    }
+    h += good ? "<p class=s>" : "<p class=w>"; h += m; h += "</p>";
+    h += "<form method=post action=/strompreis autocomplete=off><p><label><input type=radio name=src value=std style='width:auto'";
+    if (!on) h += " checked";
+    h += de ? "> B&ouml;rsenpreis am Standort (Standard)</label></p><p><label><input type=radio name=src value=tibber style='width:auto'"
+            : "> Exchange price at this location (standard)</label></p><p><label><input type=radio name=src value=tibber style='width:auto'";
+    if (on) h += " checked";
+    h += de ? "> Mein Tibber-Vertrag</label></p><label>Tibber-Schl&uuml;ssel (Access Token)" : "> My Tibber contract</label></p><label>Tibber key (access token)";
+    h += "<input type=password name=key autocomplete=off autocapitalize=off spellcheck=false placeholder='";
+    if (has) { h += de ? "gespeichert (" : "saved ("; h += tibber::keyLength(); }
+    h += has ? (de ? " Zeichen) &ndash; leer lassen beh&auml;lt ihn" : " characters) &ndash; leave empty to keep it") : (de ? "hier einf&uuml;gen" : "paste it here");
+    h += "'></label><button type=submit>"; h += de ? "Speichern" : "Save"; h += "</button></form>";
+    if (has) { h += "<form method=post action=/strompreis><input type=hidden name=forget value=1><button type=submit>"; h += de ? "Schl&uuml;ssel l&ouml;schen" : "Delete the key"; h += "</button></form>"; }
+    h += de ? "<p><small>Nur f&uuml;r Kunden von Tibber mit Abrechnung in Euro. Den Schl&uuml;ssel erstellst du mit deinem Tibber-Konto auf "
+              "<a href='https://developer.tibber.com'>developer.tibber.com</a>.</small></p><p><small>"
+              "Mit dem Schl&uuml;ssel l&auml;sst sich dein Tibber-Konto auslesen, auch Adresse und Verbrauch. Gib ihn niemandem. Der IronOrb fragt damit nur die "
+              "heutigen Preise und den Ort ab, schickt ihn verschl&uuml;sselt und nur an Tibber und zeigt ihn nie wieder an. Diese Seite selbst ist im "
+              "Heimnetz unverschl&uuml;sselt: Trage ihn nur in deinem eigenen WLAN ein. Gibst du den IronOrb weiter, l&ouml;sche ihn vorher.</small></p>"
+            : "<p><small>For customers of Tibber billed in euro. Create the key with your Tibber account at "
+              "<a href='https://developer.tibber.com'>developer.tibber.com</a>.</small></p><p><small>"
+              "The key can read your Tibber account, address and consumption included. Give it to nobody. The IronOrb uses it to ask for today's prices "
+              "and the town only, sends it encrypted and only to Tibber, and never shows it again. This page itself is not encrypted in your home "
+              "network: enter the key in your own WiFi only. Delete it before you give the IronOrb away.</small></p>";
+    char l[120];
+    snprintf(l, sizeof l, "<p><a href='/app?s=%d'>%s</a></p></body></html>", (int)app_shell::APP_PREIS, de ? "Mehr &uuml;ber diese App" : "More about this app");
+    h += l;
     g_web.send(200, "text/html", h);
 }
 
@@ -5494,6 +5571,7 @@ void setup() {
     g_web.on("/livestream", handleLivestream);   // the Livestream app's camera URL
     g_web.on("/night", handleNight);             // night mode and its hours (2.43.0)
     g_web.on("/alarm", handleAlarm);             // the alarm clock (2.46.0)
+    g_web.on("/strompreis", handleStrompreis);   // where the power price comes from (3.6.0)
     g_web.on("/drucker", handleDrucker);         // the 3D printer's address and access code (3.2.0)
     g_web.on("/aktien", handleAktien);           // the Aktien app's shares (3.1.0)
     g_web.on("/radio", handleRadio);             // the Radio app's stations (2.47.0)

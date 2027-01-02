@@ -20,6 +20,11 @@ void onTurn(int delta);
 bool onRing(int x, int y);
 void touchAt(int x, int y);
 void setShown(bool shown);
+// Another source has been chosen on the web page (tibber.h): forget the day and ask once at once,
+// whether the page is open or not, so the web page can say what came of it.
+void sourceChanged();
+enum Say { SAY_ASKING, SAY_OK, SAY_KEY, SAY_NO_HOME, SAY_NOT_EURO, SAY_FAIL, SAY_RADIO };
+Say say();
 bool fetchWanted();
 // The network task's half. lat/lon/located: the Orb's location as Settings holds it.
 void fetch(double lat, double lon, bool located);

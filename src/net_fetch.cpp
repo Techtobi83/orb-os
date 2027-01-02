@@ -9,9 +9,16 @@
 #include <esp_heap_caps.h>
 #include "mbedtls/platform.h"
 
-bool net_fetch_psram(const char *url, const char *userAgent,
-                     uint8_t **out, size_t *outLen, size_t maxLen,
-                     int connectTimeoutMs, int totalTimeoutMs) {
+// The root certificates ESP-IDF builds in.
+extern const uint8_t ROOTS_START[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t ROOTS_END[]   asm("_binary_x509_crt_bundle_end");
+
+namespace {
+struct Post { const char *bearer, *json; int code; };
+
+bool run(const char *url, const char *userAgent, Post *post,
+         uint8_t **out, size_t *outLen, size_t maxLen,
+         int connectTimeoutMs, int totalTimeoutMs) {
     *out = nullptr; *outLen = 0;
     if (WiFi.status() != WL_CONNECTED) return false;
 
@@ -31,7 +38,8 @@ bool net_fetch_psram(const char *url, const char *userAgent,
     // board), on a heap where the largest free internal block can be down to 2-3 KB.
     WiFiClient plain;
     WiFiClientSecure *tls = secure ? new WiFiClientSecure() : nullptr;
-    if (tls) tls->setInsecure();              // hobby device (matches the other clients)
+    if (tls && post) tls->setCACertBundle(ROOTS_START, ROOTS_END - ROOTS_START);   // a key goes out: be sure to whom
+    else if (tls) tls->setInsecure();         // hobby device (matches the other clients)
     struct Del { WiFiClientSecure *p; ~Del() { delete p; } } del{tls};
     WiFiClient &cli = tls ? static_cast<WiFiClient &>(*tls) : plain;
     HTTPClient http;
@@ -43,8 +51,13 @@ bool net_fetch_psram(const char *url, const char *userAgent,
     static const char *KEEP[] = { "Transfer-Encoding" };   // read below: chunked or not
     http.collectHeaders(KEEP, 1);
 
-    const int code = http.GET();
-    if (code != 200) {
+    if (post) {
+        http.addHeader("Content-Type", "application/json");
+        if (*post->bearer) http.addHeader("Authorization", String("Bearer ") + post->bearer);
+    }
+    const int code = post ? http.POST((uint8_t *)post->json, strlen(post->json)) : http.GET();
+    if (post) post->code = code;
+    if (code != 200 && !(post && code == 400)) {
         Serial.printf("[net] HTTP %d over %s: %s\n", code, secure ? "TLS" : "plain", url);
         if (tls) {   // what TLS itself said, which the HTTP code does not
             char why[120] = ""; const int e = tls->lastError(why, sizeof(why));
@@ -162,6 +175,24 @@ bool net_fetch_psram(const char *url, const char *userAgent,
     }
     *out = buf; *outLen = got;
     return true;
+}
+}   // namespace
+
+bool net_fetch_psram(const char *url, const char *userAgent,
+                     uint8_t **out, size_t *outLen, size_t maxLen,
+                     int connectTimeoutMs, int totalTimeoutMs) {
+    return run(url, userAgent, nullptr, out, outLen, maxLen, connectTimeoutMs, totalTimeoutMs);
+}
+
+bool net_post_psram(const char *url, const char *userAgent, const char *bearer, const char *json,
+                    uint8_t **out, size_t *outLen, size_t maxLen,
+                    int connectTimeoutMs, int totalTimeoutMs, int *code) {
+    *out = nullptr; *outLen = 0; *code = -1;
+    if (strncmp(url, "https://", 8)) return false;         // never in the clear
+    Post p = { bearer, json, -1 };
+    const bool ok = run(url, userAgent, &p, out, outLen, maxLen, connectTimeoutMs, totalTimeoutMs);
+    *code = p.code;
+    return ok;
 }
 
 #else

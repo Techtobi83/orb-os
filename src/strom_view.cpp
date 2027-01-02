@@ -987,13 +987,20 @@ void fetch() {
             heap_caps_free(body); body = nullptr;
             JsonArrayConst ts = doc["unix_seconds"].as<JsonArrayConst>();
             JsonArrayConst types = doc["production_types"].as<JsonArrayConst>();
-            // The newest quarter hour that has a wind figure: the others are filled by then.
-            int last = -1;
+            // The newest quarter hour that has all five big sources. Wind alone is not enough: on
+            // 2027-01-02 it was there an hour and a quarter before coal and gas, those counted as
+            // nothing, and the page said 99 % renewable where 65 % was true. At night solar is 0, not
+            // missing. With no whole quarter yet, just after midnight, the earlier figures stay.
+            static const char *const MUST[] = { "Wind onshore", "Solar", "Fossil brown coal / lignite", "Fossil hard coal", "Fossil gas" };
+            JsonArrayConst big[5];
             for (JsonObjectConst pt : types)
-                if (!strcmp(pt["name"] | "", "Wind onshore")) {
-                    JsonArrayConst v = pt["data"].as<JsonArrayConst>();
-                    for (int i = (int)v.size() - 1; i >= 0; --i) if (!v[i].isNull()) { last = i; break; }
-                }
+                for (int k = 0; k < 5; ++k) if (!strcmp(pt["name"] | "", MUST[k])) big[k] = pt["data"].as<JsonArrayConst>();
+            int last = (int)ts.size() - 1;
+            for (; last >= 0; --last) {
+                bool whole = true;
+                for (int k = 0; k < 5 && whole; ++k) whole = !big[k][last].isNull();
+                if (whole) break;
+            }
             if (!e && last >= 0 && last < (int)ts.size()) {
                 float src[NSRC] = {};
                 for (JsonObjectConst pt : types) {
@@ -1015,7 +1022,10 @@ void fetch() {
                 memcpy(w.src, src, sizeof(src));
                 w.mixUnix = ts[last] | 0u;
                 w.mix = true; any = true;
-            } else Serial.printf("[strom] energy-charts: %s\n", e ? e.c_str() : "no figures");
+                float ren = 0, all = 0;
+                for (int i = 0; i < NSRC; ++i) { all += src[i]; if (i < NREN) ren += src[i]; }
+                Serial.printf("[strom] quarter %d of %d, %.1f of %.1f GW renewable\n", last + 1, (int)ts.size(), ren, all);
+            } else Serial.printf("[strom] energy-charts: %s\n", e ? e.c_str() : "no whole quarter hour yet");
         }
     }
     if (any) {

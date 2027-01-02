@@ -11,6 +11,8 @@
 #include <time.h>
 #include "diag_log.h"
 #include "net_fetch.h"
+#include "radio.h"
+#include "tibber.h"
 
 LV_FONT_DECLARE(font_preis_46b);   // Montserrat 700: the price now
 LV_FONT_DECLARE(font_preis_12);    // Montserrat 600: MIN, the average sign, MAX
@@ -46,7 +48,9 @@ constexpr float RAD = 0.017453293f;
 constexpr int   NQ = 96;                                   // quarter hours in a day
 constexpr uint32_t FRAME_MS = 33, ANIM_MS = 900;
 // The chart.
-constexpr float GX0 = 118, GX1 = 348, GY0 = 196, GY1 = 300;
+constexpr float GX0 = 118, GX1 = 348, GY0 = 206, GY1 = 300;
+// MIN, average, MAX: close enough together that the longest bar (to RING_R - 48) stays clear of them.
+constexpr float FIG_DX = 64, FIG_Y = 335, FIG_VY = 355, FIG_GOT = 376;
 
 const lv_color_t C_GREEN = LV_COLOR_MAKE(0x2F, 0xBF, 0x5F);
 const lv_color_t C_AMBER = LV_COLOR_MAKE(0xE0, 0xA0, 0x30);
@@ -58,7 +62,7 @@ const lv_color_t C_MUTED = LV_COLOR_MAKE(0x88, 0x88, 0x88);
 const lv_color_t C_TRACK = LV_COLOR_MAKE(0x22, 0x22, 0x22);
 
 // ---- the data -------------------------------------------------------------------------------
-enum State : uint8_t { ST_NONE, ST_OK, ST_NOLOC, ST_ABROAD, ST_NOPLZ, ST_FAIL };
+enum State : uint8_t { ST_NONE, ST_OK, ST_NOLOC, ST_ABROAD, ST_NOPLZ, ST_FAIL, ST_KEY, ST_NOHOME, ST_NOTEURO };
 struct Data {
     State    state = ST_NONE;
     char     ort[40] = "";
@@ -68,14 +72,17 @@ struct Data {
     float    fees = 0, vat = 19;     // net fees + taxes and levies (ct), VAT (%)
     bool     haveFees = false;
     bool     full = false;           // the quarter-hour curve, not the hourly stand-in
+    time_t   got = 0;                // when these prices were fetched, shown under them
+    bool     tibber = false;         // from the customer's Tibber contract (tibber.h)
 };
 struct Shared { Data pub, work, view; };
 Shared *S = nullptr;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t s_seq = 0;
-volatile bool s_shown = true, s_active = false;
+volatile bool s_shown = true, s_active = false, s_ask = false;
 uint32_t s_lastTry = 0;
 volatile bool s_pubFull = false;
+volatile bool s_refused = false;      // Tibber said no for good: a wrong key, no contract, not euro
 volatile int s_pubDay = 0;           // the published curve's day, for fetchWanted()
 
 // The postcode, as NVS keeps it, and where it was looked up.
@@ -141,7 +148,7 @@ uint32_t    s_animAt = 0; bool s_anim = false, s_dirty = false;
 int         s_selH = -1;
 uint32_t    s_selAt = 0;
 
-lv_obj_t *l_ort, *l_price, *l_unit, *l_msg, *l_max, *l_min, *l_hr[5], *l_sl[3], *l_sv[3], *l_dial[4], *l_title;
+lv_obj_t *l_ort, *l_price, *l_unit, *l_msg, *l_max, *l_min, *l_hr[5], *l_sl[3], *l_sv[3], *l_dial[4], *l_title, *l_got = nullptr;
 
 // ---- drawing (the Stromnetz page's smoothed primitives) --------------------------------------
 inline void blend(lv_color_t *buf, int x, int y, lv_color_t c, float a) {
@@ -240,7 +247,7 @@ void frame(uint32_t now) {
         disc(s_pix, x, y, 13.1f, lv_color_hex(0x666666));
         disc(s_pix, x, y, 11.9f, lv_color_black());
     }
-    if (f.curve && f.cheap >= 0)
+    if (f.curve && f.cheap >= 0 && !d.tibber)           // not with Tibber: the owner's wish (3.6.0)
         arc(s_pix, RING_R + 13, RING_R + 17, h2a(f.cheap / 4.0f) + 1, h2a((f.cheap + 12) / 4.0f) - 1, C_GREEN, e);
     // The sun: the time now, or the middle of the hour the knob has chosen.
     const bool sel = s_selH >= 0 && f.curve;
@@ -313,20 +320,19 @@ void build_labels() {
         l_hr[i] = mk(&font_de_12, C_MUTED);
         char t[4]; snprintf(t, sizeof(t), "%02d", HR[i]);
         lv_label_set_text(l_hr[i], t);
-        at_center(l_hr[i], gx(HR[i] * 4.0f), GY1 + 20);
+        at_center(l_hr[i], gx(HR[i] * 4.0f), GY1 + 17);
     }
     static const char *SL[3] = { "MIN", "\xC3\x98", "MAX" };
     for (int i = 0; i < 3; ++i) {
         l_sl[i] = mk(&font_preis_12, C_MUTED, 1);
         lv_label_set_text(l_sl[i], SL[i]);
-        at_center(l_sl[i], CX - 90 + 90 * i, 346);
+        at_center(l_sl[i], CX + FIG_DX * (i - 1), FIG_Y);
         l_sv[i] = mk(&font_strom_20b, C_LIGHT);
     }
     lv_label_set_text(l_unit, "ct/kWh");
+    l_got = mk(&font_de_12, C_MUTED);
     // What the page is, faintly, above the place.
     l_title = mk(&font_de_12, C_MUTED, 3);
-    lv_label_set_text(l_title, tr("GROSS POWER PRICE", "STROMPREIS BRUTTO"));
-    at_center(l_title, CX, 177);
     for (int i = 0; i < 4; ++i) {
         l_dial[i] = mk(&font_de_14, C_LIGHT);
         char t[4]; snprintf(t, sizeof(t), "%d", i * 6);
@@ -340,7 +346,7 @@ void delete_labels() {
     lv_obj_t **all[] = { &l_ort, &l_price, &l_unit, &l_msg, &l_max, &l_min,
                          &l_hr[0], &l_hr[1], &l_hr[2], &l_hr[3], &l_hr[4],
                          &l_sl[0], &l_sl[1], &l_sl[2], &l_sv[0], &l_sv[1], &l_sv[2],
-                         &l_dial[0], &l_dial[1], &l_dial[2], &l_dial[3], &l_title };
+                         &l_dial[0], &l_dial[1], &l_dial[2], &l_dial[3], &l_title, &l_got };
     for (lv_obj_t **o : all) if (*o) { lv_obj_del(*o); *o = nullptr; }
 }
 
@@ -359,7 +365,16 @@ void set_texts() {
     for (auto l : l_hr) show(l, c);
     for (auto l : l_sl) show(l, c);
     for (auto l : l_sv) show(l, c);
+    show(l_got, c && d.got && !d.tibber);
     show(l_msg, !c);
+    if (d.tibber) {                                    // the source and how old its prices are, in one line
+        struct tm g; localtime_r(&d.got, &g);
+        strftime(t, sizeof(t), tr("Tibber - %d %b %Y %H:%M", "Tibber - %d.%m.%Y %H:%M"), &g);
+        lv_label_set_text(l_title, t);
+    } else lv_label_set_text(l_title, tr("GROSS POWER PRICE", "STROMPREIS BRUTTO"));
+    lv_obj_set_style_text_font(l_title, d.tibber ? &font_de_14 : &font_de_12, 0);
+    lv_obj_set_style_text_letter_space(l_title, d.tibber ? 1 : 3, 0);
+    at_center(l_title, CX, 180);
     show(l_title, c);                                  // with the price it names
     if (!c) {
         const char *m;
@@ -367,7 +382,10 @@ void set_texts() {
             case ST_NOLOC:  m = tr("No location set", "Kein Standort gesetzt"); break;
             case ST_ABROAD: m = tr("Prices for\nGermany only", "Preise nur\nf\xC3\xBCr Deutschland"); break;
             case ST_NOPLZ:  m = tr("No postcode\nfor this location", "Keine Postleitzahl\nf\xC3\xBCr diesen Standort"); break;
-            case ST_FAIL:   m = tr("SOURCE NOT ANSWERING", "QUELLE ANTWORTET NICHT"); break;
+            case ST_KEY:    m = tr("Tibber refuses the key.\nSee theorb.local", "Tibber lehnt den\nSchl\xC3\xBCssel ab.\nSiehe theorb.local"); break;
+            case ST_NOHOME: m = tr("No Tibber contract\nwith prices", "Kein Tibber-Vertrag\nmit Preisen"); break;
+            case ST_NOTEURO: m = tr("Tibber prices\nin euro only", "Tibber-Preise\nnur in Euro"); break;
+            case ST_FAIL:   m = d.tibber ? tr("TIBBER IS NOT ANSWERING", "TIBBER ANTWORTET NICHT") : tr("SOURCE NOT ANSWERING", "QUELLE ANTWORTET NICHT"); break;
             default:        m = tr("LOADING ...", "LADE DATEN ..."); break;
         }
         lv_label_set_text(l_msg, m);
@@ -384,6 +402,12 @@ void set_texts() {
     const int left = (int)CX - (wp + gap + wu) / 2;
     at_left(l_price, left, 140);
     at_left(l_unit, left + wp + gap, 150);
+    if (d.got) {                                        // how old the prices are
+        struct tm g; localtime_r(&d.got, &g);
+        strftime(t, sizeof(t), tr("As of %d %b %H:%M", "Stand %d.%m. %H:%M"), &g);
+        lv_label_set_text(l_got, t);
+        at_center(l_got, CX, FIG_GOT);
+    }
     // The chart's scale and the three figures.
     snprintf(t, sizeof(t), "%d", (int)lroundf(f.mx)); lv_label_set_text(l_max, t); at_left(l_max, (int)GX1 + 8, (int)gy(f.mx));
     snprintf(t, sizeof(t), "%d", (int)lroundf(f.mn)); lv_label_set_text(l_min, t); at_left(l_min, (int)GX1 + 8, (int)gy(f.mn));
@@ -393,7 +417,7 @@ void set_texts() {
         num(t, sizeof(t), v[i], 1);
         lv_label_set_text(l_sv[i], t);
         lv_obj_set_style_text_color(l_sv[i], vc[i], 0);
-        at_center(l_sv[i], CX - 90 + 90 * i, 371);
+        at_center(l_sv[i], CX + FIG_DX * (i - 1), FIG_VY);
     }
 }
 
@@ -489,6 +513,7 @@ void publish(const Data &w) {
 // Today's finished curve in NVS, about 400 bytes, written once or twice a day.
 struct Saved {
     uint32_t ver; int32_t day; float lat, lon, fees, vat; char ort[40]; uint8_t full;
+    int64_t  got;
     int16_t  q[NQ];                  // 1/100 ct; INT16_MIN = no value
 };
 constexpr uint32_t SAVED_VER = 0x50520001;
@@ -497,8 +522,8 @@ bool same_place(double lat, double lon) { return fabsf(s_curveLat - (float)lat) 
 
 void save_day(const Data &w, double lat, double lon) {
     Saved v = {};
-    v.ver = SAVED_VER; v.day = w.day; v.lat = s_curveLat = (float)lat; v.lon = s_curveLon = (float)lon;
-    v.fees = w.fees; v.vat = w.vat; v.full = w.full;
+    v.ver = SAVED_VER + w.tibber; v.day = w.day; v.lat = s_curveLat = (float)lat; v.lon = s_curveLon = (float)lon;
+    v.fees = w.fees; v.vat = w.vat; v.full = w.full; v.got = w.got;
     snprintf(v.ort, sizeof(v.ort), "%s", w.ort);
     for (int i = 0; i < NQ; ++i) v.q[i] = w.qv[i] ? (int16_t)lroundf(fmaxf(-300, fminf(300, w.q[i])) * 100) : INT16_MIN;
     Preferences p;
@@ -512,11 +537,12 @@ void load_day() {
     Preferences p;
     if (!p.begin("capsuleradar", true)) return;
     Saved v = {};
-    const bool ok = p.isKey("spDay") && p.getBytes("spDay", &v, sizeof(v)) == sizeof(v) && v.ver == SAVED_VER;
+    const bool ok = p.isKey("spDay") && p.getBytes("spDay", &v, sizeof(v)) == sizeof(v) && v.ver == SAVED_VER + tibber::on();   // a day from the other source is no use
     p.end();
     if (!ok) return;
     Data &w = S->work;
-    w.state = ST_OK; w.day = v.day; w.fees = v.fees; w.vat = v.vat; w.haveFees = true; w.full = v.full;
+    w.tibber = tibber::on();
+    w.state = ST_OK; w.day = v.day; w.fees = v.fees; w.vat = v.vat; w.haveFees = true; w.full = v.full; w.got = (time_t)v.got;
     v.ort[sizeof(v.ort) - 1] = 0;
     snprintf(w.ort, sizeof(w.ort), "%s", v.ort);
     for (int i = 0; i < NQ; ++i) { w.qv[i] = v.q[i] != INT16_MIN; w.q[i] = w.qv[i] ? v.q[i] / 100.0f : 0; }
@@ -609,7 +635,45 @@ void touchAt(int x, int y) {
 
 void setShown(bool shown) { s_shown = shown; }
 
+void sourceChanged() { s_ask = true; }
+
+Say say() {
+    if (!S) return SAY_FAIL;
+    if (s_ask) return radio::playing() ? SAY_RADIO : SAY_ASKING;
+    portENTER_CRITICAL(&s_mux);
+    const State st = S->pub.state; const bool t = S->pub.tibber;
+    portEXIT_CRITICAL(&s_mux);
+    if (t != tibber::on()) return SAY_ASKING;
+    return st == ST_OK ? SAY_OK : st == ST_KEY ? SAY_KEY : st == ST_NOHOME ? SAY_NO_HOME : st == ST_NOTEURO ? SAY_NOT_EURO
+         : st == ST_NONE ? SAY_ASKING : SAY_FAIL;
+}
+
+// The customer's own prices. They stand for the whole day, so one good answer a day is enough, and
+// nothing else steps in when Tibber fails: a price worked out some other way is not the one they pay.
+static void fetchTibber(Data &w, double lat, double lon) {
+    const int today = today_key();
+    if (w.state == ST_OK && w.day == today) return;
+    float q[NQ] = {}; bool qv[NQ] = {}, quarters = false;
+    char city[sizeof(w.ort)] = "";
+    NetTlsPermit tls;
+    switch (tibber::prices(today, q, qv, city, sizeof(city), quarters)) {
+        case tibber::OK:
+            memcpy(w.q, q, sizeof(q)); memcpy(w.qv, qv, sizeof(qv));
+            memcpy(w.ort, city, sizeof(city));
+            w.day = today; w.full = true; w.state = ST_OK; w.got = time(nullptr);
+            save_day(w, lat, lon);
+            break;
+        case tibber::BAD_KEY:  w.state = ST_KEY; break;
+        case tibber::NO_HOME:  w.state = ST_NOHOME; break;
+        case tibber::NOT_EURO: w.state = ST_NOTEURO; break;
+        default:               w.state = ST_FAIL; break;
+    }
+    s_refused = w.state == ST_KEY || w.state == ST_NOHOME || w.state == ST_NOTEURO;
+    publish(w);
+}
+
 bool fetchWanted() {
+    if (S && s_ask && today_key()) return true;
     if (!S || !s_shown || !s_active) return false;
     // Not before the clock is set: without a date there is no "today" to put the prices on, and
     // the Orb would say the source is not answering when it is simply just awake (seen at boot).
@@ -617,6 +681,7 @@ bool fetchWanted() {
     if (!s_lastTry) return true;
     const uint32_t since = millis() - s_lastTry;
     const int today = today_key();
+    if (s_refused) return since >= PREIS_FULL_MS;      // it will say the same again; a new key asks at once
     if (since >= (s_pubFull && s_pubDay == today ? PREIS_FULL_MS : PREIS_REFRESH_MS)) return true;
     // A curve for yesterday, or none: sooner, but never in a loop.
     return since >= PREIS_RETRY_MS && today && s_pubDay != today;
@@ -629,6 +694,14 @@ void fetch(double lat, double lon, bool located) {
     portENTER_CRITICAL(&s_mux);
     w = S->pub;
     portEXIT_CRITICAL(&s_mux);
+    s_refused = false;
+    const bool own = tibber::on();
+    if (s_ask || w.tibber != own) {                    // another source: nothing of the old one stays
+        s_ask = false;
+        w = Data(); w.tibber = own;
+        publish(w);
+    }
+    if (own) { fetchTibber(w, lat, lon); return; }
     if (!located) { w.state = ST_NOLOC; publish(w); return; }
     if (w.day && !same_place(lat, lon)) { w.day = 0; w.state = ST_NONE; }                       // the Orb has moved
     if (w.state == ST_OK && w.full && w.day == today_key() && same_place(lat, lon)) return;   // the day is complete
@@ -702,7 +775,7 @@ void fetch(double lat, double lon, bool located) {
             }
         }
     }
-    if (curve) save_day(w, lat, lon);
+    if (curve) { w.got = time(nullptr); save_day(w, lat, lon); }
     if (curve) w.state = ST_OK;
     else if (w.state != ST_OK || w.day != today) w.state = ST_FAIL;
     publish(w);

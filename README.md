@@ -91,6 +91,14 @@ Capsule Radar; [data and licence](#data-and-licence) says what came from where.
 - [For theme designers](#for-theme-designers)
 - [Hardware](#hardware), [building from source](#build-from-source), [repo layout](#repo-layout), [licence](#data-and-licence)
 
+## 💶 New in 3.6: your own Tibber prices on Strompreis
+
+- **Customers of [Tibber](https://tibber.com) can show the prices of their own contract** on [Strompreis](#-stromnetz-and--strompreis),
+  instead of the price worked out from the exchange. Choose it at `http://theorb.local/strompreis` and enter your Tibber key there.
+- **Strompreis says how old its prices are**, and the highest price of the day no longer runs into the ring on dear days.
+- **Fixed:** Stromnetz could show far too much renewable power, 99 % instead of 65 %, while the newest figures were still
+  incomplete.
+
 ## 💡 New in 3.5: help on the IronOrb itself
 
 <p align="center"><img src="docs/img/help-3.5.jpg" width="900" alt="The quick menu in German, with the alarm at the top, sliders for brightness and volume, night mode and a Help button, and three pages of the help: a finger swiping from one app to the next, tapping the weather radar, and following the ring of Strompreis"></p>
@@ -321,13 +329,19 @@ tariff: the exchange price of every quarter hour plus that postcode's network fe
 The place and the price now sit above the day's curve with its minimum, average and maximum; around
 the edge the day is a 24-hour dial (midnight at the bottom, noon at the top), one bar per hour, longer
 and redder the dearer, the hours gone dimmed, the sun on the time now and a green arc over the cheapest
-three hours still to come. **Each detent of the knob moves one hour** through the day and shows that
+three hours still to come. Small below the figures (with Tibber, below the price) stands when the prices were fetched (3.6). **Each detent of the knob moves one hour** through the day and shows that
 hour's price, and so does **a finger on the ring** (3.4); left alone for five seconds it returns to now. The postcode is never typed and never
 shown: the IronOrb looks it up once from its location (rounded to about 100 m) at OpenStreetMap's
 Nominatim and asks again only when the location moves. Germany only.
 
 When Energy-Charts does not answer, Strompreis takes the hourly prices from [aWATTar](https://www.awattar.de),
 and it keeps the day's prices over a restart (3.0).
+
+**With a Tibber contract** (3.6) the page can show what you really pay, for contracts billed in euro. Create an access token with your
+Tibber account at [developer.tibber.com](https://developer.tibber.com) and enter it at `http://theorb.local/strompreis`. The token can read your whole Tibber account,
+address and consumption included, so give it to nobody. The IronOrb asks only for today's prices and the town, checks
+Tibber's certificate before it sends the token, and never shows it again. The green arc over the cheapest hours is left out with Tibber. The settings page itself is plain HTTP in your home network, and
+the token is stored unencrypted on the IronOrb: delete it there before you give the device away.
 
 Both fetch only while they are open: Stromnetz at most every 5 minutes, Strompreis at most every
 15 minutes (the page moves "now" on by itself). Each has its switch under Settings → Apps and at
@@ -809,7 +823,7 @@ Aircraft data from **adsb.lol** and **adsb.fi**, free and non-commercial; aircra
 **CelesTrak**, the Webb ephemeris from **JPL Horizons**, Earth imagery from **NASA**. First location
 from **ip-api.com** and city search from **Open-Meteo**'s geocoding. MeshCore figures from
 **CoreScope Mesh Rheinland**. Grid figures and fees by postcode from **stromnetz-live.de**, generation
-and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down, share prices from **Yahoo Finance** (unofficial),
+and exchange prices from Fraunhofer ISE's **Energy-Charts** (Bundesnetzagentur / SMARD.de, CC BY 4.0), hourly exchange prices from **aWATTar** while Energy-Charts is down, a customer's own prices from **Tibber** if they enter their key, share prices from **Yahoo Finance** (unofficial),
 Germany's outline from **Natural Earth**, the postcode from **Nominatim**. Map data **© OpenStreetMap contributors**, ODbL, the road map by way of **Protomaps**, credited on the IronOrb's
 Info page (app menu) where it cannot be switched off. Theme fonts are SIL OFL, named in each theme's
 README.
